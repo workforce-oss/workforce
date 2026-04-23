@@ -16,9 +16,13 @@
     ],
     "skipLibCheck": true,
     "resolveJsonModule": true,
+    "allowJs": true,
+    "checkJs": true,
+
   },
   "include": [
     "src/**/*",
+    "types/**/*",
   ],
   "exclude": [
     "tests",

@@ -94,7 +94,7 @@
     "typescript-eslint": "^8.9.0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.27.3",
+    "@anthropic-ai/sdk": "^0.67.0",
     "@google-cloud/speech": "^6.6.1",
     "@google/generative-ai": "^0.22.0",
     "@keycloak/keycloak-admin-client": "^26.0.0",
