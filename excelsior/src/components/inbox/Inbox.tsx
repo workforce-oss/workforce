@@ -1,215 +1,499 @@
-import { useEffect, useRef, useState } from "react";
-import type { InboxItem } from "workforce-core/model";
-import { Card } from "./Card";
-import { call, signInAgain, SignInRequired } from "./api";
-import type { WorkspaceChannel as Channel } from "../task/ChannelTree";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { WorkforceAPIClient } from "workforce-api-client";
+import type { InboxMessage } from "workforce-core/model";
+import { shallow } from "zustand/shallow";
+import { SessionState, sessionStore } from "../../state/store.session";
+import { inboxRoles, WorkspaceChannel, WorkspaceState, workspaceStore } from "../../state/store.workspace";
+import { alertClass, buttonClass, inputClass, linkClass, mutedClass, primaryButtonClass } from "../_layout/classes";
 import { ToolOutputComponent } from "../tool/ToolOutputComponent";
-import "./inbox.css";
+import { workforceOutput } from "../tool/tools/workforceLink";
+import { CardComponent } from "./Card";
 
-type Org = { orgId: string; role: string };
-type Page = { items: InboxItem[]; before: string | null };
+const pageSize = 50;
+
+const sessionSelector = (state: SessionState) => {
+    return {
+        userId: state.userId,
+        error: state.error,
+        signIn: state.signIn,
+    };
+};
+
+const workspaceSelector = (state: WorkspaceState) => {
+    return {
+        orgs: state.orgs,
+        flows: state.flows,
+        channels: state.channels,
+        loadOrgs: state.loadOrgs,
+        loadFlows: state.loadFlows,
+    };
+};
+
 const params = () => new URLSearchParams(window.location.search);
-const sort = (a: InboxItem, b: InboxItem) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id);
-function merge(old: InboxItem[], items: InboxItem[]) {
-    const map = new Map(old.map(i => [i.id, i]));
-    items.forEach(i => map.set(i.id, i));
-    return [...map.values()].sort(sort);
-}
-function conversationItems(items: InboxItem[]) {
-    const groups = new Map<string, InboxItem>();
-    const visible: InboxItem[] = [];
-    for (const item of items) {
-        const existing = item.stream && groups.get(item.stream.key);
-        if (existing) {
-            existing.text = item.stream?.final && item.text ? item.text : existing.text + item.text;
-            existing.status = item.status;
-        } else {
-            const display = { ...item };
-            visible.push(display);
-            if (item.stream) groups.set(item.stream.key, display);
-        }
-    }
-    return visible;
-}
-function navigate(orgId: string, channelId?: string) {
-    const u = new URL(window.location.href);
-    u.searchParams.set("orgId", orgId);
-    if (channelId) u.searchParams.set("channelId", channelId); else u.searchParams.delete("channelId");
-    u.searchParams.delete("card");
-    window.history.replaceState({}, "", u);
-}
 
-export function Conversation({ orgId, channel, threadId }: { orgId: string; channel: Channel; threadId?: string }) {
-    const [showTool, setShowTool] = useState(false);
-    const root = "/orgs/" + orgId + "/inbox";
-    const path = root + "/channels/" + channel.id;
-    const messagesPath = path + "/messages?" + (threadId ? new URLSearchParams({threadId}) : "");
-    const [items, setItems] = useState<InboxItem[]>([]);
-    const [before, setBefore] = useState<string | null>(null);
+const byTime = (a: InboxMessage, b: InboxMessage): number => {
+    return a.timestamp - b.timestamp || a.id.localeCompare(b.id);
+};
+
+const merge = (existing: InboxMessage[], incoming: InboxMessage[]): InboxMessage[] => {
+    const messages = new Map(existing.map((message) => [message.id, message]));
+    for (const message of incoming) {
+        messages.set(message.id, message);
+    }
+    return [...messages.values()].sort(byTime);
+};
+
+const navigate = (orgId: string, channelId?: string): void => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("orgId", orgId);
+    if (channelId) {
+        url.searchParams.set("channelId", channelId);
+    } else {
+        url.searchParams.delete("channelId");
+    }
+    window.history.replaceState({}, "", url);
+};
+
+const InboxMessageComponent = (props: {
+    orgId: string,
+    channel: WorkspaceChannel,
+    message: InboxMessage,
+    remote: boolean,
+    historyBusy: boolean,
+    onReply: (message: InboxMessage) => void,
+    onLoadThreadHistory: (threadId: string) => void,
+}) => {
+    const { orgId, channel, message, remote, historyBusy } = props;
+    const plain = !message.card;
+    return (
+        <article id={"entry-" + message.id} className="border-b border-border-100 py-3.5">
+            <header className="flex flex-wrap items-baseline gap-2.5">
+                <strong className="text-sm">{message.senderId}</strong>
+                <time className={mutedClass} dateTime={new Date(message.timestamp).toISOString()}>
+                    {new Date(message.timestamp).toLocaleString()}
+                </time>
+            </header>
+            {message.card
+                ? <CardComponent orgId={orgId} flowId={channel.flowId} message={message} />
+                : <p className="mt-1 whitespace-pre-wrap">{message.text}</p>}
+            <footer className="mt-2 flex flex-wrap items-baseline gap-2.5 text-xs">
+                <small className={mutedClass}>{message.status}</small>
+                {plain && message.threadId && (
+                    <button className={buttonClass} onClick={() => props.onReply(message)}>Reply in thread</button>
+                )}
+                {remote && plain && message.threadId && (
+                    <button className={buttonClass} disabled={historyBusy} onClick={() => props.onLoadThreadHistory(message.threadId)}>
+                        Load thread history
+                    </button>
+                )}
+            </footer>
+        </article>
+    );
+};
+
+export const ConversationComponent = (props: { orgId: string, channel: WorkspaceChannel, threadId?: string }) => {
+    const { orgId, channel, threadId } = props;
+    const flows = workspaceStore((state) => state.flows);
+    const [messages, setMessages] = useState<InboxMessage[]>([]);
+    const [hasOlder, setHasOlder] = useState(false);
     const [draft, setDraft] = useState("");
-    const requestId = useRef<string>();
-    const [reply, setReply] = useState<InboxItem>();
+    const [reply, setReply] = useState<InboxMessage>();
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const [loading, setLoading] = useState(true);
-    const [syncError, setSyncError] = useState("");
     const [olderBusy, setOlderBusy] = useState(false);
-    const [flows, setFlows] = useState<{ id: string; name: string }[]>([]);
-    const remote = ["slack-channel", "discord-channel"].includes(channel.type);
-    const [archive, setArchive] = useState<{ parent?: string; next: string | null; count: number }>();
+    const [shareFlowId, setShareFlowId] = useState(channel.flowId);
+    const [archive, setArchive] = useState<{ threadId?: string, next?: string, count: number }>();
     const [historyBusy, setHistoryBusy] = useState(false);
-    async function history(parent?: string, cursor?: string) {
-        setHistoryBusy(true); setError("");
-        const q = new URLSearchParams();
-        if (parent) q.set("parent", parent);
-        if (cursor) q.set("cursor", cursor);
-        try {
-            const page = await call<{ items: InboxItem[]; next: string | null }>(path + "/provider-history?" + q);
-            setArchive({ parent, next: page.next, count: page.items.length });
-            setItems(old => merge(old, page.items));
-            if (page.items.length) {
-                bottom.current = false;
-                const oldest = [...page.items].sort(sort)[0];
-                requestAnimationFrame(() => document.getElementById("entry-" + oldest.id)?.scrollIntoView({ block: "center" }));
-            }
-        } catch (e) { setError((e as Error).message); } finally { setHistoryBusy(false); }
-    }
-    const [flowId, setFlowId] = useState(channel.flowId);
+    const [showTool, setShowTool] = useState(false);
+    // Reusing the id makes a retried send idempotent on the server.
+    const requestId = useRef<string>();
     const timeline = useRef<HTMLDivElement>(null);
-    const bottom = useRef(true);
-    const focusedCard = useRef(params().get("card"));
-    useEffect(() => {
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout>;
-        let first = true;
-        let newest: InboxItem | undefined;
-        const signal = controller.signal;
-        call<typeof flows>(root + "/workflows", { signal }).then(setFlows).catch(() => {});
-        const refresh = async () => {
-            try {
-                let page = await call<Page>(messagesPath, { signal });
-                const batch = [...page.items];
-                if (first) setBefore(page.before);
-                while (!first && newest && page.before && (!page.items.length || sort(page.items[0], newest) > 0)) {
-                    page = await call<Page>(messagesPath + "&before=" + encodeURIComponent(page.before), { signal });
-                    batch.push(...page.items);
-                }
-                if (first && focusedCard.current) {
-                    const card = await call<InboxItem>(path + "/cards/" + encodeURIComponent(focusedCard.current), { signal });
-                    batch.push(card);
-                }
-                if (signal.aborted) return;
-                if (batch.length) newest = batch.sort(sort)[batch.length - 1];
-                setItems(old => merge(old, batch));
-                first = false;
-                setSyncError("");
-            } catch (e) { if (!signal.aborted) setSyncError((e as Error).message); }
-            finally {
-                if (!signal.aborted) { setLoading(false); timer = setTimeout(refresh, 2500); }
-            }
+    const followBottom = useRef(true);
+    const loadedLatest = useRef(false);
+    const remote = channel.type === "slack-channel" || channel.type === "discord-channel";
+    const sendThreadId = reply?.threadId ?? threadId;
+
+    const options = useCallback((queryParams?: Record<string, string>) => {
+        return {
+            orgId,
+            flowId: channel.flowId,
+            channelId: channel.id,
+            queryParams,
         };
-        refresh();
-        return () => { controller.abort(); clearTimeout(timer); };
-    }, [path, root, messagesPath]);
+    }, [orgId, channel.flowId, channel.id]);
+
+    const refresh = useCallback(async () => {
+        try {
+            const page = await WorkforceAPIClient.InboxAPI.list(options(threadId ? { threadId } : undefined));
+            if (!loadedLatest.current) {
+                loadedLatest.current = true;
+                setHasOlder(page.length >= pageSize);
+            }
+            setMessages((existing) => merge(existing, page));
+            setError("");
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setLoading(false);
+        }
+    }, [options, threadId]);
+
     useEffect(() => {
-        if (focusedCard.current && items.some(i => i.id === focusedCard.current)) {
-            document.getElementById("entry-" + focusedCard.current)?.scrollIntoView({ block: "center" });
-            focusedCard.current = null; bottom.current = false;
-        } else if (bottom.current && timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight;
-    }, [items]);
-    async function send() {
-        if (busy || !draft.trim() || (threadId && !items.some(i => i.threadId === threadId && !i.state))) return;
-        setBusy(true); setError("");
-        requestId.current ??= crypto.randomUUID();
-        try {
-            const entry = await call<InboxItem>(path + "/messages", { body: { text: draft, replyTo: reply?.id ?? (threadId ? items.find(i => i.threadId === threadId && !i.state)?.id : undefined), requestId: requestId.current } });
-            setItems(old => merge(old, [entry])); setDraft(""); setReply(undefined); requestId.current = undefined; bottom.current = true;
-        } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-    }
-    async function share() {
-        setBusy(true);
-        try {
-            const entry = await call<InboxItem>(path + "/cards", { body: { kind: "workflow", flowId, threadId: reply?.threadId ?? threadId } });
-            setItems(old => merge(old, [entry])); bottom.current = true;
-        } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-    }
-    async function older() {
+        refresh().catch((e: Error) => console.error(e));
+    }, [refresh]);
+
+    useEffect(() => {
+        if (followBottom.current && timeline.current) {
+            timeline.current.scrollTop = timeline.current.scrollHeight;
+        }
+    }, [messages]);
+
+    const loadOlder = async () => {
+        const oldest = messages[0];
+        if (!oldest) {
+            return;
+        }
         setOlderBusy(true);
         try {
-            const page = await call<Page>(messagesPath + "&before=" + encodeURIComponent(before!));
-            bottom.current = false; setItems(old => merge(old, page.items)); setBefore(page.before);
-        } catch (e) { setError((e as Error).message); } finally { setOlderBusy(false); }
-    }
-    return <div className="relative flex min-h-0 min-w-0 flex-1"><main className="inbox-conversation flex-1"><header className="conversation-head"><div><small>{channel.flowName}</small><h2>{channel.name}</h2></div>
-        {channel.type === "native-channel" && <a href={"?view=workspace&orgId=" + orgId + "&channelId=" + channel.id + (reply ? "&threadId=" + encodeURIComponent(reply.threadId) : "")}>Native workspace ↗</a>}</header>
-        <div className="timeline" ref={timeline} onScroll={() => { const el = timeline.current!; bottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
-        {remote && <div className="archive-controls"><button disabled={historyBusy} onClick={() => history()}>Load provider history</button>
-            {archive?.next && <button disabled={historyBusy} onClick={() => history(archive.parent, archive.next!)}>Load next provider page</button>}
-            {archive && <small role="status">{archive.count} messages loaded</small>}</div>}
-        {before && <button disabled={olderBusy} onClick={older}>Load older messages</button>}
-        {loading && <p role="status">Loading messages…</p>}
-        {!loading && !items.length && <p className="inbox-empty">No messages in this channel yet.</p>}
-        {conversationItems(threadId ? items.filter(i => i.threadId === threadId) : items).map(item => <article id={"entry-" + item.id} key={item.id}><header><strong>{item.sender}</strong>
-            <time dateTime={item.timestamp}>{new Date(item.timestamp).toLocaleString()}</time></header>
-            {item.state ? <Card item={item} path={path} update={saved => setItems(old => merge(old, [saved]))} /> : <p className="message-text">{item.text}</p>}
-            <footer><small>{item.status}</small>{item.threadId && !item.state && <button onClick={() => { setReply(item); requestId.current = undefined; }}>Reply in thread</button>}
-                {remote && item.threadId && !item.state && <button disabled={historyBusy} onClick={() => history(item.id)}>Load thread history</button>}</footer>
-        </article>)}</div>
-        <div className="compose-area">{(error || syncError) && <p role="alert">{error || syncError}</p>}
-        <details><summary>Share a workflow</summary><div className="share-flow"><select aria-label="Workflow to share" value={flowId} onChange={e => setFlowId(e.target.value)}>
-            {flows.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select><button disabled={busy || !flows.length} onClick={share}>Share in chat</button></div></details>
-        {reply && <p>Replying to {reply.sender} <button onClick={() => { setReply(undefined); requestId.current = undefined; }}>Cancel reply</button></p>}
-        <form onSubmit={e => { e.preventDefault(); send(); }}><label className="sr-only" htmlFor="inbox-message">Message</label>
-            <textarea id="inbox-message" disabled={busy || !channel.active} maxLength={12000} value={draft} rows={2}
-                placeholder={channel.active ? "Message " + channel.name : "Activate the workflow to send messages"} onChange={e => { setDraft(e.target.value); requestId.current = undefined; }} />
-            <button className="inbox-primary" disabled={busy || !channel.active || !draft.trim() || (!!threadId && !items.some(i => !i.state && i.threadId === threadId))}>Send</button></form></div></main>
-        {channel.toolOutput && <ToolOutputComponent orgId={orgId} output={channel.toolOutput} hidden={!showTool} onToggle={() => setShowTool(open => !open)}/>}
-    </div>;
-}
+            const queryParams: Record<string, string> = { before: oldest.id };
+            if (threadId) {
+                queryParams.threadId = threadId;
+            }
+            const page = await WorkforceAPIClient.InboxAPI.list(options(queryParams));
+            followBottom.current = false;
+            setMessages((existing) => merge(existing, page));
+            setHasOlder(page.length >= pageSize);
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setOlderBusy(false);
+        }
+    };
 
-export default function Inbox() {
-    const [orgs, setOrgs] = useState<Org[]>([]);
-    const [org, setOrg] = useState("");
-    const [channels, setChannels] = useState<Channel[]>([]);
+    const loadHistory = async (historyThreadId?: string, cursor?: string) => {
+        setHistoryBusy(true);
+        setError("");
+        try {
+            const page = await WorkforceAPIClient.InboxAPI.history({
+                ...options(),
+                threadId: historyThreadId,
+                cursor,
+            });
+            setArchive({
+                threadId: historyThreadId,
+                next: page.next,
+                count: page.messages.length,
+            });
+            if (page.messages.length) {
+                followBottom.current = false;
+                const oldest = [...page.messages].sort(byTime)[0];
+                requestAnimationFrame(() => {
+                    document.getElementById("entry-" + oldest.id)?.scrollIntoView({ block: "center" });
+                });
+            }
+            setMessages((existing) => merge(existing, page.messages));
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setHistoryBusy(false);
+        }
+    };
+
+    const send = async () => {
+        if (busy || !draft.trim()) {
+            return;
+        }
+        setBusy(true);
+        setError("");
+        requestId.current ??= crypto.randomUUID();
+        try {
+            const sent = await WorkforceAPIClient.InboxAPI.create({
+                id: requestId.current,
+                text: draft,
+                threadId: sendThreadId,
+                replyTo: reply?.id,
+            } as InboxMessage, options());
+            setMessages((existing) => merge(existing, [sent as InboxMessage]));
+            setDraft("");
+            setReply(undefined);
+            requestId.current = undefined;
+            followBottom.current = true;
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const share = async () => {
+        setBusy(true);
+        setError("");
+        try {
+            const shared = await WorkforceAPIClient.InboxAPI.create({
+                threadId: sendThreadId,
+                card: {
+                    type: "workflow",
+                    flowId: shareFlowId,
+                },
+            } as InboxMessage, options());
+            setMessages((existing) => merge(existing, [shared as InboxMessage]));
+            followBottom.current = true;
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const visible = threadId ? messages.filter((message) => message.threadId === threadId) : messages;
+    const nativeUrl = "?" + new URLSearchParams({
+        orgId,
+        channelId: channel.id,
+        ...(reply && { threadId: reply.threadId }),
+    }).toString();
+
+    return (
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <header className="flex items-center justify-between gap-4 border-b border-border-100 px-[clamp(18px,4vw,64px)] py-3.5">
+                    <div>
+                        <small className={mutedClass}>{channel.flowName}</small>
+                        <h2 className="font-excelsior text-3xl">{channel.name}</h2>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <button className={buttonClass} onClick={() => refresh()}>Refresh</button>
+                        {channel.type === "native-channel" && <a className={linkClass} href={nativeUrl}>Native workspace ↗</a>}
+                    </div>
+                </header>
+                <div
+                    ref={timeline}
+                    className="min-h-0 flex-1 overflow-auto break-words px-[clamp(18px,4vw,64px)] py-4"
+                    onScroll={() => {
+                        const element = timeline.current;
+                        if (element) {
+                            followBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 60;
+                        }
+                    }}
+                >
+                    {remote && (
+                        <div className="flex flex-wrap items-center gap-3">
+                            <button className={buttonClass} disabled={historyBusy} onClick={() => loadHistory()}>Load provider history</button>
+                            {archive?.next && (
+                                <button className={buttonClass} disabled={historyBusy} onClick={() => loadHistory(archive.threadId, archive.next)}>
+                                    Load next provider page
+                                </button>
+                            )}
+                            {archive && <small role="status" className={mutedClass}>{archive.count} messages loaded</small>}
+                        </div>
+                    )}
+                    {hasOlder && <button className={buttonClass} disabled={olderBusy} onClick={loadOlder}>Load older messages</button>}
+                    {loading && <p role="status">Loading messages…</p>}
+                    {!loading && !visible.length && <p className="p-6 text-text-300">No messages in this channel yet.</p>}
+                    {visible.map((message) => (
+                        <InboxMessageComponent
+                            key={message.id}
+                            orgId={orgId}
+                            channel={channel}
+                            message={message}
+                            remote={remote}
+                            historyBusy={historyBusy}
+                            onReply={(selected) => {
+                                setReply(selected);
+                                requestId.current = undefined;
+                            }}
+                            onLoadThreadHistory={(selectedThreadId) => loadHistory(selectedThreadId)}
+                        />
+                    ))}
+                </div>
+                <div className="border-t border-border-100 px-[clamp(18px,4vw,64px)] py-3.5">
+                    {error && <p role="alert" className={alertClass}>{error}</p>}
+                    <details>
+                        <summary className="cursor-pointer">Share a workflow</summary>
+                        <div className="mt-2 flex items-center gap-3">
+                            <select aria-label="Workflow to share" value={shareFlowId} onChange={(e) => setShareFlowId(e.target.value)} className={inputClass}>
+                                {flows.map((flow) => <option key={flow.id} value={flow.id}>{flow.name}</option>)}
+                            </select>
+                            <button className={primaryButtonClass} disabled={busy || !flows.length} onClick={share}>Share in chat</button>
+                        </div>
+                    </details>
+                    {reply && (
+                        <p>
+                            Replying to {reply.senderId}
+                            <button
+                                className={buttonClass}
+                                onClick={() => {
+                                    setReply(undefined);
+                                    requestId.current = undefined;
+                                }}
+                            >
+                                Cancel reply
+                            </button>
+                        </p>
+                    )}
+                    <form
+                        className="mt-2 flex items-center gap-3"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            send().catch((err: Error) => console.error(err));
+                        }}
+                    >
+                        <label className="sr-only" htmlFor="inbox-message">Message</label>
+                        <textarea
+                            id="inbox-message"
+                            disabled={busy || !channel.active}
+                            maxLength={12000}
+                            value={draft}
+                            rows={2}
+                            placeholder={channel.active ? "Message " + channel.name : "Activate the workflow to send messages"}
+                            onChange={(e) => {
+                                setDraft(e.target.value);
+                                requestId.current = undefined;
+                            }}
+                            className={inputClass + " max-h-[22vh] resize-y"}
+                        />
+                        <button className={primaryButtonClass} disabled={busy || !channel.active || !draft.trim()}>Send</button>
+                    </form>
+                </div>
+            </main>
+            {channel.management && (
+                <ToolOutputComponent
+                    orgId={orgId}
+                    output={workforceOutput("workforce-workflow", { orgId, flowId: channel.flowId, channelId: channel.id })}
+                    hidden={!showTool}
+                    onToggle={() => setShowTool((open) => !open)}
+                />
+            )}
+        </div>
+    );
+};
+
+export const InboxComponent = () => {
+    const { userId, error: sessionError, signIn } = sessionStore(sessionSelector, shallow);
+    const { orgs, channels, loadOrgs, loadFlows } = workspaceStore(workspaceSelector, shallow);
+    const [orgId, setOrgId] = useState("");
     const [selected, setSelected] = useState("");
-    const [error, setError] = useState<Error>();
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState("");
+    const visibleOrgs = orgs.filter((org) => inboxRoles.includes(org.role));
+
     useEffect(() => {
-        const ctrl = new AbortController();
-        call<Org[]>("/orgs", { signal: ctrl.signal }).then(all => {
-            const visible = all.filter(o => ["admin", "maintainer"].includes(o.role));
+        signIn().catch((e: Error) => console.error(e));
+    }, [signIn]);
+
+    useEffect(() => {
+        if (!userId) {
+            return;
+        }
+        loadOrgs(userId).then((all) => {
+            const allowed = all.filter((org) => inboxRoles.includes(org.role));
             const requested = params().get("orgId");
-            if (requested && !visible.some(o => o.orgId === requested)) {
+            if (requested && !allowed.some((org) => org.orgId === requested)) {
                 setLoading(false);
-                setError(new Error("This organization is unavailable to your inbox account."));
+                setError("This organization is unavailable to your inbox account.");
                 return;
             }
-            setOrgs(visible); setOrg(visible.find(o => o.orgId === params().get("orgId"))?.orgId || visible[0]?.orgId || "");
-            if (!visible.length) setLoading(false);
-        }).catch(e => { if (!ctrl.signal.aborted) { setError(e); setLoading(false); } });
-        return () => ctrl.abort();
-    }, []);
+            const initial = allowed.find((org) => org.orgId === requested) ?? allowed[0];
+            if (initial) {
+                setOrgId(initial.orgId);
+            } else {
+                setLoading(false);
+            }
+        }).catch((e: Error) => {
+            setError(e.message);
+            setLoading(false);
+        });
+    }, [userId, loadOrgs]);
+
     useEffect(() => {
-        if (!org) return;
-        const ctrl = new AbortController();
-        setLoading(true); setError(undefined);
-        call<Channel[]>("/orgs/" + org + "/inbox/channels", { signal: ctrl.signal }).then(list => {
-            setChannels(list); setSelected(list.find(c => c.id === params().get("channelId"))?.id || list[0]?.id || "");
-        }).catch(e => { if (!ctrl.signal.aborted) setError(e); }).finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
-        return () => ctrl.abort();
-    }, [org]);
-    const channel = channels.find(c => c.id === selected);
-    return <div className="workforce-inbox"><aside><h1>Excelsior</h1><a className="builder-link" href={"?view=coding" + (org ? "&orgId=" + encodeURIComponent(org) : "")}>Coding sessions</a><a className="builder-link" href={"?view=build" + (org ? "&orgId=" + encodeURIComponent(org) : "")}>Build a workflow</a><h2>Channels</h2>
-        {orgs.length > 1 && <select aria-label="Organization" value={org} onChange={e => { const id = e.target.value; setChannels([]); setSelected(""); setOrg(id); navigate(id); }}>
-            {orgs.map(o => <option key={o.orgId}>{o.orgId}</option>)}</select>}
-        <input aria-label="Find a channel" type="search" placeholder="Find a channel" value={filter} onChange={e => setFilter(e.target.value)} />
-        <nav aria-label="Channels">{channels.filter(c => (c.name + c.flowName + c.type).toLowerCase().includes(filter.toLowerCase())).map(c =>
-            <button aria-current={c.id === selected ? "page" : undefined} key={c.id} onClick={() => { setSelected(c.id); navigate(org, c.id); }}>
-                <strong>{c.name}</strong><small>{c.type.replace("-channel", "")} · {c.flowName}</small></button>)}</nav></aside>
-        {channel ? <Conversation key={org + selected} orgId={org} channel={channel} /> :
-            <main className="inbox-empty"><h2>{loading ? "Loading channels…" : error ? "Couldn’t open your inbox" : "No accessible channels"}</h2>
-                {error && <p role="alert">{error.message}</p>}
-                {error instanceof SignInRequired && <button onClick={signInAgain}>Sign in again</button>}
-                {!loading && !error && params().has("channelId") && <a href={"?view=workspace&orgId=" + encodeURIComponent(params().get("orgId") || "") + "&channelId=" + encodeURIComponent(params().get("channelId")!)}>Open native workspace</a>}</main>}</div>;
-}
+        if (!orgId) {
+            return;
+        }
+        setLoading(true);
+        setError("");
+        loadFlows(orgId).then(() => {
+            const loaded = workspaceStore.getState().channels;
+            const requested = loaded.find((channel) => channel.id === params().get("channelId"));
+            setSelected(requested?.id ?? loaded[0]?.id ?? "");
+        }).catch((e: Error) => {
+            setError(e.message);
+        }).finally(() => {
+            setLoading(false);
+        });
+    }, [orgId, loadFlows]);
+
+    const channel = channels.find((c) => c.id === selected);
+    const shownChannels = channels.filter((c) => {
+        return (c.name + c.flowName + c.type).toLowerCase().includes(filter.toLowerCase());
+    });
+    const shownError = error || sessionError;
+    const requestedChannel = params().get("channelId");
+    let emptyTitle = "No accessible channels";
+    if (shownError) {
+        emptyTitle = "Couldn’t open your inbox";
+    } else if (loading) {
+        emptyTitle = "Loading channels…";
+    }
+    const orgQuery = orgId ? "&orgId=" + encodeURIComponent(orgId) : "";
+
+    return (
+        <div className="grid h-[100dvh] w-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-bg-100 text-text-100 md:grid-cols-[clamp(220px,25vw,330px)_minmax(0,1fr)] md:grid-rows-1">
+            <aside className="max-h-[30dvh] overflow-auto border-b border-border-100 bg-bg-200 px-4 py-2 md:max-h-none md:border-b-0 md:border-r md:px-4 md:py-6">
+                <h1 className="mb-8 font-excelsior text-4xl italic">Excelsior</h1>
+                <a className={"mb-3 mr-3 inline-block " + linkClass} href={"?view=coding" + orgQuery}>Coding sessions</a>
+                <a className={"mb-3 mr-3 inline-block " + linkClass} href={"?view=build" + orgQuery}>Build a workflow</a>
+                <h2 className="mb-2.5 font-semibold">Channels</h2>
+                {visibleOrgs.length > 1 && (
+                    <select
+                        aria-label="Organization"
+                        value={orgId}
+                        className={inputClass}
+                        onChange={(e) => {
+                            setSelected("");
+                            setOrgId(e.target.value);
+                            navigate(e.target.value);
+                        }}
+                    >
+                        {visibleOrgs.map((org) => <option key={org.orgId}>{org.orgId}</option>)}
+                    </select>
+                )}
+                <input
+                    aria-label="Find a channel"
+                    type="search"
+                    placeholder="Find a channel"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    className={inputClass + " mt-2"}
+                />
+                <nav aria-label="Channels" className="mt-3 grid gap-1">
+                    {shownChannels.map((c) => (
+                        <button
+                            key={c.id}
+                            aria-current={c.id === selected ? "page" : undefined}
+                            className="grid w-full rounded-md p-2.5 text-left hover:bg-bg-000 aria-[current=page]:bg-bg-000 aria-[current=page]:shadow-[inset_3px_0_hsl(18_56.8%_43.5%)]"
+                            onClick={() => {
+                                setSelected(c.id);
+                                navigate(orgId, c.id);
+                            }}
+                        >
+                            <strong>{c.name}</strong>
+                            <small className={mutedClass}>{c.type.replace("-channel", "")} · {c.flowName}</small>
+                        </button>
+                    ))}
+                </nav>
+            </aside>
+            {channel ? <ConversationComponent key={orgId + selected} orgId={orgId} channel={channel} /> : (
+                <main className="p-6 text-text-300">
+                    <h2 className="font-excelsior text-2xl">{emptyTitle}</h2>
+                    {shownError && <p role="alert" className={alertClass}>{shownError}</p>}
+                    {!loading && !shownError && requestedChannel && (
+                        <a className={linkClass} href={"?" + new URLSearchParams({ orgId: params().get("orgId") ?? "", channelId: requestedChannel }).toString()}>
+                            Open native workspace
+                        </a>
+                    )}
+                </main>
+            )}
+        </div>
+    );
+};

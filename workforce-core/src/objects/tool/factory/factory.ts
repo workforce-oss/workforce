@@ -1,5 +1,3 @@
-import { WorkflowManagementTool } from "../../../collaboration/management.js";
-import { CollaborationTool } from "../../../collaboration/tool.js";
 import { Tool } from "../base.js";
 import { CodingTool } from "../impl/coding/coding_tool.js";
 import { ExcalidrawTool } from "../impl/excalidraw/excalidraw_tool.js";
@@ -13,15 +11,14 @@ import { OpenAPIChannelTool } from "../impl/openapi_channel/openapi_channel_tool
 import { TemplateTool } from "../impl/template/template_tool.js";
 import { TrelloTicketTool } from "../impl/trello_ticket/trello_ticket_tool.js";
 import { WebServiceTool } from "../impl/webservice/web_service_tool.js";
+import { CollaborationTool } from "../impl/collaboration/collaboration_tool.js";
+import { WorkflowManagementTool } from "../impl/workflow_management/workflow_management_tool.js";
+import { WorkforceAgentTool } from "../impl/workforce_agent/workforce_agent_tool.js";
 import { ToolConfig } from "../model.js";
 
 export class ToolFactory {
   static create(config: ToolConfig, onFailure: (objectId: string, error: string) => void): Tool<ToolConfig> {
     switch (config.type) {
-      case "workflow-management-tool": return new WorkflowManagementTool(config, onFailure);
-      case "workforce-agent-tool":
-      case "workforce-collaboration-tool":
-        return new CollaborationTool(config, onFailure);
       case "mock-tool":
         return new MockTool(config, onFailure);
       case "web-service-tool":
@@ -46,6 +43,12 @@ export class ToolFactory {
         return new GithubBoardTicketTool(config);
       case "message-channel-tool":
         return new MessageChannelTool(config, onFailure);
+      case "workforce-collaboration-tool":
+        return new CollaborationTool(config, onFailure);
+      case "workflow-management-tool":
+        return new WorkflowManagementTool(config, onFailure);
+      case "workforce-agent-tool":
+        return new WorkforceAgentTool(config, onFailure);
       default:
         throw new Error(
           `ToolFactory.create() unknown tool type ${config.type as string}`

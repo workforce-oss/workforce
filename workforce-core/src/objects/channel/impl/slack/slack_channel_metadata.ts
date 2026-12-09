@@ -27,12 +27,16 @@ export class SlackChannelMetadata {
             sensitive: true
         });
         schema.set("bot_token", {
-            type: "string", required: false, sensitive: true,
-            description: "Bot token with chat:write for publishing Excelsior inbox messages"
+            type: "string",
+            required: false,
+            description: "A bot token with chat:write, used to send messages written in the Excelsior inbox",
+            sensitive: true
         });
         schema.set("history_token", {
-            type: "string", required: false, sensitive: true,
-            description: "Optional Slack read token for channel history and thread replies"
+            type: "string",
+            required: false,
+            description: "A token with history read scopes, used to import channel history and thread replies. Defaults to the bot token.",
+            sensitive: true
         });
         schema.set("channel_id", {
             type: "string",

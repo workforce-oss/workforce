@@ -1,7 +1,8 @@
 import React from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ChatBoxMessage } from "workforce-ui-core";
+import { ChatBoxMessage, ChatForm, chatFormFromToolCalls } from "workforce-ui-core";
+import { ChatFormMessageComponent, SubmitFormHandler } from "./ChatFormMessageComponent";
 
 export const ChatOutputComponent = (props: {
     messages: ChatBoxMessage[],
@@ -9,15 +10,17 @@ export const ChatOutputComponent = (props: {
     innerWidth: number | string,
     innerHeight: number | string,
     mode: "default" | "webview",
+    onSubmitForm?: SubmitFormHandler,
 }) => {
     const {
         messages,
         localSenderId,
         innerWidth,
         innerHeight,
-        mode
+        mode,
+        onSubmitForm,
     } = props;
-    const messageComponents = chatMessages(messages, localSenderId, innerWidth.toString(), mode);
+    const messageComponents = chatMessages(messages, localSenderId, innerWidth.toString(), mode, onSubmitForm);
     const messageEndRef = React.useRef<HTMLDivElement>(null);
 
     React.useEffect(() => {
@@ -65,9 +68,19 @@ type AggregatedMessage = {
     senderName?: string;
     timestamp: number;
     done: boolean;
+    // A form a worker sent into the conversation, shown in place of text.
+    form?: ChatForm;
 }
 
-function chatMessages(messages: ChatBoxMessage[], localSenderId: string, boxWidth: string, mode: "default" | "webview") {
+// A later copy of a form (for example from read_form) can carry its answers.
+const latestForm = (current: ChatForm | undefined, next: ChatForm): ChatForm => {
+    if (current?.status === "submitted" && next.status !== "submitted") {
+        return current;
+    }
+    return next;
+};
+
+function chatMessages(messages: ChatBoxMessage[], localSenderId: string, boxWidth: string, mode: "default" | "webview", onSubmitForm?: SubmitFormHandler) {
     if (!messages) {
         return [];
     }
@@ -76,6 +89,24 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, boxWidt
         const messageMap = new Map<string, AggregatedMessage>();
         for (let i = 0; i < messages.length; i++) {
             const message = messages[i];
+            // Each form shows once, where it was first sent.
+            const form = chatFormFromToolCalls(message.toolCalls);
+            if (form) {
+                const key = "form:" + form.id;
+                const existing = messageMap.get(key);
+                messageMap.set(key, {
+                    id: key,
+                    message: "",
+                    senderId: message.senderId ?? "worker",
+                    senderName: existing?.senderName ?? message.senderName,
+                    done: true,
+                    timestamp: existing?.timestamp ?? message.timestamp ?? Date.now(),
+                    form: latestForm(existing?.form, form),
+                });
+                if (!message.message) {
+                    continue;
+                }
+            }
             const messageId = message.messageId ?? `${message.senderId ?? "unknown"}-${message.timestamp ?? i}-${i}`;
             const current = messageMap.get(messageId);
 
@@ -156,40 +187,44 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, boxWidt
                             overflow: "hidden",
                         }}
                     >
-                        <Markdown
-                            components={{
-                                a: renderLink,
-                                p: ({ children }) => <p style={{ margin: "0 0 10px", lineHeight: 1.6 }}>{children}</p>,
-                                ul: ({ children }) => <ul style={{ margin: "0 0 10px 18px", lineHeight: 1.6 }}>{children}</ul>,
-                                ol: ({ children }) => <ol style={{ margin: "0 0 10px 18px", lineHeight: 1.6 }}>{children}</ol>,
-                                li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
-                                pre: ({ children }) => (
-                                    <pre style={{
-                                        margin: "12px 0",
-                                        padding: "14px 16px",
-                                        borderRadius: 16,
-                                        background: "rgba(15, 23, 42, 0.92)",
-                                        color: "#e2e8f0",
-                                        overflowX: "auto",
-                                        fontSize: 13,
-                                        lineHeight: 1.5,
-                                    }}>
-                                        {children}
-                                    </pre>
-                                ),
-                                code: (props) => (props as { inline?: boolean; children?: React.ReactNode }).inline
-                                    ? <code style={{
-                                        background: isLocal ? "rgba(255,255,255,0.18)" : "rgba(15,23,42,0.08)",
-                                        padding: "2px 6px",
-                                        borderRadius: 8,
-                                        fontSize: "0.92em",
-                                    }}>{props.children}</code>
-                                    : <code>{props.children}</code>,
-                            }}
-                            remarkPlugins={[remarkGfm]}
-                        >
-                            {formatMessage(message.message)}
-                        </Markdown>
+                        {message.form ? (
+                            <ChatFormMessageComponent form={message.form} onSubmitForm={onSubmitForm} />
+                        ) : (
+                            <Markdown
+                                components={{
+                                    a: renderLink,
+                                    p: ({ children }) => <p style={{ margin: "0 0 10px", lineHeight: 1.6 }}>{children}</p>,
+                                    ul: ({ children }) => <ul style={{ margin: "0 0 10px 18px", lineHeight: 1.6 }}>{children}</ul>,
+                                    ol: ({ children }) => <ol style={{ margin: "0 0 10px 18px", lineHeight: 1.6 }}>{children}</ol>,
+                                    li: ({ children }) => <li style={{ marginBottom: 4 }}>{children}</li>,
+                                    pre: ({ children }) => (
+                                        <pre style={{
+                                            margin: "12px 0",
+                                            padding: "14px 16px",
+                                            borderRadius: 16,
+                                            background: "rgba(15, 23, 42, 0.92)",
+                                            color: "#e2e8f0",
+                                            overflowX: "auto",
+                                            fontSize: 13,
+                                            lineHeight: 1.5,
+                                        }}>
+                                            {children}
+                                        </pre>
+                                    ),
+                                    code: (props) => (props as { inline?: boolean; children?: React.ReactNode }).inline
+                                        ? <code style={{
+                                            background: isLocal ? "rgba(255,255,255,0.18)" : "rgba(15,23,42,0.08)",
+                                            padding: "2px 6px",
+                                            borderRadius: 8,
+                                            fontSize: "0.92em",
+                                        }}>{props.children}</code>
+                                        : <code>{props.children}</code>,
+                                }}
+                                remarkPlugins={[remarkGfm]}
+                            >
+                                {formatMessage(message.message)}
+                            </Markdown>
+                        )}
                     </div>
                 </div>
             );

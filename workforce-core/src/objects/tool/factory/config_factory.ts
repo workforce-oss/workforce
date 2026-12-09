@@ -11,16 +11,14 @@ import { OpenAPIChannelToolMetadata } from "../impl/openapi_channel/openapi_chan
 import { TemplateToolMetadata } from "../impl/template/template_tool_metadata.js";
 import { TrelloTicketToolMetadata } from "../impl/trello_ticket/trello_ticket_tool_metadata.js";
 import { WebServiceToolMetadata } from "../impl/webservice/web_service_tool_metadata.js";
+import { CollaborationToolMetadata } from "../impl/collaboration/collaboration_tool_metadata.js";
+import { WorkflowManagementToolMetadata } from "../impl/workflow_management/workflow_management_tool_metadata.js";
+import { WorkforceAgentToolMetadata } from "../impl/workforce_agent/workforce_agent_tool_metadata.js";
 import { ToolConfig, ToolType } from "../model.js";
 
 export class ToolConfigFactory {
     static variablesSchemaFor(config: ToolConfig): VariablesSchema {
         switch (config.type) {
-            case "workforce-agent-tool":
-                return new VariablesSchema(new Map([["build_profile", {type: "string", description: "Local agent profile required to build and commit automatic jobs."}]]), "tool", config.type);
-            case "workflow-management-tool":
-            case "workforce-collaboration-tool":
-                return new VariablesSchema(new Map(), "tool", config.type);
             case "mock-tool":
                 return MockToolMetadata.variablesSchema();
             case "web-service-tool":
@@ -45,6 +43,12 @@ export class ToolConfigFactory {
                 return GithubBoardTicketMetadata.variablesSchema();
             case "message-channel-tool":
                 return MessageChannelToolMetadata.variablesSchema();
+            case "workforce-collaboration-tool":
+                return CollaborationToolMetadata.variablesSchema();
+            case "workflow-management-tool":
+                return WorkflowManagementToolMetadata.variablesSchema();
+            case "workforce-agent-tool":
+                return WorkforceAgentToolMetadata.variablesSchema();
             default:
                 throw new Error(`ToolFactory.variablesSchemaFor() unknown tool type ${config.type as string}`);
         }
@@ -52,12 +56,6 @@ export class ToolConfigFactory {
 
     static defaultConfigFor(orgId: string, subtype: ToolType): ToolConfig {
         switch (subtype) {
-            case "workflow-management-tool":
-                return { id: crypto.randomUUID(), orgId, name: "Workflow management", description: "Build and manage personal workflows.", type: subtype };
-            case "workforce-agent-tool":
-                return { id: crypto.randomUUID(), orgId, name: "Workforce Agent", description: "Send a coding task to Excelsior.", type: subtype };
-            case "workforce-collaboration-tool":
-                return { id: crypto.randomUUID(), orgId, name: "Workforce collaboration", description: "View workflows and request data entry in Excelsior.", type: subtype };
             case "mock-tool":
                 return MockToolMetadata.defaultConfig(orgId);
             case "web-service-tool":
@@ -82,6 +80,12 @@ export class ToolConfigFactory {
                 return GithubBoardTicketMetadata.defaultConfig(orgId);
             case "message-channel-tool":
                 return MessageChannelToolMetadata.defaultConfig(orgId);
+            case "workforce-collaboration-tool":
+                return CollaborationToolMetadata.defaultConfig(orgId);
+            case "workflow-management-tool":
+                return WorkflowManagementToolMetadata.defaultConfig(orgId);
+            case "workforce-agent-tool":
+                return WorkforceAgentToolMetadata.defaultConfig(orgId);
             default:
                 throw new Error(`ToolFactory.defaultConfigFor() unknown tool type ${subtype as string}`);
         }

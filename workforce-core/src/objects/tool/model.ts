@@ -1,4 +1,4 @@
-import { BaseConfig, ToolCall as ToolCall } from "../base/model.js";
+import { BaseConfig, HumanState, ToolCall as ToolCall } from "../base/model.js";
 
 export interface ToolResponse {
     toolId: string;
@@ -10,7 +10,7 @@ export interface ToolResponse {
     machine_message?: string;
     machine_state?: Record<string, unknown>;
     machine_image?: string;
-    human_state?: { name?: string, type?: string, embed?: string, directUrl?: string};
+    human_state?: HumanState;
     image?: string;
 }
  
@@ -51,15 +51,15 @@ export const toolTypes = [
     "openapi-tool",
     "openapi-channel-tool",
     "excalidraw-tool",
-    "workforce-collaboration-tool",
-    "workflow-management-tool",
     "google-drive-tool",
     "google-slides-tool",
-    "workforce-agent-tool",
     "coding-tool",
     "trello-ticket-tool",
     "github-board-ticket-tool",
     "message-channel-tool",
+    "workforce-collaboration-tool",
+    "workflow-management-tool",
+    "workforce-agent-tool",
 ] as const;
 
 export interface ToolConfig extends BaseConfig {
@@ -71,4 +71,40 @@ export interface ToolConfig extends BaseConfig {
      * This is an id in the database, but a name in the API.
     */
     channel?: string;
+}
+
+export const formFieldTypes = ["text", "number", "select", "secret"] as const;
+
+export type FormFieldType = typeof formFieldTypes[number];
+
+export interface FormField {
+    key: string;
+    label: string;
+    type: FormFieldType;
+    required: boolean;
+    options?: string[];
+}
+
+export type FormStatus = "open" | "submitted";
+
+/*
+ * A form a worker sends into a conversation for a person to fill in.
+ * Private answers (secret fields, and fields the person marks private) are
+ * kept in the secret manager; their answers hold a {{secret:<id>}} reference.
+ */
+export interface Form {
+    id: string;
+    orgId: string;
+    flowId: string;
+    toolId: string;
+    taskExecutionId: string;
+    channelId: string;
+    threadId: string;
+    title: string;
+    fields: FormField[];
+    status: FormStatus;
+    answers?: Record<string, string>;
+    // The fields whose answers are secret references.
+    secretFields?: string[];
+    submittedBy?: string;
 }

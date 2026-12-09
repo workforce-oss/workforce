@@ -9,7 +9,6 @@ import { ExportButton } from "./ExportButton";
 import { SaveButton } from "./SaveButton";
 import { RFState } from "../../../state/store.flow";
 
-
 const flowSelector  = (state: RFState) => ({
 	renameActualFlow: state.renameFlow,
 });

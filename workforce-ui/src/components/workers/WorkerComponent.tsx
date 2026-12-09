@@ -19,6 +19,7 @@ import { WorkerState, workerStore } from "../../state/store.workers";
 import { SchemaVariableListComponent } from "../SchemaVariableListComponent";
 import { WorkforceAPIClient } from "workforce-api-client";
 import { ContextState, contextStore } from "../../state/store.context";
+import { isSubscriptionModel } from "../../util/util";
 
 const selector = (state: WorkerState) => ({
 	updateWorker: state.updateWorker,
@@ -72,7 +73,8 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 		setCredentialList(credentials.filter((credential) => workerTypes.includes(credential.type as WorkerType)));
 	}, [credentials]);
 
-	const usesSubscription = String(details.variables?.model).startsWith("subscription-");
+	const usesSubscription = isSubscriptionModel(details.variables?.model);
+
 	return (
 		<Accordion expanded={expanded} onChange={() => setExpanded(!expanded)}>
 			<AccordionSummary expandIcon={<ExpandMore />}>
@@ -115,8 +117,8 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 					<Grid item xs={6}>
 						<TextField
 							label="Provider credential"
-                            disabled={usesSubscription}
-                            helperText={usesSubscription ? "Uses the signed-in CLI on your personal engine." : undefined}
+							disabled={usesSubscription}
+							helperText={usesSubscription ? "Uses the signed-in CLI on your personal engine." : undefined}
 							select
 							style={{
 								minWidth: 235,
@@ -130,7 +132,7 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							}}
 						>
 							<MenuItem value="">None</MenuItem>
-                            {credentialList.map((credential) => (
+							{credentialList.map((credential) => (
 								<MenuItem key={credential?.name} value={credential?.name}>
 									{credential?.name}
 								</MenuItem>
@@ -159,13 +161,12 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							config={details}
 							objectType="worker"
 							onPropertyChange={(name, newValue) => {
+								const variables = { ...details.variables, [name]: newValue };
 								setDetails({
 									...details,
-                                    ...(name === "model" && String(newValue).startsWith("subscription-") ? { credential: undefined } : {}),
-									variables: {
-										...details.variables,
-										[name]: newValue,
-									},
+									// Subscription models run on the signed-in CLI and don't use a provider credential
+									credential: isSubscriptionModel(variables.model) ? undefined : details.credential,
+									variables,
 								});
 							}}
 							onResize={(e) => { }}

@@ -1,5 +1,6 @@
 import { Subscription } from "rxjs";
 import { CredentialHelper } from "../credential/helper.js";
+import { SecretReferenceHelper } from "../credential/secret_reference_helper.js";
 import { BaseConfig } from "./model.js";
 import _ from "lodash";
 import { Logger } from "../../logging/logger.js";
@@ -98,7 +99,7 @@ export abstract class BaseBroker<TConfig extends BaseConfig, T extends BaseObjec
 		if (!config.id) {
 			throw new Error("BaseBroker.syncObject() config.id is required");
 		}
-		const merged = await CredentialHelper.instance.mergeCredential(config, this.objectType);
+		const merged = await this.resolveSecretReferences(await CredentialHelper.instance.mergeCredential(config, this.objectType));
 		const object = this.getObject(config.id);
 		if (config.flowId) {
 			const flow = await FlowDb.findByPk(config.flowId);
@@ -130,10 +131,36 @@ export abstract class BaseBroker<TConfig extends BaseConfig, T extends BaseObjec
 					});
 			}
 
+			// Imported here because object implementations use BrokerManager, which imports every broker:
+			// a static import would load brokers before this base class is defined.
 			const { ObjectFactory } = await import("./factory/object_factory.js");
 			const newObject = ObjectFactory.create<TConfig, T>(merged, this.objectType, this.onFailure.bind(this));
 			await this.register(newObject);
 			CustomMetrics.getInstance().setMetricObjectCount(this.objectType, config.type, getSubtypeCount(this.objects, config.type));
+		}
+	}
+
+	/*
+	 * Variables may hold {{secret:<id>}} references to values collected in the
+	 * object's flow. They are resolved for the running object only, like merged
+	 * credentials; stored configurations keep the references.
+	 */
+	private async resolveSecretReferences(config: TConfig): Promise<TConfig> {
+		if (!config.variables) {
+			return config;
+		}
+		try {
+			const { value } = await SecretReferenceHelper.instance.resolve(config.variables, {
+				orgId: config.orgId,
+				flowId: config.flowId,
+			});
+			return {
+				...config,
+				variables: value,
+			};
+		} catch (error) {
+			this.logger.error(`resolveSecretReferences() ${config.type} ${config.name} with id ${config.id} error=${(error as Error).message}`);
+			return config;
 		}
 	}
 

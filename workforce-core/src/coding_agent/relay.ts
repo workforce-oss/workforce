@@ -1,0 +1,345 @@
+import { randomUUID } from "crypto";
+import { Request } from "express";
+import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
+import { WebsocketRequestHandler } from "express-ws";
+import { Subscription } from "rxjs";
+import { Op } from "sequelize";
+import { WebSocket } from "ws";
+import { Logger } from "../logging/logger.js";
+import { jsonParse } from "../util/json.js";
+import { isUuid } from "../util/util.js";
+import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
+import { CodingAgentBroker } from "./broker.js";
+import { CodingAgentDb } from "./db.coding_agent.js";
+import { CodingAgentHelper } from "./helper.js";
+import { CodingAgentRelayEnvelope, CodingRunEvent } from "./model.js";
+
+const AUTH_TIMEOUT_MS = 10_000;
+const HEARTBEAT_MS = 10_000;
+const MAX_AUTH_MESSAGE_BYTES = 32_768;
+const MAX_BROWSER_MESSAGE_BYTES = 131_072;
+const MAX_AGENT_MESSAGE_BYTES = 524_288;
+const MAX_BUFFERED_BYTES = 2_000_000;
+// Sent to every browser watching a machine.
+const ALL_PEERS = "*";
+
+type RelaySide = "agent" | "browser";
+
+interface RelaySession {
+    agent: CodingAgentDb;
+    expiresAt: number;
+}
+
+/**
+ * Relays terminal traffic between a user's browser and their registered
+ * machine, and tells the machine when a run is waiting for it.
+ *
+ * Both sides follow the websocket handshake used across Workforce: the first
+ * message is { token } and the server answers { success, message }.
+ * Machines then send and receive { peerId, payload }; browsers send and
+ * receive payloads.
+ */
+export class CodingAgentRelay {
+    private static logger: Logger = Logger.getInstance("CodingAgentRelay");
+
+    /**
+     * Mounted at /coding-agent/connect. Authenticates with the device token.
+     */
+    static agentSocketHandler(): WebsocketRequestHandler {
+        return (ws) => {
+            this.handle(ws, "agent", async (token) => {
+                const agent = await CodingAgentAuthorizationHelper.findDevice(token);
+                return agent ? { agent, expiresAt: Infinity } : undefined;
+            });
+        };
+    }
+
+    /**
+     * Mounted at /coding-agent/terminal/:orgId/:agentId. Authenticates with
+     * the user's JWT; users reach only their own machines.
+     */
+    static terminalSocketHandler(authOptions?: AuthOptions): WebsocketRequestHandler {
+        return (ws, req) => {
+            this.handle(ws, "browser", async (token) => {
+                if (!authOptions) {
+                    return undefined;
+                }
+                const payload = await this.validateJwt(req, token, authOptions);
+                if (!payload?.sub || !payload.exp || !isUuid(req.params.agentId)) {
+                    return undefined;
+                }
+                const agent = await CodingAgentDb.findOne({
+                    where: {
+                        id: req.params.agentId,
+                        orgId: req.params.orgId,
+                        userId: payload.sub,
+                        pairingExpiresAt: null,
+                    },
+                });
+                if (!agent || !(await CodingAgentAuthorizationHelper.ownerMayUse(agent))) {
+                    return undefined;
+                }
+                return { agent, expiresAt: payload.exp * 1000 };
+            });
+        };
+    }
+
+    private static handle(ws: WebSocket, side: RelaySide, authenticate: (token: string) => Promise<RelaySession | undefined>): void {
+        const peerId = randomUUID();
+        let cleanup: (() => void) | undefined;
+        const authTimeout = setTimeout(() => {
+            this.reject(ws, "Authentication timeout");
+        }, AUTH_TIMEOUT_MS);
+
+        ws.once("close", () => {
+            clearTimeout(authTimeout);
+            cleanup?.();
+        });
+        ws.on("error", (err) => {
+            this.logger.error(`handle() side=${side} peerId=${peerId} error=${err.message}`);
+            ws.terminate();
+        });
+
+        ws.once("message", (raw, isBinary) => {
+            const message = (raw as Buffer).toString();
+            const token = !isBinary && Buffer.byteLength(message) <= MAX_AUTH_MESSAGE_BYTES
+                ? jsonParse<{ token?: unknown }>(message)?.token
+                : undefined;
+            if (typeof token !== "string" || !token) {
+                this.reject(ws, "No auth token");
+                return;
+            }
+            this.open(ws, side, peerId, token, authenticate).then((close) => {
+                clearTimeout(authTimeout);
+                cleanup = close;
+                if (cleanup && ws.readyState !== WebSocket.OPEN) {
+                    cleanup();
+                }
+            }).catch((err: Error) => {
+                this.logger.error(`handle() side=${side} peerId=${peerId} error=${err.message}`);
+                this.reject(ws, "Relay temporarily unavailable", 1011);
+            });
+        });
+    }
+
+    /*
+     * Authenticates the socket and wires it to the relay. Returns the
+     * function that disconnects it.
+     */
+    private static async open(
+        ws: WebSocket,
+        side: RelaySide,
+        peerId: string,
+        token: string,
+        authenticate: (token: string) => Promise<RelaySession | undefined>
+    ): Promise<(() => void) | undefined> {
+        const session = await authenticate(token).catch((err: Error) => {
+            this.logger.debug(`open() side=${side} authentication failed error=${err.message}`);
+            return undefined;
+        });
+        if (!session) {
+            this.reject(ws, "Invalid auth token");
+            return undefined;
+        }
+        const { agent, expiresAt } = session;
+        if (side === "agent" && !(await this.claimConnection(agent, peerId))) {
+            this.reject(ws, "Machine already connected", 1013);
+            return undefined;
+        }
+
+        const relay = await CodingAgentBroker.relay();
+        const subscriptions: Subscription[] = [];
+        const publish = (payload: Record<string, unknown>, targetPeerId = peerId) => {
+            const envelope: CodingAgentRelayEnvelope = {
+                agentId: agent.id,
+                peerId: targetPeerId,
+                to: side === "agent" ? "browser" : "agent",
+                payload,
+            };
+            relay.next(envelope);
+        };
+
+        subscriptions.push(relay.subscribe((envelope: CodingAgentRelayEnvelope) => {
+            if (envelope.agentId !== agent.id || envelope.to !== side) {
+                return;
+            }
+            if (side === "agent") {
+                this.send(ws, { peerId: envelope.peerId, payload: envelope.payload });
+            } else if (envelope.peerId === peerId || envelope.peerId === ALL_PEERS) {
+                this.send(ws, envelope.payload);
+            }
+        }));
+        if (side === "agent") {
+            const runEvents = await CodingAgentBroker.runEvents();
+            subscriptions.push(runEvents.subscribe((event: CodingRunEvent) => {
+                if (event.type === "available" && event.orgId === agent.orgId && event.userId === agent.userId) {
+                    this.send(ws, { type: "run-available" });
+                }
+            }));
+        }
+
+        let alive = true;
+        ws.on("pong", () => {
+            alive = true;
+        });
+        const heartbeat = setInterval(() => {
+            if (!alive || Date.now() >= expiresAt) {
+                ws.terminate();
+                return;
+            }
+            alive = false;
+            ws.ping();
+            this.stillRegistered(agent, side, peerId).then((registered) => {
+                if (!registered) {
+                    ws.close(1008, "Registration revoked");
+                }
+            }).catch((err: Error) => {
+                this.logger.error(`open() heartbeat agentId=${agent.id} error=${err.message}`);
+                ws.terminate();
+            });
+        }, HEARTBEAT_MS);
+
+        ws.on("message", (raw, isBinary) => {
+            const message = (raw as Buffer).toString();
+            const limit = side === "browser" ? MAX_BROWSER_MESSAGE_BYTES : MAX_AGENT_MESSAGE_BYTES;
+            const parsed = !isBinary && Buffer.byteLength(message) <= limit ? jsonParse<Record<string, unknown>>(message) : undefined;
+            if (!parsed || typeof parsed !== "object") {
+                ws.close(1008, "Invalid terminal message");
+                return;
+            }
+            if (side === "browser") {
+                if (Date.now() >= expiresAt) {
+                    ws.close(1008, "Sign in again");
+                    return;
+                }
+                publish(parsed);
+                return;
+            }
+            // Machines address one browser, or all of them.
+            const target = parsed.peerId;
+            const payload = parsed.payload;
+            if ((target !== ALL_PEERS && !isUuid(target)) || !payload || typeof payload !== "object") {
+                ws.close(1008, "Invalid terminal message");
+                return;
+            }
+            publish(payload as Record<string, unknown>, target);
+        });
+
+        this.send(ws, side === "agent"
+            ? { success: true, message: "Auth successful", connectionId: peerId }
+            : { success: true, message: "Auth successful" });
+
+        return () => {
+            clearInterval(heartbeat);
+            subscriptions.forEach((subscription) => subscription.unsubscribe());
+            if (side === "browser") {
+                publish({ type: "detach" });
+                return;
+            }
+            this.releaseConnection(agent, peerId).then((released) => {
+                if (released) {
+                    publish({ type: "offline" }, ALL_PEERS);
+                }
+            }).catch((err: Error) => {
+                this.logger.error(`open() releasing agentId=${agent.id} error=${err.message}`);
+            });
+        };
+    }
+
+    /*
+     * A machine has one relay connection. A new connection takes over only
+     * once the previous one has stopped reporting.
+     */
+    private static async claimConnection(agent: CodingAgentDb, peerId: string): Promise<boolean> {
+        const [claimed] = await CodingAgentDb.update(
+            {
+                connectionId: peerId,
+                lastSeenAt: new Date(),
+            },
+            {
+                where: {
+                    id: agent.id,
+                    [Op.or]: [
+                        { connectionId: null },
+                        { lastSeenAt: { [Op.lt]: new Date(Date.now() - CodingAgentHelper.heartbeatWindowMs) } },
+                    ],
+                },
+            }
+        );
+        return claimed > 0;
+    }
+
+    private static async releaseConnection(agent: CodingAgentDb, peerId: string): Promise<boolean> {
+        const [released] = await CodingAgentDb.update(
+            {
+                connectionId: null,
+            },
+            {
+                where: {
+                    id: agent.id,
+                    connectionId: peerId,
+                },
+            }
+        );
+        return released > 0;
+    }
+
+    private static async stillRegistered(agent: CodingAgentDb, side: RelaySide, peerId: string): Promise<boolean> {
+        let registered: boolean;
+        if (side === "agent") {
+            const [seen] = await CodingAgentDb.update(
+                {
+                    lastSeenAt: new Date(),
+                },
+                {
+                    where: {
+                        id: agent.id,
+                        connectionId: peerId,
+                    },
+                }
+            );
+            registered = seen > 0;
+        } else {
+            registered = (await CodingAgentDb.count({ where: { id: agent.id } })) > 0;
+        }
+        return registered && (await CodingAgentAuthorizationHelper.ownerMayUse(agent));
+    }
+
+    private static async validateJwt(req: Parameters<WebsocketRequestHandler>[1], token: string, authOptions: AuthOptions) {
+        const request = Object.create(req, {
+            headers: {
+                value: {
+                    ...req.headers,
+                    authorization: `Bearer ${token}`,
+                },
+            },
+        }) as Request;
+        await new Promise<void>((resolve, reject) => {
+            auth(authOptions)(request, request.res!, (err) => {
+                if (err) {
+                    reject(err as Error);
+                    return;
+                }
+                resolve();
+            });
+        });
+        return request.auth?.payload;
+    }
+
+    private static send(ws: WebSocket, message: unknown): void {
+        if (ws.readyState !== WebSocket.OPEN) {
+            return;
+        }
+        // A client that cannot keep up would otherwise grow the server's memory without bound.
+        if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+            ws.close(1013, "Connection too slow");
+            return;
+        }
+        ws.send(JSON.stringify(message));
+    }
+
+    private static reject(ws: WebSocket, message: string, code = 1008): void {
+        this.send(ws, { success: false, message });
+        ws.close(code, message);
+    }
+}

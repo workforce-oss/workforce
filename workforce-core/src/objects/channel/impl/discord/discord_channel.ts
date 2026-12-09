@@ -1,11 +1,12 @@
-import type { InboxItem } from "../../../../collaboration/model.js";
 import { AnyThreadChannel, ChannelType, Client, Events, GatewayIntentBits, Message, MessageType } from "discord.js";
 import { Logger } from "../../../../logging/logger.js";
 import { VariablesSchema } from "../../../base/variables_schema.js";
 import { Channel } from "../../base.js";
-import { ChannelConfig, ChannelMessageEvent, MessageRequest } from "../../model.js";
+import { ChannelConfig, ChannelMessageEvent, InboxDeliveryReceipt, InboxMessage, MessageRequest } from "../../model.js";
 import { DiscordChannelMetadata } from "./discord_channel_metadata.js";
 import { RequestHandler } from "express";
+
+const INBOX_THREAD_NAME = "Excelsior conversation";
 
 export class DiscordChannel extends Channel {
     logger = Logger.getInstance("DiscordChannel");
@@ -13,19 +14,45 @@ export class DiscordChannel extends Channel {
     private client: Client;
     private channelId?: string;
 
-    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
-        let target = await this.client.channels.fetch(item.threadId || this.channelId!).catch(() => null);
-        if (!target && item.threadId) {
-            const parent = await this.client.channels.fetch(this.channelId!);
-            if (parent?.type !== ChannelType.GuildText) throw new Error("Discord channel unavailable.");
-            const original = await parent.messages.fetch(item.threadId);
-            target = original.thread ?? await original.startThread({ name: "Excelsior conversation" });
+    /**
+     * Sends into the message's thread, or starts a thread from a new message
+     * so that the conversation can continue there.
+     */
+    protected async publishInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
+        if (!this.channelId) {
+            throw new Error("DiscordChannel.publishInboxMessage() channel_id is not configured");
         }
-        if (!target || (target.id !== this.channelId && !(target.isThread() && target.parentId === this.channelId))
-            || (target.type !== ChannelType.GuildText && !target.isThread())) throw new Error("Discord channel unavailable.");
-        const sent = await target.send({ content: item.text, allowedMentions: { parse: [] } });
-        if (target.isThread()) return { threadId: target.id, remoteId: sent.id };
-        return { threadId: (await sent.startThread({ name: "Excelsior conversation" })).id, remoteId: sent.id };
+        let target = await this.client.channels.fetch(message.threadId || this.channelId).catch(() => null);
+        if (!target && message.threadId) {
+            // The thread id is the id of the message that starts it, until the thread exists.
+            const parent = await this.client.channels.fetch(this.channelId);
+            if (parent?.type !== ChannelType.GuildText) {
+                throw new Error(`DiscordChannel.publishInboxMessage() channel ${this.channelId} is not a text channel`);
+            }
+            const original = await parent.messages.fetch(message.threadId);
+            target = original.thread ?? await original.startThread({ name: INBOX_THREAD_NAME });
+        }
+        const inChannel = target?.id === this.channelId || (target?.isThread() && target.parentId === this.channelId);
+        if (!target || !inChannel || (target.type !== ChannelType.GuildText && !target.isThread())) {
+            throw new Error(`DiscordChannel.publishInboxMessage() thread ${message.threadId} is not in channel ${this.channelId}`);
+        }
+        const sent = await target.send({
+            content: message.text,
+            allowedMentions: {
+                parse: [],
+            },
+        });
+        if (target.isThread()) {
+            return {
+                threadId: target.id,
+                remoteId: sent.id,
+            };
+        }
+        const thread = await sent.startThread({ name: INBOX_THREAD_NAME });
+        return {
+            threadId: thread.id,
+            remoteId: sent.id,
+        };
     }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
@@ -53,8 +80,11 @@ export class DiscordChannel extends Channel {
             this.logger.info("Discord client is ready");
         });
 
-        this.client.on(Events.MessageCreate, async message => {
-            if (message.author.id === this.client.user?.id) return;
+        this.client.on(Events.MessageCreate, (message) => {
+            // Ignore the bot's own messages, including those it sends from the inbox.
+            if (message.author.id === this.client.user?.id) {
+                return;
+            }
             this.logger.debug(`Discord Message: ${JSON.stringify(message)}`);
             const threadExistsForChannel = message.channel.isThread() && message.channel.parentId === this.channelId;
             if (message.channelId !== this.channelId && !threadExistsForChannel) {

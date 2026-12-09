@@ -338,7 +338,9 @@ export async function mapTaskIdsToNames(args: {
         if (existing.subtasks) {
             const subtasks: Subtask[] = [];
             for (const subtask of existing.subtasks) {
-                const { id, ...namedSubtask } = subtask;
+                // Exported flows reference subtasks by name only.
+                const namedSubtask: Subtask = { ...subtask };
+                delete namedSubtask.id;
                 subtasks.push(namedSubtask);
             }
             config.subtasks = subtasks;

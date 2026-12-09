@@ -54,3 +54,11 @@ credential:
 ```
 
 
+
+## Subscription Models
+
+The models `subscription-openai`, `subscription-anthropic` and `subscription-google` run inference through a provider's CLI with a personal subscription login, instead of an API key: Codex (`codex login`, **Sign in with ChatGPT**), Claude Code (`claude auth login`, your Claude plan) or Antigravity (`agy`, your personal Google account). The CLI must be installed and signed in as the same OS user that runs the engine, on the engine's own machine.
+
+A subscription login belongs to one person, so these models only serve that person. Set `WORKFORCE_PERSONAL_USER_ID` on the engine to the owner's Workforce user id. The worker then only runs tasks in an organization whose only member is the owner, in tasks whose only participant is the owner. Use API-key models for shared deployments.
+
+Subscription workers reply with text and call the task's functions. Image input, vision and realtime audio need an API-key worker. A coordinator with child tasks needs a concurrent task limit (`wipLimit`) of at least 2.

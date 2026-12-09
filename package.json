@@ -11,7 +11,7 @@
     "docker:push": "_build/build.sh all push",
     "docker:push:backend": "_build/build.sh backend push",
     "generate:schema": "workforce-core/test.sh schema/generate_schema.ts",
-    "build": "npm run build -w workforce-core -w workforce-api-client -w workforce-sdk -w workforce-ui-openai-webrtc -w workforce-ui-core -w workforce-cli -w workforce-server -w workforce-storage-api -w workforce-ui -w workforce-ui-embedded-chat -w excelsior",
+    "build": "npm run build -w workforce-core -w workforce-api-client -w workforce-agent -w workforce-mcp -w workforce-sdk -w workforce-ui-openai-webrtc -w workforce-ui-core -w workforce-cli -w workforce-server -w workforce-storage-api -w workforce-ui -w workforce-ui-embedded-chat -w excelsior",
     "test": "npm test -w workforce-agent -w workforce-mcp -w workforce-core -w workforce-api-client -w workforce-sdk -w workforce-ui-core -w workforce-ui-openai-webrtc -w workforce-storage-api -w workforce-cli && npm test -w workforce-ui -w workforce-ui-embedded-chat -w excelsior -- --watchAll=false --runInBand",
     "test:e2e": "npm run test:e2e -w workforce-server",
     "pretest": "npm run build -w workforce-core",

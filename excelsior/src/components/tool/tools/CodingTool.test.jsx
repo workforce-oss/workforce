@@ -1,35 +1,45 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { call } from "../../inbox/api";
+import { WorkforceAPIClient } from "workforce-api-client";
 import { ToolOutputComponent } from "../ToolOutputComponent";
 
-jest.mock("../../inbox/api", () => ({ call: jest.fn() }));
-jest.mock("workforce-ui-core", () => ({ Auth: { getUserId: () => "owner" } }));
+jest.mock("workforce-api-client", () => ({
+    WorkforceAPIClient: {
+        CodingRunAPI: { get: jest.fn(), output: jest.fn() },
+        FormAPI: { get: jest.fn() },
+    },
+}));
+jest.mock("workforce-ui-core", () => ({
+    ...jest.requireActual("workforce-ui-core/dist/components/ChatForm.js"),
+    Auth: { getUserId: () => "owner" },
+}));
 jest.mock("react-markdown", () => ({ children }) => children);
 
-test("routes a coding card to its console and other Workforce cards to the inbox", async () => {
+test("routes a coding run to its console and a form to the form card", async () => {
     global.IS_REACT_ACT_ENVIRONMENT = true;
-    const [orgId, channelId, card] = [1, 2, 3].map(i => "00000000-0000-4000-8000-00000000000" + i);
-    const directUrl = "/excelsior/?" + new URLSearchParams({ orgId, channelId, card });
-    const path = `/orgs/${orgId}/inbox/channels/${channelId}/cards/${card}`;
-    call.mockResolvedValueOnce({ status: "completed", state: { kind: "coding", ownerId: "owner", result: "Fixed the build" } })
-        .mockResolvedValueOnce({ output: "Tests passed", agentName: "Local agent", workspace: "/workspace" });
+    const [orgId, flowId, channelId, runId, formId] = ["org", "flow", "channel", "run", "form"];
+    const runUrl = "/excelsior/?" + new URLSearchParams({ orgId, flowId, channelId, runId });
+    const formUrl = "/excelsior/?" + new URLSearchParams({ orgId, flowId, channelId, formId });
+    WorkforceAPIClient.CodingRunAPI.get.mockResolvedValue({ id: runId, orgId, userId: "owner", mode: "automatic",
+        status: "completed", prompt: "Fix the build", result: "Fixed the build" });
+    WorkforceAPIClient.CodingRunAPI.output.mockResolvedValue({ output: "Tests passed", agentName: "Local agent",
+        workspace: "/workspace", sequence: 1, updatedAt: Date.now() });
+    WorkforceAPIClient.FormAPI.get.mockResolvedValue({ id: formId, status: "open", title: "Account", fields: [] });
     const host = document.createElement("div");
     const root = createRoot(host);
-    async function render(name) {
-        await act(async () => root.render(<ToolOutputComponent orgId={orgId} hidden={false} onToggle={() => {}}
-            output={{ type: "workforce-card", name, directUrl }} />));
+    async function render(output) {
+        await act(async () => root.render(<ToolOutputComponent orgId={orgId} hidden={false} onToggle={() => {}} output={output} />));
     }
     try {
-        await render("Coding task");
-        expect(call.mock.calls.map(([url]) => url)).toEqual([path, path + "/activity"]);
+        await render({ type: "workforce-coding-run", name: "Coding task", directUrl: runUrl });
+        expect(WorkforceAPIClient.CodingRunAPI.get).toHaveBeenCalledWith(runId, { orgId });
+        expect(WorkforceAPIClient.CodingRunAPI.output).toHaveBeenCalledWith(runId, { orgId });
         expect(host.querySelector('[role="log"]').textContent).toBe("Tests passed");
         expect(host.textContent).toContain("Fixed the build");
-        await render("Data entry");
-        const link = host.querySelector("#task-panel a");
-        expect(link.textContent).toBe("View Data entry");
-        expect(new URL(link.href).searchParams.get("view")).toBe("inbox");
-        expect(call).toHaveBeenCalledTimes(2);
+        await render({ type: "workforce-form", name: "Data entry", directUrl: formUrl });
+        expect(WorkforceAPIClient.FormAPI.get).toHaveBeenCalledWith(formId, { orgId });
+        expect([...host.querySelectorAll("#task-panel h3")].map(h => h.textContent)).toContain("Account");
+        expect(WorkforceAPIClient.CodingRunAPI.get).toHaveBeenCalledTimes(1);
     } finally {
         act(() => root.unmount());
     }

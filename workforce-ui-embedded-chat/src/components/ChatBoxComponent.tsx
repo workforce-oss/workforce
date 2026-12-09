@@ -13,10 +13,12 @@ import {
 import { ChatBoxMessage } from "workforce-ui-core";
 import { OpenAIVoiceInterface } from "workforce-ui-openai-webrtc";
 import { AudioVisualizationAvatar } from "./avatar/AudioVisualizationAvatar";
+import { SubmitFormHandler } from "./ChatFormMessageComponent";
 
 export interface ChatBoxProps {
     sessionId: string;
     onMessageInput: (message: string) => void
+    onSubmitForm?: SubmitFormHandler;
     messages: ChatBoxMessage[];
     localSenderId: string;
     voiceService?: OpenAIVoiceInterface;
@@ -37,6 +39,7 @@ export const ChatBoxComponent = (props: ChatBoxProps) => {
         sessionId,
         messages,
         onMessageInput,
+        onSubmitForm,
         localSenderId,
         voiceService,
         voiceEnabled,
@@ -91,6 +94,7 @@ export const ChatBoxComponent = (props: ChatBoxProps) => {
                     innerWidth={"calc(100vw - 28px)"}
                     innerHeight={"calc(100vh - 176px)"}
                     mode="webview"
+                    onSubmitForm={onSubmitForm}
                 />
                 <div style={{
                     position: "fixed",
@@ -243,6 +247,7 @@ export const ChatBoxComponent = (props: ChatBoxProps) => {
                                 innerWidth={chatBoxWidth - 116}
                                 innerHeight={chatBoxHeight - 170}
                                 mode="default"
+                                onSubmitForm={onSubmitForm}
                             />
                         </div>
                         <div style={{ padding: "0 14px 14px" }}>

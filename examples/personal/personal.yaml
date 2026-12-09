@@ -1,0 +1,79 @@
+# Flows seeded by the personal engine (npm run start:personal -w workforce-server).
+# Their native channels are restricted to the engine owner when they are seeded.
+flows:
+- name: Workflow Management
+  description: Build and manage personal workflows in Excelsior.
+  status: active
+  channels:
+    - name: Workflow Management
+      description: Workflow design and management
+      type: native-channel
+      variables:
+        channel_name: workforce-management
+        anonymous_access: false
+  tools:
+    - name: Workflow controls
+      description: List, inspect, create and change the status of workflows.
+      type: workflow-management-tool
+      channel: Workflow Management
+  tasks:
+    - name: Manage workflows
+      description: Help the owner build and operate workflows.
+      type: simple-task
+      inputs:
+        message: Workflow Management
+      triggers:
+        - Workflow Management
+      outputs:
+        - Workflow Management
+      defaultChannel: Workflow Management
+      tools:
+        - name: Workflow controls
+      variables:
+        prompt_template: "{{message}}"
+        system_message_template: >-
+          Help the owner design and manage Workforce workflows.
+          Use list_workflows and inspect_workflow for real workspace state.
+          For a new workflow, work out the goal and steps with the owner and use create_workflow_draft when requested.
+          Use set_workflow_status for an explicit activation or deactivation request.
+          Only report changes the tools have confirmed.
+          For repository coding, direct the owner to Workforce Development.
+          Use complete_task to post your answer.
+- name: Workforce Development
+  description: Develop Workforce from Excelsior.
+  status: active
+  channels:
+    - name: Workforce Development
+      description: Development requests and results
+      type: native-channel
+      variables:
+        channel_name: workforce-development
+        anonymous_access: false
+  tools:
+    - name: Workforce Agent
+      description: Run a coding task on the registered machine.
+      type: workforce-agent-tool
+      channel: Workforce Development
+      variables:
+        build_profile: workforce-development
+        timeout_minutes: 95
+  tasks:
+    - name: Coordinate development
+      description: Coordinate the requested development work.
+      type: simple-task
+      inputs:
+        message: Workforce Development
+      triggers:
+        - Workforce Development
+      outputs:
+        - Workforce Development
+      defaultChannel: Workforce Development
+      tools:
+        - name: Workforce Agent
+      variables:
+        prompt_template: "{{message}}"
+        system_message_template: >-
+          Help the owner develop Workforce. Answer questions in the channel.
+          For repository work call run_coding_task once with the complete brief and acceptance criteria. It waits for the agent.
+          Once it returns, use complete_task to post the result or failure in the channel.
+          Do not retry failed or interrupted work without the owner's request.

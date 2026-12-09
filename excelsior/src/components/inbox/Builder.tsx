@@ -1,11 +1,33 @@
-import { WorkflowBuilder } from "workforce-ui-core/dist/workflow/WorkflowBuilder.js";
-import "workforce-ui-core/workflow-builder.css";
+import { useEffect } from "react";
+import { WorkforceAPIClient } from "workforce-api-client";
+import type { FlowConfig } from "workforce-core/model";
+import { WorkflowBuilderComponent } from "workforce-ui-core";
+import { sessionStore } from "../../state/store.session";
+import { linkClass } from "../_layout/classes";
 
-import { call } from "./api";
+const saveDraft = async (orgId: string, flow: FlowConfig): Promise<void> => {
+    const result = await WorkforceAPIClient.FlowAPI.create(flow, {
+        orgId,
+        queryParams: { createOnly: "true" },
+    });
+    if (Array.isArray(result)) {
+        throw new Error(result.map((error) => error.message).join("\n"));
+    }
+};
 
-export default function Builder() {
-    const org = new URLSearchParams(window.location.search).get("orgId");
-    const query = org ? "?orgId=" + encodeURIComponent(org) : "?";
-    return <main className="workflow-page w-full"><a className="block mb-4 underline" href={query}>Excelsior workspace</a><WorkflowBuilder
-        onSaveDraft={org ? async flow => { await call("/orgs/" + encodeURIComponent(org) + "/flows?createOnly=true", { body: flow }); } : undefined} /></main>;
-}
+export const BuilderComponent = () => {
+    const signIn = sessionStore((state) => state.signIn);
+    const orgId = new URLSearchParams(window.location.search).get("orgId");
+    const home = orgId ? "?orgId=" + encodeURIComponent(orgId) : "?";
+
+    useEffect(() => {
+        signIn().catch((e: Error) => console.error(e));
+    }, [signIn]);
+
+    return (
+        <main className="mx-auto w-full max-w-4xl p-6 text-text-100">
+            <a className={"mb-4 block " + linkClass} href={home}>Excelsior workspace</a>
+            <WorkflowBuilderComponent onSaveDraft={orgId ? (flow: FlowConfig) => saveDraft(orgId, flow) : undefined} />
+        </main>
+    );
+};

@@ -12,8 +12,7 @@ import { WorkforceAPIClient } from "workforce-api-client";
 import { ContextState, contextStore } from "../../../state/store.context";
 import { CredentialState, credentialStore } from "../../../state/store.credentials";
 import { DocumentRepositoryState, documentRepositoryStore } from "../../../state/store.documentation";
-
-import { WorkflowBuilder } from "../../workflow/WorkflowBuilder";
+import { WorkflowBuilderComponent } from "workforce-ui-core";
 
 const metaSelector = (state: MetaState) => ({
 	selectedFlow: state.selectedFlow,
@@ -129,23 +128,31 @@ export const Designer = () => {
 											return <FlowHeader flow={flow} key={flow.id} credentials={credentials} documentRepositories={documentRepositories} />;
 										})}
 									<Button onClick={() => setBuilding(true)}>Build workflow</Button>
-                                <Dialog open={building} onClose={() => setBuilding(false)} fullWidth maxWidth="md" aria-label="Build a workflow">
-                                    <WorkflowBuilder existingNames={flows.map(f => f.name)} onCreate={yaml => {
-                                        importData(yaml, currentOrg.id, credentials, documentRepositories);
-                                        setBuilding(false);
-                                    }} />
-                                    <DialogActions><Button onClick={() => setBuilding(false)}>Cancel</Button></DialogActions>
-                                </Dialog>
-                                {/* Import flow button */}
-									<button aria-label="Import flow"
+									<Dialog open={building} onClose={() => setBuilding(false)} fullWidth maxWidth="md" aria-label="Build a workflow">
+										<WorkflowBuilderComponent
+											existingNames={flows.map((flow) => flow.name)}
+											onCreate={(yaml) => {
+												importData(yaml, currentOrg.id, credentials, documentRepositories);
+												setBuilding(false);
+											}}
+										/>
+										<DialogActions>
+											<Button onClick={() => setBuilding(false)}>Cancel</Button>
+										</DialogActions>
+									</Dialog>
+									{/* Import flow button */}
+									<button
+										aria-label="Import flow"
 										onClick={() => {
 											const input = document.createElement("input");
 											input.type = "file";
 											input.accept = ".yaml,.yml,.json";
 											input.onchange = (e) => {
 												const file = (e.target as HTMLInputElement).files[0];
+												if (!file) {
+													return;
+												}
 												const reader = new FileReader();
-												if (!file) return;
 
 												reader.onload = (e) => {
 													const contents = e.target.result;

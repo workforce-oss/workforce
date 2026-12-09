@@ -13,6 +13,7 @@ import { ToolStateDb } from "./db.state.js";
 import { AsyncMap } from "../../manager/impl/cache/async_map.js";
 import { MapFactory } from "../../manager/impl/map_factory.js";
 import { ObjectType } from "../base/factory/types.js";
+import { SecretReferenceHelper } from "../credential/secret_reference_helper.js";
 
 export class ToolBroker extends BaseBroker<ToolConfig, Tool<ToolConfig>, object> {
 	objectType: ObjectType = "tool";
@@ -102,9 +103,7 @@ export class ToolBroker extends BaseBroker<ToolConfig, Tool<ToolConfig>, object>
 					status: "awaiting-response",
 					request: jsonStringify(request),
 				});
-				tool.execute(
-					request
-				)
+				this.executeWithSecrets(tool, request)
 					.then((response: ToolResponse) => {
 						this.logger.debug(`handleRequest() response=${JSON.stringify(response)}`);
 						db.status = "response-received";
@@ -140,6 +139,46 @@ export class ToolBroker extends BaseBroker<ToolConfig, Tool<ToolConfig>, object>
 
 
 
+
+	/*
+	 * Secret references in the arguments ({{secret:<id>}}) are replaced with
+	 * their values only for the tool itself. The stored request keeps the
+	 * references, and the values are masked again in the tool's response.
+	 */
+	private async executeWithSecrets(tool: Tool<ToolConfig>, request: ToolRequest): Promise<ToolResponse> {
+		let resolved: { value: Record<string, unknown>; resolved: Map<string, string> };
+		try {
+			resolved = await SecretReferenceHelper.instance.resolve(request.toolCall.arguments, {
+				orgId: tool.config.orgId,
+				flowId: tool.config.flowId,
+			});
+		} catch (error) {
+			return {
+				toolId: request.toolId,
+				requestId: request.requestId,
+				success: false,
+				timestamp: Date.now(),
+				taskExecutionId: request.taskExecutionId,
+				machine_message: (error as Error).message,
+			};
+		}
+		if (resolved.resolved.size === 0) {
+			return tool.execute(request);
+		}
+		const response = await tool.execute({
+			...request,
+			toolCall: {
+				...request.toolCall,
+				arguments: resolved.value,
+			},
+		});
+		return {
+			...response,
+			machine_message: SecretReferenceHelper.instance.mask(response.machine_message, resolved.resolved),
+			machine_state: SecretReferenceHelper.instance.mask(response.machine_state, resolved.resolved),
+			human_state: SecretReferenceHelper.instance.mask(response.human_state, resolved.resolved),
+		};
+	}
 
 	private handleResponse(response: ToolResponse): void {
 		this.logger.debug(`handleResponse() response=${JSON.stringify(response)}`);

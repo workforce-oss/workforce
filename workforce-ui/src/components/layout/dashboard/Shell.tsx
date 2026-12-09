@@ -28,9 +28,17 @@ import { WorkforceAPIClient } from "workforce-api-client";
 import { ContextState, OrgData, contextStore } from "../../../state/store.context";
 import { useEffect } from "react";
 
-const Designer = React.lazy(() => import("../designer/Designer").then(module => ({ default: module.Designer })));
-const DashboardComponent = React.lazy(() => import("./DashboardComponent").then(module => ({ default: module.DashboardComponent })));
-const TaskExecutionListComponent = React.lazy(() => import("../../observability/TaskExecutionList").then(module => ({ default: module.TaskExecutionListComponent })));
+// Load the heavier views (reactflow designer, charts) on demand
+const Designer = React.lazy(() =>
+	import("../designer/Designer").then((module) => ({ default: module.Designer }))
+);
+const DashboardComponent = React.lazy(() =>
+	import("./DashboardComponent").then((module) => ({ default: module.DashboardComponent }))
+);
+const TaskExecutionListComponent = React.lazy(() =>
+	import("../../observability/TaskExecutionList").then((module) => ({ default: module.TaskExecutionListComponent }))
+);
+
 const drawerWidth: number = 240;
 
 interface AppBarProps extends MuiAppBarProps {
@@ -350,15 +358,15 @@ export default function Shell() {
 					<Toolbar />
 					<Container disableGutters maxWidth={false} sx={{ m: 0, p: 0, height: "calc(100% - 64px)" }}>
 						<React.Suspense fallback={<p role="status">Loading view…</p>}>
-						<Routes>
-							<Route path="/" element={<DashboardComponent />} />
-							<Route path="/integrations" element={<CredentialListComponent />} />
-							<Route path="/designer" element={<Designer />} />
-							<Route path="/skills" element={<SKillListComponent />} />
-							<Route path="/workers" element={<WorkerListComponent />} />
-							<Route path="/documents" element={<DocumentRepositoryListComponent />} />
-							<Route path="/observability" element={<TaskExecutionListComponent />} />
-						</Routes>
+							<Routes>
+								<Route path="/" element={<DashboardComponent />} />
+								<Route path="/integrations" element={<CredentialListComponent />} />
+								<Route path="/designer" element={<Designer />} />
+								<Route path="/skills" element={<SKillListComponent />} />
+								<Route path="/workers" element={<WorkerListComponent />} />
+								<Route path="/documents" element={<DocumentRepositoryListComponent />} />
+								<Route path="/observability" element={<TaskExecutionListComponent />} />
+							</Routes>
 						</React.Suspense>
 					</Container>
 				</Box>

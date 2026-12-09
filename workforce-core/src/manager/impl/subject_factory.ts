@@ -4,6 +4,10 @@ import { RedisSubject } from "./subject/redis_subject.js";
 export class SubjectFactory {
     public static readonly CHANNEL_REQUEST: string = "channel.request";
     public static readonly CHANNEL_MESSAGE: string = "channel.message";
+    public static readonly CHANNEL_INBOX: string = "channel.inbox";
+
+    public static readonly CODING_AGENT_RUN: string = "coding-agent.run";
+    public static readonly CODING_AGENT_RELAY: string = "coding-agent.relay";
 
     public static readonly DOCUMENT_REPOSITORY_SEARCH_REQUEST: string = "document-repository.search.request";
     public static readonly DOCUMENT_REPOSITORY_SEARCH_RESPONSE: string = "document-repository.search.response";

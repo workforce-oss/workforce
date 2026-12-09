@@ -1,6 +1,7 @@
-import { recordIncoming, deliverQueued } from "../../collaboration/delivery.js";
 import { randomUUID } from "crypto";
 import { Subject, Subscription } from "rxjs";
+import { Op } from "sequelize";
+import { Configuration } from "../../config/configuration.js";
 import { Logger } from "../../logging/logger.js";
 import { SubjectFactory } from "../../manager/impl/subject_factory.js";
 import { jsonStringify } from "../../util/json.js";
@@ -9,18 +10,22 @@ import { ObjectError } from "../base/model.js";
 import { Channel } from "./base.js";
 import { ChannelMessageDb } from "./db.message.js";
 import { ChannelSessionDb } from "./db.session.js";
-import { ChannelConfig, ChannelMessageEvent, ChannelSessionStatus, MessageRequest } from "./model.js";
+import { InboxMessageCreationAttributes, InboxMessageDb } from "./db.inbox_message.js";
+import { ChannelHistoryFactory } from "./factory/history_factory.js";
+import { BrokerMode } from "../../manager/impl/subject_factory.js";
+import { ChannelConfig, ChannelMessageEvent, ChannelSessionStatus, InboxCard, InboxEvent, InboxMessage, MessageRequest } from "./model.js";
 import { ObjectType } from "../base/factory/types.js";
+
+// A delivery still "sending" after this long has an unknown outcome and is never repeated automatically.
+const STALE_DELIVERY_MS = 300_000;
 
 export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMessageEvent> {
 	objectType: ObjectType = "channel";
 	logger = Logger.getInstance("ChannelBroker");
 
-	private inboxTimer?: NodeJS.Timeout;
-	private delivering = false;
-
 	private requestSubject = new Subject<MessageRequest>();
 	private messageSubject = new Subject<ChannelMessageEvent>();
+	private inboxSubject = new Subject<InboxEvent>();
 	private errorSubscriptions: Map<string, Subscription>;
 	private channelSubjects = new Map<string, Subject<ChannelMessageEvent>>();
 	private channelSubscribers = new Map<string, Set<Subscription>>();
@@ -28,7 +33,8 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 	constructor(
 		config: BrokerConfig,
 		requestSubject?: Subject<MessageRequest>,
-		messageSubject?: Subject<ChannelMessageEvent>
+		messageSubject?: Subject<ChannelMessageEvent>,
+		inboxSubject?: Subject<InboxEvent>
 	) {
 		super(config);
 		this.logger.debug(`constructor() config=${JSON.stringify(config)}`);
@@ -38,11 +44,24 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		if (messageSubject) {
 			this.messageSubject = messageSubject;
 		}
+		if (inboxSubject) {
+			this.inboxSubject = inboxSubject;
+		}
 		this.errorSubscriptions = new Map();
 		this.requestSubject.subscribe({
 			next: this.handleRequest.bind(this),
 			error: (error: Error) => {
 				this.logger.error(`constructor() error handling request error=${error}`);
+			},
+		});
+		this.inboxSubject.subscribe({
+			next: (event: InboxEvent) => {
+				this.handleInboxEvent(event).catch((error: Error) => {
+					this.logger.error(`handleInboxEvent() channelId=${event.channelId} error=${error.message}`);
+				});
+			},
+			error: (error: Error) => {
+				this.logger.error(`constructor() error handling inbox event error=${error}`);
 			},
 		});
 	}
@@ -57,16 +76,24 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 			channel: "channel.message",
 			mode
 		});
+		const inboxSubject = await SubjectFactory.createSubject<InboxEvent>({
+			channel: SubjectFactory.CHANNEL_INBOX,
+			mode
+		});
 
-		const broker = new ChannelBroker(config, requestSubject, messageSubject);
-		broker.inboxTimer = setInterval(() => {
-			if (broker.delivering) return;
-			broker.delivering = true;
-			deliverQueued(broker.objects).catch(() => broker.logger.error("Inbox delivery check failed"))
-				.finally(() => { broker.delivering = false; });
-		}, 1000);
-		broker.inboxTimer.unref();
-		return broker;
+		return new ChannelBroker(config, requestSubject, messageSubject, inboxSubject);
+	}
+
+	/**
+	 * Publishes an inbox event from any process. The engine process that owns
+	 * the channel handles it.
+	 */
+	static async publishInboxEvent(event: InboxEvent, mode?: BrokerMode): Promise<void> {
+		const subject = await SubjectFactory.createSubject<InboxEvent>({
+			channel: SubjectFactory.CHANNEL_INBOX,
+			mode: mode ?? ((Configuration.BrokerMode || "in-memory") as BrokerMode),
+		});
+		subject.next(event);
 	}
 
 	async register(channel: Channel): Promise<void> {
@@ -79,12 +106,18 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		}
 
 		channel.subscribe((message: ChannelMessageEvent) => {
-			recordIncoming(message, ["slack-channel", "discord-channel"].includes(channel.config.type)).catch(() => this.logger.error("Could not record incoming channel message"));
+			this.recordIncoming(channel, message).catch((error: Error) => {
+				this.logger.error(`register() channelId=${channel.config.id} error recording incoming message error=${error.message}`);
+			});
 			this.channelSubjects.get(channel.config.id!)?.next(message);
 		});
 
 		const errorSubscription = channel.errors.subscribe(this.handleError.bind(this));
 		this.errorSubscriptions.set(channel.config.id!, errorSubscription);
+
+		this.resumeInboxDelivery(channel).catch((error: Error) => {
+			this.logger.error(`register() channelId=${channel.config.id} error resuming inbox delivery error=${error.message}`);
+		});
 	}
 
 	private handleError(objectError: ObjectError) {
@@ -97,22 +130,227 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		}
 	}
 
-	private async handleRequest(request: MessageRequest): Promise<void> {
-		const channel = this.objects.get(request.channelId);
-		if (!channel) return;
-		try {
-			const threadId = await channel.getThreadId(request.taskExecutionId);
-			const stored = threadId ? { ...request, channelMessageData: { ...request.channelMessageData, threadId } } : request;
-			const db = await ChannelMessageDb.create({ id: randomUUID(), channelId: request.channelId,
-				taskExecutionId: request.taskExecutionId, request: jsonStringify(stored), status: "awaiting-response" });
-			try {
-				await channel.message(request);
-			} catch {
-				await db.update({ status: "error" });
-			}
-		} catch (error) {
-			this.logger.error(`handleRequest() channelId=${request.channelId} error=${(error as Error).message}`);
+	private handleRequest(request: MessageRequest): void {
+		this.logger.debug(`handleRequest() request=${request.messageId}`);
+		if (this.objects.has(request.channelId)) {
+			this.logger.debug(`handleRequest() request=${request.messageId} matches channelId=${request.channelId}`);
+			ChannelMessageDb.create({
+				id: randomUUID(),
+				channelId: request.channelId,
+				taskExecutionId: request.taskExecutionId,
+				request: jsonStringify(request),
+				status: "awaiting-response",
+			}).then((db) => {
+				if (!db) {
+					throw new Error(`handleRequest() channelId=${request.channelId} db not found`);
+				}
+				this.recordWorkerMessage(request).catch((error: Error) => {
+					this.logger.error(`handleRequest() channelId=${request.channelId} error recording worker message error=${error.message}`);
+				});
+				this.objects
+					.get(request.channelId)
+					?.message(request)
+					.catch(() => {
+						db.status = "error";
+						db.save().catch((error: Error) => {
+							this.logger.error(`handleRequest() channelId=${request.channelId} error=${error.message}`);
+						});
+					});
+			}).catch((error: Error) => {
+				this.logger.error(`handleRequest() channelId=${request.channelId} error=${error.message}`);
+				throw error;
+			});
+
+		} else {
+			this.logger.debug(
+				`handleRequest() request=${request.messageId} does not match channelId=${request.channelId}`
+			);
 		}
+	}
+
+	/**
+	 * Records a card posted by a tool in the task's channel thread.
+	 * Repeating a request returns the card it already created.
+	 */
+	public async postInboxCard(args: {
+		channelId: string;
+		taskExecutionId: string;
+		requestId: string;
+		senderId: string;
+		card: InboxCard;
+		threadId?: string;
+	}): Promise<InboxMessage> {
+		const { channelId, taskExecutionId, requestId, senderId, card } = args;
+		const threadId = args.threadId ?? (await this.getThreadId(channelId, taskExecutionId)) ?? "";
+		const sourceKey = `card/${taskExecutionId}/${requestId}`;
+		await this.recordOnce({
+			channelId,
+			sourceKey,
+			threadId,
+			senderId,
+			text: "",
+			status: "sent",
+			taskExecutionId,
+			card: jsonStringify(card),
+		});
+		const db = await InboxMessageDb.findOne({
+			where: {
+				channelId,
+				sourceKey,
+			},
+		});
+		return db!.toModel();
+	}
+
+	private async handleInboxEvent(event: InboxEvent): Promise<void> {
+		const channel = this.objects.get(event.channelId);
+		if (!channel) {
+			return;
+		}
+		switch (event.type) {
+			case "deliver":
+				await this.deliverInboxMessage(channel, event.messageId);
+				break;
+			case "notify":
+				await this.notifySession(channel, event);
+				break;
+		}
+	}
+
+	private async deliverInboxMessage(channel: Channel, messageId: string): Promise<void> {
+		const [claimed] = await InboxMessageDb.update(
+			{
+				status: "sending",
+			},
+			{
+				where: {
+					id: messageId,
+					channelId: channel.config.id!,
+					status: "queued",
+				},
+			}
+		);
+		if (!claimed) {
+			return;
+		}
+		const db = await InboxMessageDb.findByPk(messageId);
+		if (!db) {
+			return;
+		}
+		try {
+			const receipt = await channel.sendInboxMessage(db.toModel());
+			db.threadId = receipt.threadId;
+			db.remoteId = receipt.remoteId ?? null;
+			db.status = "sent";
+		} catch (error) {
+			this.logger.error(`deliverInboxMessage() channelId=${channel.config.id} messageId=${messageId} error=${(error as Error).message}`);
+			db.status = "unconfirmed";
+		}
+		await db.save();
+	}
+
+	/**
+	 * Delivers the messages queued while no engine owned this channel.
+	 */
+	private async resumeInboxDelivery(channel: Channel): Promise<void> {
+		await InboxMessageDb.update(
+			{
+				status: "unconfirmed",
+			},
+			{
+				where: {
+					channelId: channel.config.id!,
+					status: "sending",
+					updatedAt: {
+						[Op.lt]: new Date(Date.now() - STALE_DELIVERY_MS),
+					},
+				},
+			}
+		);
+		const queued = await InboxMessageDb.findAll({
+			where: {
+				channelId: channel.config.id!,
+				status: "queued",
+			},
+			order: [["createdAt", "ASC"], ["id", "ASC"]],
+		});
+		for (const db of queued) {
+			await this.deliverInboxMessage(channel, db.id);
+		}
+	}
+
+	/**
+	 * Lets a waiting task know that a human finished something it requested,
+	 * for example a form or a manual coding run.
+	 */
+	private async notifySession(channel: Channel, event: Extract<InboxEvent, { type: "notify" }>): Promise<void> {
+		// Native chat only maps a thread to a session after the first message, so restore the mapping first.
+		if (channel.config.type === "native-channel" && event.threadId && !(await channel.getThreadId(event.taskExecutionId))) {
+			await channel.establishSession(event.taskExecutionId, { threadId: event.threadId });
+		}
+		channel.subject.next({
+			channelId: event.channelId,
+			senderId: event.senderId,
+			users: [event.senderId],
+			messageId: event.messageId,
+			message: event.text,
+			taskExecutionId: event.taskExecutionId,
+			inboxOrigin: true,
+			channelMessageData: {
+				threadId: event.threadId,
+			},
+		});
+	}
+
+	private async recordIncoming(channel: Channel, event: ChannelMessageEvent): Promise<void> {
+		if (event.inboxOrigin || (event.partial && !event.partial.final)) {
+			return;
+		}
+		const text = event.message || (event.image ? "[Image]" : "");
+		if (!text) {
+			return;
+		}
+		const data = event.channelMessageData;
+		const threadId = (data?.threadId ?? data?.thread_id ?? data?.thread_ts ?? data?.ts ?? event.taskExecutionId ?? event.messageId) as string;
+		// Provider ids let history imports recognize messages that were already recorded.
+		const fromProvider = ChannelHistoryFactory.supports(channel.config.type);
+		const messageId = event.partial?.eventId ?? event.messageId;
+		await this.recordOnce({
+			channelId: event.channelId,
+			sourceKey: fromProvider ? `provider/${messageId}` : `incoming/${event.senderId}/${messageId}`,
+			remoteId: fromProvider ? messageId : null,
+			threadId,
+			senderId: event.senderId,
+			text,
+			status: "received",
+			taskExecutionId: event.taskExecutionId ?? null,
+		});
+	}
+
+	private async recordWorkerMessage(request: MessageRequest): Promise<void> {
+		// Streamed replies are recorded once, when the final message carries the complete text.
+		if (request.final === false || !request.message) {
+			return;
+		}
+		const threadId = await this.getThreadId(request.channelId, request.taskExecutionId);
+		await this.recordOnce({
+			channelId: request.channelId,
+			sourceKey: `worker/${request.taskExecutionId}/${request.messageId}`,
+			threadId: threadId ?? "",
+			senderId: request.senderId,
+			text: request.message,
+			status: "sent",
+			taskExecutionId: request.taskExecutionId,
+		});
+	}
+
+	/*
+	 * Inserts the message unless its source was already recorded. Unlike
+	 * findOrCreate this needs no transaction, so recording never contends
+	 * with the task that is handling the message.
+	 */
+	private async recordOnce(message: InboxMessageCreationAttributes): Promise<void> {
+		await InboxMessageDb.bulkCreate([message], { ignoreDuplicates: true });
 	}
 
 	async remove(channelId: string): Promise<void> {
@@ -135,7 +373,6 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 	}
 
 	async destroy(): Promise<void> {
-		clearInterval(this.inboxTimer);
 		this.logger.debug(`destroy()`);
 		await Promise.all(Array.from(this.objects.keys()).map((objectId) => this.remove(objectId)));
 		this.channelSubjects.forEach((subscription) => subscription.unsubscribe());
@@ -144,6 +381,7 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		this.errorSubscriptions.clear();
 		this.requestSubject.complete();
 		this.messageSubject.complete();
+		this.inboxSubject.complete();
 	}
 
 	public message(request: MessageRequest): Promise<void> {

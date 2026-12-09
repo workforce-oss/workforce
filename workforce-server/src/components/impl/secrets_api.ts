@@ -34,7 +34,7 @@ export class SecretsApiComponent extends BaseComponent {
         ]);
     }
 
-    httpRoutes(auth: RequestHandler, cors: RequestHandler) {
+    httpRoutes(auth: RequestHandler, cors: RequestHandler): Record<string, RequestHandler[]> {
         return {
             "/secrets": [
                 cors,
@@ -44,7 +44,7 @@ export class SecretsApiComponent extends BaseComponent {
         };
     }
 
-    wsRoutes() {
+    wsRoutes(): Record<string, expressWs.WebsocketRequestHandler> {
         return {};
     }
 }

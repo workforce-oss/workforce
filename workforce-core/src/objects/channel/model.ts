@@ -1,8 +1,6 @@
 import { BaseConfig, ToolCall } from "../base/model.js";
 
 export interface ChannelMessageEvent {
-    inboxOrigin?: boolean;
-    inboxFragment?: { eventId: string; final: boolean };
     channelId: string;
     senderId: string;
     messageId: string;
@@ -13,6 +11,10 @@ export interface ChannelMessageEvent {
     channelMessageData?: Record<string, unknown>;
     messageType?: string;
     toolCalls?: ToolCall[] | null;
+    // Already recorded in the channel inbox, so the broker does not record it again.
+    inboxOrigin?: boolean;
+    // Part of a streamed incoming message. Only the final part is recorded in the inbox.
+    partial?: { eventId: string; final: boolean };
 }
 
 export const ChannelMessageDataKey = "channelMessageData";
@@ -70,4 +72,70 @@ export const channelTypes = [
 
 export interface ChannelConfig extends BaseConfig {
     type: ChannelType;
+}
+
+export type InboxMessageStatus = "queued" | "sending" | "sent" | "unconfirmed" | "received";
+
+export type InboxCard =
+    | { type: "form"; formId: string }
+    | { type: "workflow"; flowId: string }
+    | { type: "coding-run"; runId: string };
+
+/*
+ * A durable entry in a channel's timeline. Human sends, incoming provider
+ * messages, final worker replies, imported provider history and cards.
+ */
+export interface InboxMessage {
+    id: string;
+    channelId: string;
+    threadId: string;
+    senderId: string;
+    text: string;
+    status: InboxMessageStatus;
+    timestamp: number;
+    replyTo?: string;
+    remoteId?: string;
+    taskExecutionId?: string;
+    card?: InboxCard;
+}
+
+export interface InboxThread {
+    id: string;
+    title: string;
+    updated: number;
+    taskExecutionIds: string[];
+}
+
+/*
+ * Published by any process (for example the REST API) and handled by the
+ * engine process that owns the channel.
+ */
+export type InboxEvent =
+    | { type: "deliver"; channelId: string; messageId: string }
+    | { type: "notify"; channelId: string; taskExecutionId: string; threadId: string; senderId: string; messageId: string; text: string };
+
+export interface RemoteMessage {
+    remoteId: string;
+    threadId: string;
+    senderId: string;
+    text: string;
+    timestamp: number;
+}
+
+export interface RemoteMessagePage {
+    messages: RemoteMessage[];
+    next?: string;
+}
+
+export interface InboxDeliveryReceipt {
+    threadId: string;
+    remoteId?: string;
+}
+
+/*
+ * Reads a provider's message history. Implemented by channel types whose
+ * provider keeps history (Slack, Discord).
+ */
+export interface ChannelHistory {
+    list(args: { threadId?: string; cursor?: string }): Promise<RemoteMessagePage>;
 }

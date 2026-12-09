@@ -212,6 +212,28 @@ export class CredentialHelper {
     return cleaned;
   }
 
+  /**
+   * Creates the named credential in its organization, or replaces the
+   * variables of an existing one. The variables go to the secret manager.
+   */
+  public async saveCredential(config: CredentialConfig): Promise<CredentialDb> {
+    const found = await CredentialDb.findOne({
+      where: {
+        orgId: config.orgId,
+        name: config.name,
+      },
+    });
+    let model = config;
+    if (found) {
+      model.secretId = found.secretId;
+    }
+    model = await this.storeSecrets(model);
+    const db = found ?? new CredentialDb();
+    db.loadModel(model);
+    await db.save();
+    return db;
+  }
+
   public async deleteSecrets(config: CredentialConfig): Promise<void> {
     if (!config.secretId) {
       return;

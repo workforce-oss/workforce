@@ -84,9 +84,15 @@ export class Auth {
         if (!codeVerifier) {
             throw new Error("Code verifier not found");
         }
-        const body = new URLSearchParams({ client_id: clientId, grant_type: grantType, code,
+        // The token request must repeat the exact redirect_uri sent to the authorization endpoint.
+        const body = new URLSearchParams({
+            client_id: clientId,
+            grant_type: grantType,
+            code,
             redirect_uri: sessionStorage.getItem("workforceRedirectUri") || newUrl.href,
-            code_verifier: codeVerifier, audience: "https://api/" });
+            code_verifier: codeVerifier,
+            audience: "https://api/",
+        });
 
         const headers = {
             "Content-Type": "application/x-www-form-urlencoded"
@@ -130,18 +136,6 @@ export class Auth {
         if (!Auth.instance) {
             Auth.instance = new Auth(issuerUri, client_id, "openid offline_access");
         }
-    }
-
-    public static clearSession(rejectedToken?: string): boolean {
-        const auth = Auth.instance;
-        if (!auth || (rejectedToken && auth.session?.auth.accessToken !== rejectedToken)) return false;
-        clearTimeout(auth.tokenExpiryTimeout);
-        auth.session = undefined;
-        const saved = localStorage.getItem("session");
-        if (!rejectedToken || !saved || JSON.parse(saved).auth?.accessToken === rejectedToken) {
-            localStorage.removeItem("session");
-        }
-        return true;
     }
 
     public static async refreshToken(): Promise<void> {
@@ -261,6 +255,7 @@ export class Auth {
             await Auth.instance.fetchOpenIdConfiguration();
         }
 
+        // A returning authorization redirect takes precedence over an older saved session.
         const callback = new URL(window.location.href).searchParams;
         if (callback.has("code") && callback.has("state")) {
             await Auth.instance.handleRedirect();

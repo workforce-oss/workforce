@@ -1,12 +1,13 @@
-import type { InboxItem } from "../../../../collaboration/model.js";
 import { SocketModeClient } from "@slack/socket-mode";
 import { WebClient } from "@slack/web-api";
 import { Logger } from "../../../../logging/logger.js";
 import { VariablesSchema } from "../../../base/variables_schema.js";
 import { Channel } from "../../base.js";
-import { ChannelConfig, ChannelMessageEvent, MessageRequest } from "../../model.js";
+import { ChannelConfig, ChannelMessageEvent, InboxDeliveryReceipt, InboxMessage, MessageRequest } from "../../model.js";
 import { SlackChannelMetadata } from "./slack_channel_metadata.js";
 import { RequestHandler } from "express";
+
+const INBOX_EVENT_TYPE = "workforce_inbox";
 
 
 export class SlackChannel extends Channel {
@@ -17,14 +18,31 @@ export class SlackChannel extends Channel {
 
     private channelId?: string;
 
-    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+    protected async publishInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
         const token = this.config.variables?.bot_token;
-        if (typeof token !== "string" || !token || !this.channelId) throw new Error("Configure an inbox bot token and channel.");
-        const result = await new WebClient(token).chat.postMessage({ channel: this.channelId,
-            text: item.text, thread_ts: item.threadId || undefined, unfurl_links: false,
-            metadata: { event_type: "workforce_inbox", event_payload: { id: item.id } } });
-        if (!result.ok || !result.ts) throw new Error("Slack did not confirm delivery.");
-        return { threadId: item.threadId || result.ts, remoteId: result.ts };
+        if (typeof token !== "string" || !token || !this.channelId) {
+            throw new Error("SlackChannel.publishInboxMessage() configure a bot token and channel to send from the inbox");
+        }
+        const result = await new WebClient(token).chat.postMessage({
+            channel: this.channelId,
+            text: message.text,
+            thread_ts: message.threadId || undefined,
+            unfurl_links: false,
+            // Marks the message so that the event it echoes back is not handled as a new request.
+            metadata: {
+                event_type: INBOX_EVENT_TYPE,
+                event_payload: {
+                    id: message.id,
+                },
+            },
+        });
+        if (!result.ok || !result.ts) {
+            throw new Error(`SlackChannel.publishInboxMessage() Slack did not confirm delivery of messageId=${message.id}`);
+        }
+        return {
+            threadId: message.threadId || result.ts,
+            remoteId: result.ts,
+        };
     }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
@@ -73,12 +91,14 @@ export class SlackChannel extends Channel {
                 return;
             }
 
-            if (msg.metadata?.event_type === "workforce_inbox" || (msg.subtype && msg.subtype !== "file_share")) {
+            if (msg.metadata?.event_type === INBOX_EVENT_TYPE || (msg.subtype && msg.subtype !== "file_share")) {
                 this.logger.debug(`event subtype ${msg.subtype} is not null`);
                 return;
             }
 
-            const message = this.removeMention(msg.text || "") || msg.files?.map(file => file.name || "[File]").join(", ") || "";
+            // A message with only files is shown by their names.
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+            const message = this.removeMention(msg.text ?? "") || msg.files?.map((file) => file.name ?? "[File]").join(", ") || "";
 
             this.logger.debug(`Slack event: ${JSON.stringify(event)}`);
             let slackThread = msg.thread_ts;

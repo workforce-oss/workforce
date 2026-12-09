@@ -7,7 +7,7 @@ import bodyParser from "body-parser";
 import { Logger } from "../logging/logger.js";
 import { WebhookRouteDb } from "./webhook_route_db.js";
 import { WebSocket } from "ws";
-import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
+import { AuthOptions, JWTPayload, auth } from "express-oauth2-jwt-bearer";
 import { Configuration } from "../config/configuration.js";
 import { jsonParse } from "../util/json.js";
 import { Op } from "sequelize";
@@ -134,10 +134,16 @@ export class WebhookRouteManager {
 					this.logger.debug(`broadcastWebhookEvents() no clients for path=${event.path}`);
 					return;
 				}
+				// Only authenticated clients receive events. A clientId targets a single conversation.
 				for (const client of clients) {
-					if (client.authed && client.ws.readyState === WebSocket.OPEN && (!event.clientId || event.clientId === client.clientId)) {
-						client.ws.send(JSON.stringify(event.body));
+					if (!client.authed || client.ws.readyState !== WebSocket.OPEN) {
+						continue;
 					}
+					if (event.clientId && event.clientId !== client.clientId) {
+						continue;
+					}
+					this.logger.debug(`broadcastWebhookEvents() sending event to client=${client.clientId}`);
+					client.ws.send(JSON.stringify(event.body));
 				}
 			} catch (err) {
 				this.logger.error(`broadcastWebhookEvents() error=`, err);
@@ -509,32 +515,81 @@ export class WebhookRouteManager {
 			ws.on("close", () => {
 				clearInterval(pingInterval);
 				this.logger.debug(`getWebhookSocketHandler() websocket close for ${route.path}`);
-				const remaining = this.websockets.get(route.path)?.filter(client => client.ws !== ws);
-				if (remaining?.length) this.websockets.set(route.path, remaining);
-				else this.websockets.delete(route.path);
+				// Other clients may still be connected to this route.
+				const remaining = this.websockets.get(route.path)?.filter((client) => client.ws !== ws);
+				if (remaining && remaining.length > 0) {
+					this.websockets.set(route.path, remaining);
+				} else {
+					this.websockets.delete(route.path);
+				}
 			});
 		};
 		return handler;
 	}
 
-	private async validateAuth(req: Parameters<WebsocketRequestHandler>[1], token: string, options: NonNullable<WebhookRoute["authOptions"]>) {
-		// Retain the handshake's Express request context. Each authentication attempt has its own headers and verified claims.
+	/**
+	 * Validates a websocket client's bearer token and returns its claims.
+	 * The handshake request is reused so that the auth middleware sees the
+	 * real connection, while each attempt gets its own authorization header.
+	 */
+	private async validateAuth(
+		req: Parameters<WebsocketRequestHandler>[1],
+		token: string,
+		authOptions: NonNullable<WebhookRoute["authOptions"]>
+	): Promise<JWTPayload | undefined> {
 		const request: Request = Object.create(req, {
-			headers: { value: { ...req.headers, authorization: `Bearer ${token}` } },
-		});
+			headers: {
+				value: {
+					...req.headers,
+					authorization: `Bearer ${token}`,
+				},
+			},
+		}) as Request;
 		await new Promise<void>((resolve, reject) => {
-			auth(options)(request, request.res!, error => error ? reject(error) : resolve());
+			auth(authOptions)(request, request.res!, (err) => {
+				if (err) {
+					this.logger.error(`validateAuth() error=`, err);
+					reject(err as Error);
+					return;
+				}
+				resolve();
+			});
 		});
 		const payload = request.auth?.payload;
-		if (!payload) return undefined;
-		for (const [key, rule] of Object.entries(options.claims ?? {})) {
-			const value = payload[key];
-			const contains = (expected: string) => typeof value === "string" ? value.includes(expected)
-				: Array.isArray(value) && value.includes(expected);
-			if ((rule.exact && value !== rule.exact) || (rule.contains && !contains(rule.contains))
-				|| (rule.notContains && contains(rule.notContains))) return undefined;
+		if (!payload) {
+			return undefined;
+		}
+		if (authOptions.claims && !WebhookRouteManager.claimsMatch(payload, authOptions.claims)) {
+			this.logger.debug(`validateAuth() claims did not match for sub=${payload.sub}`);
+			return undefined;
 		}
 		return payload;
+	}
+
+	/**
+	 * Checks token claims against the rules a route or channel configures.
+	 * A string claim matches by substring; an array claim by membership.
+	 */
+	public static claimsMatch(payload: JWTPayload, claims: Record<string, WebhookAuthClaimsValidation>): boolean {
+		for (const [key, rule] of Object.entries(claims)) {
+			const value = payload[key];
+			const contains = (expected: string): boolean => {
+				if (typeof value === "string") {
+					return value.includes(expected);
+				}
+				return Array.isArray(value) && value.includes(expected);
+			};
+			if (rule.exact && value !== rule.exact) {
+				return false;
+			}
+			if (rule.contains && !contains(rule.contains)) {
+				return false;
+			}
+			if (rule.notContains && contains(rule.notContains)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public getRouteHandler(route: WebhookRoute): RequestHandler {

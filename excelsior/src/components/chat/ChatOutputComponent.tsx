@@ -1,19 +1,28 @@
 import { useEffect, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ChatBoxMessage, TaskExecutionDataState, taskExecutionDataStore } from "workforce-ui-core";
+import type { NativeChatSocketAPI } from "workforce-api-client";
+import { ChatBoxMessage, ChatForm, TaskExecutionDataState, chatFormFromToolCalls, taskExecutionDataStore } from "workforce-ui-core";
 import { TaskExecution } from "workforce-core/model";
+import { ChatFormMessageComponent } from "./ChatFormMessage";
 
 const taskExecutionSelector = (state: TaskExecutionDataState) => {
     return {
         taskExecutions: state.taskExecutions,
     };
 }
+type FormContext = {
+    chatSocketApi?: NativeChatSocketAPI,
+    threadId: string,
+};
+
 export const ChatOutputComponent = (props: {
     messages: ChatBoxMessage[],
     localSenderId: string,
+    threadId: string,
+    chatSocketApi?: NativeChatSocketAPI,
 }) => {
-    const { messages, localSenderId } = props;
+    const { messages, localSenderId, threadId, chatSocketApi } = props;
     const { taskExecutions } = taskExecutionDataStore(taskExecutionSelector);
     const feed = useRef<HTMLDivElement>(null);
     const follow = useRef(true);
@@ -26,7 +35,7 @@ export const ChatOutputComponent = (props: {
             const el = feed.current;
             if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
         }}>
-        {chatMessages(messages, localSenderId, taskExecutions)}
+        {chatMessages(messages, localSenderId, { chatSocketApi, threadId }, taskExecutions)}
     </div>;
 }
 
@@ -39,10 +48,20 @@ type ChatBoxMessageItem = {
     senderName?: string;
     taskName?: string;
     isToolMessage?: boolean;
+    // A form a worker sent into the conversation, shown in place of text.
+    form?: ChatForm;
 }
 
+// A later copy of a form (for example from read_form) can carry its answers.
+const latestForm = (current: ChatForm | undefined, next: ChatForm): ChatForm => {
+    if (current?.status === "submitted" && next.status !== "submitted") {
+        return current;
+    }
+    return next;
+};
 
-function chatMessages(messages: ChatBoxMessage[], localSenderId: string, taskExecutions?: TaskExecution[]): JSX.Element[] {
+
+function chatMessages(messages: ChatBoxMessage[], localSenderId: string, formContext: FormContext, taskExecutions?: TaskExecution[]): JSX.Element[] {
     if (!messages) {
         return [(<div className="mb-1 mt-1">
             <div className="group relative inline-flex gap-2 bg-gradient-to-b from-bg-300 from-50%  to-bg-400 rounded-xl ml-px pl-2.5 py-2.5 break-words text-text-200 transition-all max-w-[75ch] flex-col shadow-[0_2px_16px_rgba(0,0,0,0.025)] min-w-[16ch] pr-6">
@@ -76,6 +95,21 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, taskExe
                 }
             }
             const message = messages[i];
+            // Each form shows once, where it was first sent.
+            const form = chatFormFromToolCalls(message.toolCalls);
+            if (form) {
+                const key = "form:" + form.id;
+                const current = messageMap.get(key);
+                messageMap.set(key, {
+                    message: "",
+                    senderId: message.senderId,
+                    done: true,
+                    timestamp: current?.timestamp ?? message.timestamp,
+                    senderName: current?.senderName ?? message.senderName,
+                    taskName: taskNameMap.get(message.taskExecutionId) ?? "unknown",
+                    form: latestForm(current?.form, form),
+                });
+            }
             if (!message.message) {
                 continue;
             }
@@ -133,7 +167,7 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, taskExe
             // }
             components.push(
                 (
-                    chatMessage(message, localSenderId, i)
+                    chatMessage(message, localSenderId, formContext, i)
                 )
             );
         }
@@ -144,7 +178,7 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, taskExe
     }
 }
 
-function chatMessage(message: ChatBoxMessageItem, localSenderId: string, index: number) {
+function chatMessage(message: ChatBoxMessageItem, localSenderId: string, formContext: FormContext, index: number) {
     let senderName = message.senderName;
 
     return (
@@ -197,18 +231,24 @@ function chatMessage(message: ChatBoxMessageItem, localSenderId: string, index: 
                         {/* <div className="border-t-0.5 border-border-100 grow mt-3 rounded-r-lg z-[500]"></div> */}
                     </div>
                     <div data-is-streaming={!message.done} className="-mt-4 group border-0.5 rounded-lg border-border-100 relative  pt-6  pb-[1.125rem]  px-4  relative  -tracking-[0.015em]  bg-[linear-gradient(to_bottom,_hsla(var(--bg-000)/50%)_10%,_hsla(var(--bg-000)_/_0)_100%)]  ">
-                        <div className="font-excelsior-message prose dark:prose-invert max-w-none">
-                            <Markdown
-                                components={{
-                                    a: renderLink
-                                }}
-                                remarkPlugins={[remarkGfm]}
-                                children={formatMessage(message.message)}
-
-                            >
-
-                            </Markdown>
-                        </div>
+                        {message.form ? (
+                            <ChatFormMessageComponent
+                                form={message.form}
+                                chatSocketApi={formContext.chatSocketApi}
+                                senderId={localSenderId}
+                                threadId={formContext.threadId}
+                            />
+                        ) : (
+                            <div className="font-excelsior-message prose dark:prose-invert max-w-none">
+                                <Markdown
+                                    components={{
+                                        a: renderLink
+                                    }}
+                                    remarkPlugins={[remarkGfm]}
+                                    children={formatMessage(message.message)}
+                                />
+                            </div>
+                        )}
                         {(!message.done) && (
                             <div className="mt-3 left-0">
                                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-border-400"></div>

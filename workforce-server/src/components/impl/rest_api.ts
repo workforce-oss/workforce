@@ -1,14 +1,16 @@
-import { agentPackage, codingAgentSocket } from "../../coding_agent_relay.js";
-import { CodingJobsRouter, CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb, CodingAgentDb, CodingAgentsRouter, registerCodingAgent, InboxRouter } from "workforce-core";
 import { Application, Request, RequestHandler, Response, Router } from "express";
 import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
 import expressWs from "express-ws";
-import { BrokerManager, ChannelDb, InboxEntryDb, FormSecretDb, ChannelMessageDb, ChannelRouter, ChannelSessionDb, Configuration, CredentialDb, CredentialRouter, DocumentationDb, DocumentationRouter, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentRepositoryRouter, FlowDb, FlowRouter, LocalIdentityDb, MapFactory, OAuth2Server, OAuthKeysDb, OrgDb, OrgRouter, OrgUserRelationDb, Outbox, ResourceDb, ResourceRouter, ResourceVersionDb, ResourceWriteDb, SkillDb, SkillRouter, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionRequest, TaskExecutionResponse, TaskExecutionRouter, TaskExecutionUserDb, TaskRouter, TicketRequestDb, ToolDb, ToolImageRouter, ToolRequestDb, ToolRouter, ToolStateDb, TrackerDb, TrackerRouter, UserDb, UserRouter, WebhookRouteDb, WebhookSocketAuthMessage, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkerRouter, WorkforceClient, WorkRequestDb, } from "workforce-core";
+import { BrokerManager, BrokerMode, ChannelDb, ChannelMessageDb, ChannelRouter, CodingAgentDb, CodingAgentDeviceRouter, CodingAgentRelay, CodingAgentRouter, CodingPreferenceDb, CodingRunDb, CodingRunRouter, FormDb, FormRouter, SecretReferenceDb, InboxMessageDb, InboxRouter, ChannelSessionDb, Configuration, CredentialDb, CredentialRouter, DocumentationDb, DocumentationRouter, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentRepositoryRouter, FlowDb, FlowRouter, LocalIdentityDb, MapFactory, OAuth2Server, OAuthKeysDb, OrgDb, OrgRouter, OrgUserRelationDb, Outbox, ResourceDb, ResourceRouter, ResourceVersionDb, ResourceWriteDb, SkillDb, SkillRouter, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionRequest, TaskExecutionResponse, TaskExecutionRouter, TaskExecutionUserDb, TaskRouter, TicketRequestDb, ToolDb, ToolImageRouter, ToolRequestDb, ToolRouter, ToolStateDb, TrackerDb, TrackerRouter, UserDb, UserRouter, WebhookRouteDb, WebhookSocketAuthMessage, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkerRouter, WorkforceClient, WorkRequestDb, } from "workforce-core";
 import WebSocket from "ws";
 import { BaseComponent } from "../base.js";
 import { WorkforceComponent } from "../model.js";
 import { ModelCtor, Sequelize } from "sequelize-typescript";
 import cors from "cors";
+import { fileURLToPath } from "url";
+
+// Built by scripts/pack-agent.mjs and served to machines that install the coding agent.
+const codingAgentPackage = fileURLToPath(new URL("../../../dist/workforce-agent.tgz", import.meta.url));
 
 export class RestApiComponent extends BaseComponent {
     oauth2Server?: OAuth2Server;
@@ -44,13 +46,13 @@ export class RestApiComponent extends BaseComponent {
 
     dbModels(): ModelCtor[] {
         const models: ModelCtor[] = [
-            CodingAgentDb, CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb,
             Outbox,
             WebhookRouteDb,
             CredentialDb,
             FlowDb,
             ChannelDb,
-            ChannelMessageDb, InboxEntryDb, FormSecretDb,
+            ChannelMessageDb,
+            InboxMessageDb,
             ChannelSessionDb,
             DocumentRepositoryDb,
             DocumentDb,
@@ -64,6 +66,11 @@ export class RestApiComponent extends BaseComponent {
             TaskExecutionUserDb,
             ToolDb,
             ToolRequestDb,
+            FormDb,
+            SecretReferenceDb,
+            CodingAgentDb,
+            CodingPreferenceDb,
+            CodingRunDb,
             ToolStateDb,
             TrackerDb,
             TicketRequestDb,
@@ -96,15 +103,15 @@ export class RestApiComponent extends BaseComponent {
 
     httpRoutes(auth: RequestHandler, cors: RequestHandler): Record<string, RequestHandler[]> {
         const routes = {
-            "/coding-agent/workforce-agent.tgz": [Router().get("/", (_req, res) => res.download(agentPackage))],
-            "/coding-agent/jobs": [CodingJobsRouter],
-            "/coding-agent/register": [Router().post("/", registerCodingAgent)],
-            "/orgs/:orgId/coding-agents": [cors, auth, CodingAgentsRouter],
-            "/orgs/:orgId/inbox": [cors, auth, InboxRouter],
             "/orgs/:orgId/flows": [
                 cors,
                 auth,
                 FlowRouter               
+            ],
+            "/orgs/:orgId/flows/:flowId/channels/:channelId/inbox": [
+                cors,
+                auth,
+                InboxRouter
             ],
             "/orgs/:orgId/flows/:flowId/channels": [
                 cors,
@@ -135,6 +142,27 @@ export class RestApiComponent extends BaseComponent {
                 cors,
                 auth,
                 TrackerRouter
+            ],
+            "/orgs/:orgId/forms": [
+                cors,
+                auth,
+                FormRouter
+            ],
+            "/orgs/:orgId/coding-agents": [
+                cors,
+                auth,
+                CodingAgentRouter
+            ],
+            "/orgs/:orgId/coding-runs": [
+                cors,
+                auth,
+                CodingRunRouter
+            ],
+            // Machines authenticate with their own device token, checked by the router.
+            "/coding-agent": [
+                cors,
+                Router().get("/workforce-agent.tgz", (_req, res) => res.download(codingAgentPackage)),
+                CodingAgentDeviceRouter
             ],
             "/orgs/:orgId/document-repositories": [
                 cors,
@@ -183,8 +211,8 @@ export class RestApiComponent extends BaseComponent {
 
     wsRoutes(authOptions?: AuthOptions): Record<string, expressWs.WebsocketRequestHandler> {
         return {
-            "/coding-agent/connect": (ws, req) => codingAgentSocket(ws, req as unknown as Request, "agent"),
-            "/coding-agent/terminal/:orgId/:agentId": (ws, req) => codingAgentSocket(ws, req as unknown as Request, "browser", authOptions),
+            "/coding-agent/connect": CodingAgentRelay.agentSocketHandler(),
+            "/coding-agent/terminal/:orgId/:agentId": CodingAgentRelay.terminalSocketHandler(authOptions),
             "/watch/task-executions":
                 async (ws: WebSocket, req: any) => {
                     await this.watchTaskExecutions(ws, req, authOptions);
@@ -213,11 +241,11 @@ export class RestApiComponent extends BaseComponent {
                     if (authed) {
                         const taskExecutionRequests = await SubjectFactory.createSubject<TaskExecutionRequest>({
                             channel: SubjectFactory.TASK_EXECUTION_REQUEST,
-                            mode: Configuration.BrokerMode === "in-memory" ? "in-memory" : "redis",
+                            mode: (Configuration.BrokerMode || "in-memory") as BrokerMode,
                         });
                         const taskExecutionResponses = await SubjectFactory.createSubject<TaskExecutionResponse>({
                             channel: SubjectFactory.TASK_EXECUTION_RESPONSE,
-                            mode: Configuration.BrokerMode === "in-memory" ? "in-memory" : "redis",
+                            mode: (Configuration.BrokerMode || "in-memory") as BrokerMode,
                         });
                         requestSubscription = taskExecutionRequests.subscribe((taskExecution) => {
                             this.logger.debug(`received task execution request: ${JSON.stringify(taskExecution)}`);
@@ -289,13 +317,32 @@ export class RestApiComponent extends BaseComponent {
         client.ws?.close();
     }
 
+    /*
+     * Validates the client's token against the handshake request, so the auth
+     * middleware sees the real connection. Without auth options nobody is authenticated.
+     */
     private async validateAuth(handshake: Request, token: string, authOptions?: AuthOptions): Promise<boolean> {
-        if (!authOptions || !token) return false;
+        if (!authOptions || !token) {
+            return false;
+        }
         const request: Request = Object.create(handshake, {
-            headers: { value: { ...handshake.headers, authorization: `Bearer ${token}` } },
-        });
-        return new Promise(resolve => {
-            auth(authOptions)(request, request.res!, error => resolve(!error && !!request.auth?.payload.sub));
+            headers: {
+                value: {
+                    ...handshake.headers,
+                    authorization: `Bearer ${token}`,
+                },
+            },
+        }) as Request;
+        return new Promise<boolean>((resolve) => {
+            auth(authOptions)(request, request.res!, (err) => {
+                if (err) {
+                    this.logger.error(`validateAuth() error=${err}`);
+                    resolve(false);
+                    return;
+                }
+                this.logger.debug(`validateAuth() token authenticated`);
+                resolve(!!request.auth?.payload.sub);
+            });
         });
     }
 }

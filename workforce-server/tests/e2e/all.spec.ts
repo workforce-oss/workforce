@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "crypto";
 import fs from "fs";
 import yaml from "js-yaml";
 import path from "path";
@@ -179,29 +179,42 @@ describe("Flows", () => {
 
     it("keeps a failed local sign-in on the login page and resumes the original Excelsior link on retry", async () => {
         const issuer = Configuration.OAuth2IssuerUri;
+        // The issuer must be stable whichever loopback name the client used.
         const alias = new URL(issuer);
         alias.hostname = alias.hostname === "localhost" ? "127.0.0.1" : "localhost";
-        const discovery = await fetch(alias.href + "/.well-known/openid-configuration");
+        const discovery = await fetch(`${alias.href}/.well-known/openid-configuration`);
         expect((await discovery.json()).issuer).to.equal(issuer);
-        const redirect = Configuration.BaseUrl + "/excelsior/?view=coding&from=inbox#sessions";
-        const state = "test+" + randomBytes(16).toString("hex");
+
+        const redirect = `${Configuration.BaseUrl}/excelsior/?view=coding&from=inbox#sessions`;
+        const state = `test+${randomBytes(16).toString("hex")}`;
         const verifier = randomBytes(32).toString("base64url");
-        const params = new URLSearchParams({ client_id: "workforce-ui", redirect_uri: redirect, state,
-            response_type: "code", scope: "openid", code_challenge_method: "S256",
-            code_challenge: createHash("sha256").update(verifier).digest("base64url") });
-        const authorize = await fetch(issuer + "/authorize?" + params, { redirect: "manual" });
+        const params = new URLSearchParams({
+            client_id: "workforce-ui",
+            redirect_uri: redirect,
+            state,
+            response_type: "code",
+            scope: "openid",
+            code_challenge_method: "S256",
+            code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        });
+        const authorize = await fetch(`${issuer}/authorize?${params.toString()}`, { redirect: "manual" });
         expect(authorize.status).to.equal(302);
         const page = new URL(authorize.headers.get("location")!);
         expect(page.searchParams.get("redirect_uri")).to.equal(redirect);
         expect(page.searchParams.get("state")).to.equal(state);
-        const login = (password: string) => fetch(issuer + "/login", { method: "POST", redirect: "manual",
-            body: new URLSearchParams({ login_view: "excelsior", state, username: Configuration.AdminUsername, password }) });
+
+        const login = (password: string) => fetch(`${issuer}/login`, {
+            method: "POST",
+            redirect: "manual",
+            body: new URLSearchParams({ login_view: "excelsior", state, username: Configuration.AdminUsername, password }),
+        });
         const retry = await login("wrong-password");
         expect(retry.status).to.equal(303);
         const retryPage = new URL(retry.headers.get("location")!);
         expect(retryPage.origin + retryPage.pathname).to.equal(page.origin + page.pathname);
         expect(retryPage.searchParams.get("error")).to.equal("credentials");
         expect(retryPage.searchParams.get("state")).to.equal(state);
+
         const success = await login(Configuration.AdminPassword);
         expect(success.status).to.equal(302);
         const callback = new URL(success.headers.get("location")!);
@@ -210,18 +223,25 @@ describe("Flows", () => {
         callback.searchParams.delete("state");
         callback.searchParams.delete("code");
         expect(callback.href).to.equal(redirect);
-        const exchange = await fetch(alias.href + "/token", { method: "POST", body: new URLSearchParams({
-            grant_type: "authorization_code", client_id: "workforce-ui", code_verifier: verifier, redirect_uri: redirect, code }) });
+
+        const exchange = await fetch(`${alias.href}/token`, {
+            method: "POST",
+            body: new URLSearchParams({ grant_type: "authorization_code", client_id: "workforce-ui", code_verifier: verifier, redirect_uri: redirect, code }),
+        });
         expect(exchange.status).to.equal(200);
         const { access_token } = await exchange.json();
-        const orgs = await fetch(Configuration.BaseUrl + "/orgs", { headers: { Authorization: "Bearer " + access_token } });
+        const orgs = await fetch(`${Configuration.BaseUrl}/orgs`, { headers: { Authorization: `Bearer ${access_token}` } });
         expect(orgs.status).to.equal(200);
     });
 
     it("preserves a generated workflow through creation, designer save and named export", async () => {
         const draft = buildWorkflow({
-            name: "Release notes", description: "Summarize a release",
-            steps: [{ name: "Extract changes", instruction: "List the changes." }, { name: "Write brief", instruction: "Write a concise brief." }],
+            name: "Release notes",
+            description: "Summarize a release",
+            steps: [
+                { name: "Extract changes", instruction: "List the changes." },
+                { name: "Write brief", instruction: "Write a concise brief." },
+            ],
         });
         const url = `${Configuration.BaseUrl}/orgs/${orgId}/flows`;
         const headers = { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` };
@@ -232,12 +252,13 @@ describe("Flows", () => {
         expect(updated.status).to.equal(200);
         const exported = await fetch(`${url}/${stored.id}?replaceIdsWithNames=true`, { headers });
         expect(exported.status).to.equal(200);
+
         const flow = await exported.json() as FlowConfig;
-        const coordinator = flow.tasks!.find(t => t.name === "Coordinate workflow")!;
+        const coordinator = flow.tasks!.find((task) => task.name === "Coordinate workflow")!;
         expect(coordinator.triggers).to.deep.equal(["Workflow chat"]);
         expect(coordinator.outputs).to.deep.equal(["Workflow chat"]);
-        expect(coordinator.subtasks?.map(s => s.name)).to.deep.equal(["Extract changes", "Write brief"]);
-        for (const step of flow.tasks!.filter(t => t !== coordinator)) {
+        expect(coordinator.subtasks?.map((subtask) => subtask.name)).to.deep.equal(["Extract changes", "Write brief"]);
+        for (const step of flow.tasks!.filter((task) => task !== coordinator)) {
             expect(step.inputs).to.deep.equal({ brief: coordinator.name });
         }
     });
@@ -246,9 +267,9 @@ describe("Flows", () => {
         await runPersonalWorkflow(orgId, jwt, adminJwt);
     }).timeout(45000);
 
-    it("delivers inbox messages and isolates private form values from chat and machine state", async () => {
+    it("delivers inbox messages, isolates private form values and completes coding runs", async () => {
         await testInbox(orgId, jwt, adminJwt);
-    }).timeout(20000);
+    }).timeout(30000);
 
     it("pairs a private coding agent and proxies an interactive terminal", async () => {
         await testCodingAgent(orgId, jwt, adminJwt);

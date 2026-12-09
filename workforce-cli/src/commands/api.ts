@@ -1,19 +1,36 @@
 import { APICallOptions } from "workforce-api-client";
 import { Auth } from "../auth/auth.js";
-import { getResourceLabel, initApi, requireFlow, requireOrg, resolveResourceIdentifier, resolveScopeIdentifiers } from "./base.js";
+import { getResourceLabel, initApi, NamedResource, requireFlow, requireOrg, resolveResourceIdentifier, resolveScopeIdentifiers } from "./base.js";
 import { ApiClient } from "../../../workforce-core/dist/objects/base/api_client.js";
 
-export async function getResource(type: string, id: string, options: APICallOptions & {
+// The options commander parses from -a, --api, -o, --org and -f, --flow.
+type ResourceCommandOptions = APICallOptions & {
     api?: string,
+    org?: string,
     flow?: string,
-}) {
-    const resolvedScope = await resolveScopeIdentifiers({
+};
+
+// Org and flow may be given by name; the API needs ids. Without --org, the logged-in org is used.
+async function resolveCallOptions(options: ResourceCommandOptions): Promise<ResourceCommandOptions> {
+    const scope = await resolveScopeIdentifiers({
         baseUrl: options.api,
-        orgId: (options as any).orgId,
-        flowId: (options as any).flow ?? (options as any).flowId,
+        orgId: options.org ?? options.orgId ?? Auth.config().orgId,
+        flowId: options.flow ?? options.flowId,
     });
-    (options as any).orgId = resolvedScope.orgId;
-    (options as any).flowId = resolvedScope.flowId;
+    return {
+        ...options,
+        orgId: scope.orgId,
+        flowId: scope.flowId,
+    } as ResourceCommandOptions;
+}
+
+function printResource(item: NamedResource): void {
+    const label = getResourceLabel(item);
+    console.log(`${item.id}${label ? ` (${label})` : ""}: ${JSON.stringify(item, null, 2)}`);
+}
+
+export async function getResource(type: string, id: string, commandOptions: ResourceCommandOptions) {
+    const options = await resolveCallOptions(commandOptions);
 
     const api = initApi(type, options.api);
     if (!api) {
@@ -31,8 +48,8 @@ export async function getResource(type: string, id: string, options: APICallOpti
         identifier: id,
         api,
         baseUrl: options.api,
-        orgId: (options as any).orgId,
-        flowId: (options as any).flowId,
+        orgId: options.orgId,
+        flowId: options.flowId,
     });
 
     const response = await api.get(resolved.id, options);
@@ -46,16 +63,9 @@ export async function getResource(type: string, id: string, options: APICallOpti
     }
 }
 
-export async function listResources(type: string, options: APICallOptions & {api: string, flow?: string}) {
-    const authConfig = Auth.config();
-    let orgId = options.orgId || authConfig.orgId;
-    const resolvedScope = await resolveScopeIdentifiers({
-        baseUrl: options.api,
-        orgId,
-        flowId: options.flow ?? options.flowId,
-    });
-    orgId = resolvedScope.orgId;
-    (options as any).flowId = resolvedScope.flowId;
+export async function listResources(type: string, commandOptions: ResourceCommandOptions) {
+    const options = await resolveCallOptions(commandOptions);
+    const orgId = options.orgId;
 
     const orgValid = requireOrg(type, orgId);
     if (!orgValid) {
@@ -81,27 +91,19 @@ export async function listResources(type: string, options: APICallOptions & {api
     if (type === "orgs") {
         const response = await api.list(options);
         for (const item of response) {
-            const label = getResourceLabel(item);
-            console.log(`${(item as any).id}${label ? ` (${label})` : ""}: ${JSON.stringify(item, null, 2)}`);
+            printResource(item);
         }
         return;
     }
     console.log(`Listing ${type} for org ${orgId ?? ""}`);
     const response = await api.list({ orgId: orgId ?? "", flowId: options.flowId ?? "" } as APICallOptions);
     for (const item of response) {
-        const label = getResourceLabel(item);
-        console.log(`${(item as any).id}${label ? ` (${label})` : ""}: ${JSON.stringify(item, null, 2)}`);
+        printResource(item);
     }
 }
 
-export async function deleteResource(type: string, id: string, options: APICallOptions & {api: string}) {
-    const resolvedScope = await resolveScopeIdentifiers({
-        baseUrl: options.api,
-        orgId: (options as any).orgId,
-        flowId: (options as any).flow ?? (options as any).flowId,
-    });
-    (options as any).orgId = resolvedScope.orgId;
-    (options as any).flowId = resolvedScope.flowId;
+export async function deleteResource(type: string, id: string, commandOptions: ResourceCommandOptions) {
+    const options = await resolveCallOptions(commandOptions);
 
     const api = initApi(type, options.api);
     if (!api) {
@@ -113,8 +115,8 @@ export async function deleteResource(type: string, id: string, options: APICallO
         identifier: id,
         api,
         baseUrl: options.api,
-        orgId: (options as any).orgId,
-        flowId: (options as any).flowId,
+        orgId: options.orgId,
+        flowId: options.flowId,
     });
 
     const response = await api.delete(resolved.id, options);

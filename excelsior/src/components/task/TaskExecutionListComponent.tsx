@@ -1,36 +1,53 @@
 import { useEffect, useState } from "react";
+import type { CodingRun } from "workforce-core/model";
 import { taskExecutionDataStore } from "workforce-ui-core";
-import type { InboxItem } from "workforce-core/model";
-import { call } from "../inbox/api";
+import { codingStore } from "../../state/store.coding";
+import { alertClass } from "../_layout/classes";
 import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 
-export type CodingItem = InboxItem & { taskExecutionId?: string };
+const noRuns: CodingRun[] = [];
 
-export function TaskExecutionListComponent({ selectedTaskExecutionId, orgId, channelId, canReadInbox, onOpenCoding }: {
-    canReadInbox: boolean; onOpenCoding: (id: string) => void; selectedTaskExecutionId?: string; orgId: string; channelId: string;
-}) {
-    const roots = taskExecutionDataStore(s => s.taskExecutionTree);
-    const [cards, setCards] = useState<CodingItem[]>([]);
+export const TaskExecutionListComponent = (props: {
+    canReadInbox: boolean,
+    onOpenCoding: (runId: string) => void,
+    selectedTaskExecutionId?: string,
+    orgId: string,
+    channelId: string,
+}) => {
+    const { canReadInbox, onOpenCoding, selectedTaskExecutionId, orgId, channelId } = props;
+    const roots = taskExecutionDataStore((state) => state.taskExecutionTree);
+    const taskExecutions = taskExecutionDataStore((state) => state.taskExecutions);
+    const runs = codingStore((state) => state.runs[channelId] ?? noRuns);
+    const loadRuns = codingStore((state) => state.loadRuns);
     const [error, setError] = useState("");
+    const sorted = [...roots].sort((a, b) => Number(b.data.timestamp) - Number(a.data.timestamp));
+
+    // Coding runs change as task executions progress, so re-read them on each update.
     useEffect(() => {
-        if (!canReadInbox) return;
-        const ctrl = new AbortController();
-        let timer: ReturnType<typeof setTimeout>;
-        async function refresh() {
-            try {
-                const items = await call<CodingItem[]>(`/orgs/${orgId}/inbox/channels/${channelId}/coding-tasks`, { signal: ctrl.signal });
-                setCards(items); setError("");
-            } catch (e) { if (!ctrl.signal.aborted) setError((e as Error).message); }
-            finally { if (!ctrl.signal.aborted) timer = setTimeout(refresh, 3000); }
+        if (!canReadInbox) {
+            return;
         }
-        refresh();
-        return () => { ctrl.abort(); clearTimeout(timer); };
-    }, [orgId, channelId, canReadInbox]);
-    return <aside aria-label="Task tracking" className="max-h-[30vh] overflow-auto border-border-100 bg-bg-100 px-3 py-4 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-r">
-        <h2 className="mb-2 text-lg font-medium">Tasks</h2>
-        {error && <p role="alert">{error}</p>}
-        {[...roots].sort((a,b) => Number(b.data.timestamp)-Number(a.data.timestamp)).map(root =>
-            <TaskExecutionNodeComponent key={root.data.id} taskExecutionTreeNode={root} selectedTaskExecutionId={selectedTaskExecutionId} cards={cards} onOpenCoding={onOpenCoding} />)}
-        {!roots.length && <p className="text-sm">Tasks appear here when you send a request.</p>}
-    </aside>;
-}
+        loadRuns(orgId, channelId).then(() => {
+            setError("");
+        }).catch((e: Error) => {
+            setError(e.message);
+        });
+    }, [orgId, channelId, canReadInbox, loadRuns, taskExecutions]);
+
+    return (
+        <aside aria-label="Task tracking" className="max-h-[30vh] overflow-auto border-border-100 bg-bg-100 px-3 py-4 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-r">
+            <h2 className="mb-2 text-lg font-medium">Tasks</h2>
+            {error && <p role="alert" className={alertClass}>{error}</p>}
+            {sorted.map((root) => (
+                <TaskExecutionNodeComponent
+                    key={root.data.id}
+                    taskExecutionTreeNode={root}
+                    selectedTaskExecutionId={selectedTaskExecutionId}
+                    runs={runs}
+                    onOpenCoding={onOpenCoding}
+                />
+            ))}
+            {!roots.length && <p className="text-sm">Tasks appear here when you send a request.</p>}
+        </aside>
+    );
+};

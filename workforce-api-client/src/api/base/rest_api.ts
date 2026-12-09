@@ -48,7 +48,7 @@ export abstract class RestApi<T, TValidationError> {
         this.accessToken = args.accessToken;
     }
 
-    public async call<RT>(args: { method: string, subpath: string, body?: T | undefined, options?: RestApiCallOptions }): Promise<RT> {
+    public async call<RT>(args: { method: string, subpath: string, body?: unknown, options?: RestApiCallOptions }): Promise<RT> {
         const { method, subpath, body, options } = args;
         const { queryParams } = options ?? {};
         const rootPath = this.rootPath(this.resource, options);
@@ -66,7 +66,7 @@ export abstract class RestApi<T, TValidationError> {
         });
         if (!response.ok) {
             await this.handleErrors(response);
-            throw new Error(`Failed to ${method} ${this.resource}`);
+            throw new Error(`Failed to ${method} ${this.resource}: HTTP ${response.status}`);
         }
         if (response.status === 204 || response.status === 205) return undefined as RT;
         const json = await response.json().catch(async () => {

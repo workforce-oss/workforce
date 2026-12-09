@@ -17,7 +17,7 @@ export class OpenAIService implements AIService {
 	private logger: Logger = Logger.getInstance("OpenAIService");
 
 	constructor(config: WorkerConfig, baseURL?: string) {
-		this.logger.debug(`Creating worker for ${config.variables?.model}`);
+		this.logger.debug(`Creating worker for ${config.variables?.model as string}`);
 
 		if (!config.variables?.api_token) {
 			throw new Error("api_token is required");

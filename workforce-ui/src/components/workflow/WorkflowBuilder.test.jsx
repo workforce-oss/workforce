@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Simulate } from "react-dom/test-utils";
 import YAML from "yaml";
-import { WorkflowBuilder } from "./WorkflowBuilder";
+import { WorkflowBuilderComponent } from "workforce-ui-core";
 
 test("edits and reorders steps, validates names, and hands a draft to the designer", () => {
     global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -10,18 +10,20 @@ test("edits and reorders steps, validates names, and hands a draft to the design
     const root = createRoot(host);
     const create = jest.fn();
     try {
-        act(() => root.render(<WorkflowBuilder onCreate={create} />));
+        act(() => root.render(<WorkflowBuilderComponent onCreate={create} />));
         const change = (field, value) => act(() => {
             field.value = value;
             Simulate.change(field);
         });
         const inputs = () => Array.from(host.querySelectorAll("input"));
-        const areas = () => Array.from(host.querySelectorAll("textarea"));
+        // MUI multiline fields render a hidden sizing textarea alongside the editable one
+        const areas = () => Array.from(host.querySelectorAll("textarea:not([aria-hidden])"));
+        const button = (label) => Array.from(host.querySelectorAll("button")).find((b) => b.textContent === label);
         change(inputs()[0], "Weekly review");
         change(areas()[0], "Prepare a review");
         change(inputs()[1], "Draft");
         change(areas()[1], "Write a draft");
-        act(() => host.querySelector(".workflow-add").click());
+        act(() => button("Add step").click());
         change(inputs()[2], "Draft");
         change(areas()[2], "Check the facts");
         act(() => Simulate.submit(host.querySelector("form")));

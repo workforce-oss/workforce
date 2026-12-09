@@ -18,7 +18,8 @@ export const SaveButton = (props: { id: string }) => {
 	const { saveFlow } = metaStore(metaSelector, shallow);
 
 	return (
-		<button aria-label={`Save ${flowData.flow.name}`}
+		<button
+			aria-label={`Save ${flowData.flow.name}`}
 			onClick={() => {
 				saveFlow(flowData.flow);
 			}}

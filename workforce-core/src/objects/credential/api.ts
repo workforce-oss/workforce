@@ -20,21 +20,7 @@ export const CredentialRouter: Router = CrudRouter({
             const body = req.body as CredentialConfig;
             body.orgId = orgId;
 
-            const found = await CredentialDb.findOne({
-                where: {
-                    orgId,
-                    name: body.name,
-                }
-            });
-
-            let model = body;
-            if (found) {
-                model.secretId = found.secretId;
-            }
-            model = await CredentialHelper.instance.storeSecrets(model);
-            const db = found ?? new CredentialDb();
-            db.loadModel(model);
-            await db.save();
+            const db = await CredentialHelper.instance.saveCredential(body);
             Logger.getInstance("credential-api").info(`${req.originalUrl} Created ${db.type} ${db.id}`)
             res.status(201).send(db.toModel(true));
         } catch (e) {

@@ -1,6 +1,6 @@
 import { WebsocketAPI, WebsocketApiCreationArgs, WebsocketApiInstanceOptions } from "./base/websocket_api.js";
 import { Subject, Subscription } from "rxjs";
-import { NativeChannelMessage } from "workforce-core/model";
+import { NativeChannelFormSubmission, NativeChannelMessage } from "workforce-core/model";
 
 export class NativeChatSocketAPI extends WebsocketAPI {
     static instance: NativeChatSocketAPI | undefined;
@@ -46,6 +46,26 @@ export class NativeChatSocketAPI extends WebsocketAPI {
 
     public sendChatMessage(message: NativeChannelMessage, callback?: {messageType: string, callback: (data: any) => void}): void {
         this.send(message, callback);
+    }
+
+    /**
+     * Answers a form a worker sent into the conversation. The channel replies
+     * with a NativeChannelFormEvent ("form-submitted" or "form-error") to the
+     * conversation's subscribers.
+     */
+    public submitForm(args: { senderId: string, threadId: string, submission: NativeChannelFormSubmission }): void {
+        const message: NativeChannelMessage = {
+            command: "form",
+            senderId: args.senderId,
+            threadId: args.threadId,
+            messageId: crypto.randomUUID(),
+            text: "",
+            timestamp: Date.now(),
+            form: args.submission,
+        };
+        this.send(message).catch((error: Error) => {
+            console.error("Failed to submit form", error);
+        });
     }
 
     public async handleMessages(data: any): Promise<void> {

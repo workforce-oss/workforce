@@ -1,15 +1,20 @@
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import pkg from "figlet";
+import { subscriptionProviders } from "workforce-core/subscription";
 import { resourceTypes } from "./commands/base.js";
-import { registerWorkflowCommands } from "./workflow/commands.js";
 import { deleteResource, getResource, listResources } from "./commands/api.js";
 import { config, configKeys } from "./commands/config.js";
 import { login } from "./commands/login.js";
 import { push } from "./commands/push.js";
 import { excelsiorLinks } from "./commands/excelsior.js";
+import { designWorkflow } from "./commands/workflow_design.js";
+import { runWorkflow } from "./commands/workflow_run.js";
 
 const { textSync } = pkg;
-if (process.stdout.isTTY) console.error(textSync('Workforce'));
+// The banner goes to stderr so piped output stays machine-readable.
+if (process.stdout.isTTY) {
+    console.error(textSync('Workforce'));
+}
 
 const cli = new Command();
 
@@ -90,7 +95,30 @@ const excelsiorCommand = cli
 
 excelsiorCommand.action(excelsiorLinks);
 
-registerWorkflowCommands(cli);
+const workflowCommand = cli
+.command("workflow")
+.description("Design and run personal text workflows")
+
+const providerOption = () => new Option("--provider <provider>", "Signed-in local provider CLI")
+.choices([...subscriptionProviders])
+.makeOptionMandatory();
+
+workflowCommand
+.command("design")
+.description("Design a workflow for a goal with a provider CLI")
+.argument("<goal>", "What the workflow should accomplish")
+.addOption(providerOption())
+.requiredOption("-o, --output <file>", "Write a new Workforce YAML file")
+.action(designWorkflow);
+
+workflowCommand
+.command("run")
+.description("Run a text workflow locally with a provider CLI")
+.argument("<file>", "Workforce YAML file containing one flow")
+.addOption(providerOption())
+.requiredOption("--input <request>", "Request to give the workflow")
+.action(runWorkflow);
+
 cli.parseAsync().catch((error: Error) => {
     console.error(error.message);
     process.exitCode = 1;

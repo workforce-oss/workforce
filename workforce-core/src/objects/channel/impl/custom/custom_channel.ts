@@ -1,8 +1,7 @@
-import type { InboxItem } from "../../../../collaboration/model.js";
 import { Subscription } from "rxjs";
 import { Logger } from "../../../../logging/logger.js";
 import { Channel } from "../../base.js";
-import { ChannelConfig, MessageRequest } from "../../model.js";
+import { ChannelConfig, InboxDeliveryReceipt, InboxMessage, MessageRequest } from "../../model.js";
 import { WebhookAuthClaimsValidation, WebhookRoute, WebhookRouteManager } from "../../../../manager/webhook_route_manager.js";
 import { jsonParse } from "../../../../util/json.js";
 import { CustomChannelClient } from "./custom_channel_client.js";
@@ -17,13 +16,29 @@ export class CustomChannel extends Channel {
     ensureRouteDaemon?: NodeJS.Timeout;
     customChannelClient: CustomChannelClient;
 
-    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
-        const threadId = item.threadId || item.id;
+    protected async publishInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
+        const threadId = message.threadId || message.id;
+        const event: CustomChannelMessageEvent = {
+            eventType: "message",
+            eventId: message.id,
+            messageId: message.id,
+            channelId: message.channelId,
+            senderId: message.senderId,
+            threadId,
+            text: message.text,
+            timestamp: Date.now(),
+        };
         const manager = await WebhookRouteManager.getInstance();
-        manager.sendWebhookEvent({ orgId: this.config.orgId, objectId: this.config.id!,
-            path: this.webhookPath, clientId: item.threadId || undefined,
-            body: { eventType: "message", eventId: item.id, messageId: item.id, channelId: item.channelId, senderId: item.sender, threadId, text: item.text, timestamp: Date.now() } });
-        return { threadId };
+        manager.sendWebhookEvent({
+            orgId: this.config.orgId,
+            objectId: this.config.id!,
+            path: this.webhookPath,
+            clientId: message.threadId || undefined,
+            body: event,
+        });
+        return {
+            threadId,
+        };
     }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
@@ -108,14 +123,20 @@ export class CustomChannel extends Channel {
         this.logger.debug(`CustomChannel.handleMessage() Emitting message event ${JSON.stringify(event)}`);
         this.subject.next({
             channelId: this.config.id!,
-            message: event.text || event.files?.map(file => file.name).join(", ") || "",
+            // A message with only attachments is shown by their names.
+            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+            message: event.text || event.files?.map((file) => file.name).join(", ") || "",
             senderId: event.senderId!,
             messageId: event.messageId,
             users: [],
             channelMessageData: { threadId },
             taskExecutionId: sessionId,
             image: event.images?.[0]?.data,
-            inboxFragment: event.eventType === "message" ? undefined : { eventId: event.eventId, final: event.eventType === "message_end" },
+            // message_part and message_end events stream one message in parts.
+            partial: event.eventType === "message" ? undefined : {
+                eventId: event.eventId,
+                final: event.eventType === "message_end",
+            },
             messageType: "chat-message",
             toolCalls: event.toolCalls
         });
@@ -142,7 +163,9 @@ export class CustomChannel extends Channel {
     async message(message: MessageRequest): Promise<void> {
         return this.customChannelClient.message({
             message,
-            threadId: message.channelMessageData?.threadId as string || await this.getThreadId(message.taskExecutionId) || message.senderId,
+            threadId: (message.channelMessageData?.threadId as string | undefined)
+                ?? (await this.getThreadId(message.taskExecutionId))
+                ?? message.senderId,
             displayName: this.config.variables?.display_name as string | undefined
         });
     }

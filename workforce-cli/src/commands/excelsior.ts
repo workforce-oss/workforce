@@ -7,11 +7,12 @@ import { ChannelAPI } from "workforce-api-client/dist/api/channel_api.js";
 export async function excelsiorLinks(options: {
     flow?: string,
     api?: string,
-    orgId?: string
+    // Set by commander from -o, --org.
+    org?: string
 }) {
 
     const authConfig = Auth.config();
-    let orgId = options.orgId || authConfig.orgId;
+    let orgId = options.org || authConfig.orgId;
     const resolvedScope = await resolveScopeIdentifiers({
         baseUrl: options.api,
         orgId,
@@ -30,25 +31,22 @@ export async function excelsiorLinks(options: {
         return;
     }
 
-    const flowData = [];
+    const flowApi = initApi("flows", options.api) as FlowAPI;
+    if (!flowApi) {
+        return;
+    }
+
+    const flowData: { id: string, name: string }[] = [];
 
     if (!options.flow) {
-        const flowApi = initApi("flows", options.api) as FlowAPI;
-        if (!flowApi) {
-            return;
-        }
         const response = await flowApi.list({ orgId });
         for (const item of response) {
             flowData.push({
-                id: (item as any).id,
-                name: (item as any).name
-        });
+                id: item.id ?? "",
+                name: item.name,
+            });
         }
     } else {
-        const flowApi = initApi("flows", options.api) as FlowAPI;
-        if (!flowApi) {
-            return;
-        }
         const resolvedFlow = await resolveResourceIdentifier({
             type: "flows",
             identifier: options.flow,
@@ -58,7 +56,7 @@ export async function excelsiorLinks(options: {
         });
         flowData.push({
             id: resolvedFlow.id,
-            name: resolvedFlow.label ?? options.flow
+            name: resolvedFlow.label ?? options.flow,
         });
     }
 

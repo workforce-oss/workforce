@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Auth, AuthSession, ChatBoxMessage, ChatBoxState, chatStore, uuidv4 } from 'workforce-ui-core';
+import { Auth, AuthSession, ChatBoxMessage, ChatBoxState, chatFormStore, chatStore, isFormEvent, uuidv4 } from 'workforce-ui-core';
 import { NativeChatSocketAPI, WorkforceAPIClient } from 'workforce-api-client';
 import { shallow } from "zustand/shallow";
 import { ChatBoxComponent, ChatBoxMode } from './components/ChatBoxComponent';
@@ -86,6 +86,12 @@ function App() {
     const authActive = useRef<boolean>(false);
 
     const { addMessage, selectSession, selectedMessages } = chatStore(chatBoxSelector, shallow);
+    const { startSubmit, applyFormEvent } = chatFormStore((state) => {
+        return {
+            startSubmit: state.startSubmit,
+            applyFormEvent: state.applyFormEvent,
+        };
+    }, shallow);
 
     const [voiceService, setVoiceService] = useState<OpenAIVoiceInterface | undefined>(undefined);
 
@@ -143,6 +149,11 @@ function App() {
         }
         const registerSocket = (newSenderId) => {
             chatSocketApi.setChatMessageCallback((message) => {
+                // The channel answers form submissions on this socket.
+                if (isFormEvent(message)) {
+                    applyFormEvent(message);
+                    return;
+                }
                 const chatBoxMessage: ChatBoxMessage = {
                     final: message.final_part,
                     message: message.text,
@@ -152,7 +163,13 @@ function App() {
                     messageId: message.messageId,
                     senderName: message.displayName,
                     taskExecutionId: message.taskExecutionId,
-
+                    toolCalls: message.toolCalls?.map((toolCall) => {
+                        return {
+                            name: toolCall.name,
+                            arguments: toolCall.arguments,
+                            humanState: toolCall.humanState,
+                        };
+                    }),
                 };
                 addMessage(chatBoxMessage);
                 selectSession(threadId);
@@ -246,6 +263,22 @@ function App() {
         return () => { }
     }, []);
 
+    const submitForm = (formId: string, values: Record<string, string>, privateFields: string[]) => {
+        if (!chatSocketApi) {
+            return;
+        }
+        startSubmit(formId);
+        chatSocketApi.submitForm({
+            senderId: authSession?.userId ?? senderId,
+            threadId,
+            submission: {
+                formId,
+                values,
+                privateFields,
+            },
+        });
+    };
+
     return (
         <div>
             {
@@ -261,6 +294,7 @@ function App() {
                         title="Workforce"
                         subtitle={taskExecutionId ? `Task ${taskExecutionId.slice(0, 8)} · Thread ${threadId.slice(0, 8)}` : `Thread ${threadId.slice(0, 8)}`}
                         statusLabel={chatSocketApi ? "Live session" : "Connecting"}
+                        onSubmitForm={chatSocketApi ? submitForm : undefined}
                         onMessageInput={(message) => {
                             try {
                                 const messageId = uuidv4();

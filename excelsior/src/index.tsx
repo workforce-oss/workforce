@@ -1,20 +1,50 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
-import Inbox from './components/inbox/Inbox';
-import SignIn from './components/auth/SignIn';
-const Builder = React.lazy(() => import('./components/inbox/Builder'));
-const view = new URLSearchParams(window.location.search).get("view");
-const Coding = React.lazy(() => import("./components/coding/Coding"));
-const Workspace = React.lazy(() => import('./WorkspaceHome'));
+import { SignInComponent } from './components/auth/SignIn';
+import { InboxComponent } from './components/inbox/Inbox';
 import reportWebVitals from './reportWebVitals';
+
+const BuilderComponent = React.lazy(() => import('./components/inbox/Builder').then((module) => ({ default: module.BuilderComponent })));
+const CodingComponent = React.lazy(() => import('./components/coding/Coding').then((module) => ({ default: module.CodingComponent })));
+const WorkspaceHomeComponent = React.lazy(() => import('./WorkspaceHome').then((module) => ({ default: module.WorkspaceHomeComponent })));
+
+const view = new URLSearchParams(window.location.search).get("view");
+
+const page = (): React.ReactNode => {
+  if (/\/login\/?$/.test(window.location.pathname)) {
+    return <SignInComponent />;
+  }
+  switch (view) {
+    case "coding":
+      return (
+        <React.Suspense fallback={<p>Loading coding sessions…</p>}>
+          <CodingComponent />
+        </React.Suspense>
+      );
+    case "build":
+      return (
+        <React.Suspense fallback={<p>Loading builder…</p>}>
+          <BuilderComponent />
+        </React.Suspense>
+      );
+    case "inbox":
+      return <InboxComponent />;
+    default:
+      return (
+        <React.Suspense fallback={<p>Loading workspace…</p>}>
+          <WorkspaceHomeComponent />
+        </React.Suspense>
+      );
+  }
+};
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
 );
 root.render(
   <React.StrictMode>
-    {/\/login\/?$/.test(window.location.pathname) ? <SignIn /> : view === "coding" ? <React.Suspense fallback={<p>Loading coding sessions…</p>}><Coding /></React.Suspense> : view === "build" ? <React.Suspense fallback={<p>Loading builder…</p>}><Builder /></React.Suspense>  : view === "inbox" ? <Inbox /> : <React.Suspense fallback={<p>Loading workspace…</p>}><Workspace /></React.Suspense>}
+    {page()}
   </React.StrictMode>
 );
 

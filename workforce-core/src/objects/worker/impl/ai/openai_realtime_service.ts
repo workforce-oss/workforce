@@ -70,13 +70,27 @@ export class OpenAIRealtimeService implements AIService {
         const response = await this.openai.post<unknown, { value: string }>("/realtime/client_secrets", {
             body: {
                 session: {
-                    type: "realtime", model, instructions: systemMessage, output_modalities: ["audio"],
+                    type: "realtime",
+                    model,
+                    instructions: systemMessage,
+                    output_modalities: ["audio"],
                     audio: {
-                        input: { transcription: { model: "whisper-1" }, turn_detection: { type: "server_vad" } },
-                        output: { voice: "alloy" },
+                        input: {
+                            transcription: {
+                                model: "whisper-1",
+                            },
+                            turn_detection: {
+                                type: "server_vad",
+                            },
+                        },
+                        output: {
+                            voice: "alloy",
+                        },
                     },
-                    tools: functions?.map(f => ({
-                        type: "function", name: f.name, description: f.description ?? f.summary,
+                    tools: functions?.map((f) => ({
+                        type: "function",
+                        name: f.name,
+                        description: f.description ?? f.summary,
                         parameters: f.parameters,
                     })),
                     tool_choice: "auto",
@@ -85,7 +99,9 @@ export class OpenAIRealtimeService implements AIService {
             }
         });
         const token = response.value;
-        if (!token) throw new Error("Realtime client secret missing from the OpenAI response.");
+        if (!token) {
+            throw new Error("OpenAIRealtimeService.realtimeSession() client secret missing from the OpenAI response");
+        }
 
         return {
             token,

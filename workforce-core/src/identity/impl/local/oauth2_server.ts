@@ -263,15 +263,16 @@ export class OAuth2Server {
         login: [
             bodyParser.urlencoded({ extended: true }),
             async (req: express.Request, res: express.Response) => {
-                const { username, password, state } = req.body as Record<string, string>;
+                const { username, password, state, login_view } = req.body as Record<string, string>;
 
+                // The Excelsior login page shows the error itself. Other clients receive the OAuth error.
                 const rejectLogin = (error: "credentials" | "expired") => {
-                    if (req.body.login_view === "excelsior") {
-                        const page = this.loginPage(req, state || "");
+                    if (login_view === "excelsior") {
+                        const page = this.loginPage(req, state ?? "");
                         page.searchParams.set("error", error);
                         res.redirect(303, page.href);
                     } else {
-                        res.status(400).json({ error: "invalid_request" });
+                        res.status(400).send({ error: "invalid_request" });
                     }
                 };
                 const currentState = state && await this.dataCache.get(state);

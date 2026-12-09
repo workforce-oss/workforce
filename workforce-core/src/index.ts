@@ -77,6 +77,8 @@ export { collectMetrics, MetricsHandlers } from "./metrics/api.js";
 export { CredentialHelper } from "./objects/credential/helper.js";
 export { CredentialRouter } from "./objects/credential/api.js";
 export { CredentialDb } from "./objects/credential/db.js";
+export { SecretReferenceDb } from "./objects/credential/db.secret_reference.js";
+export { SecretReferenceHelper } from "./objects/credential/secret_reference_helper.js";
 
 export { ChannelRouter  } from "./objects/channel/api.js";
 export { ChannelBroker } from "./objects/channel/broker.js";
@@ -86,6 +88,9 @@ export { Channel } from "./objects/channel/base.js";
 export { ChannelMessageDb } from "./objects/channel/db.message.js";
 
 export { ChannelSessionDb } from "./objects/channel/db.session.js";
+
+export { InboxRouter } from "./objects/channel/api.inbox.js";
+export { InboxMessageDb } from "./objects/channel/db.inbox_message.js";
 
 export { DocumentRepositoryRouter } from "./objects/document_repository/api.js";
 export { DocumentRepositoryBroker } from "./objects/document_repository/broker.js";
@@ -139,6 +144,10 @@ export { ToolStateDb } from "./objects/tool/db.state.js";
 
 export { ToolImageRouter} from "./objects/tool/api.tool_image.js";
 
+export { FormRouter } from "./objects/tool/api.form.js";
+export { FormDb } from "./objects/tool/db.form.js";
+export { CollaborationForms } from "./objects/tool/impl/collaboration/collaboration_forms.js";
+
 export { TrackerRouter} from "./objects/tracker/api.js";
 export { TrackerBroker } from "./objects/tracker/broker.js";
 export { TrackerDb } from "./objects/tracker/db.js";
@@ -160,12 +169,12 @@ export { WorkerChatMessageDb } from "./objects/worker/db.worker_chat_message.js"
 export { SkillRouter } from "./objects/worker/api.skill.js";
 export { SkillDb } from "./objects/worker/db.skill.js";
 
-export { InboxEntryDb, FormSecretDb } from "./collaboration/db.js";
-export { InboxRouter } from "./collaboration/api.js";
-export { readPrivateFormValues } from "./collaboration/state.js";
-
-export { CodingAgentDb, CodingAgentsRouter, registerCodingAgent, agentRoles, heartbeatWindow, tokenDigest } from "./coding-agent/api.js";
-
-export { CodingJobsRouter } from "./coding-agent/jobs.js";
-
-export { CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./coding-agent/settings.js";
+export { CodingAgentRouter } from "./coding_agent/api.js";
+export { CodingRunRouter } from "./coding_agent/api.coding_run.js";
+export { CodingAgentDeviceRouter } from "./coding_agent/api.device.js";
+export { CodingAgentRelay } from "./coding_agent/relay.js";
+export { CodingAgentBroker } from "./coding_agent/broker.js";
+export { CodingAgentDb } from "./coding_agent/db.coding_agent.js";
+export { CodingPreferenceDb } from "./coding_agent/db.coding_preference.js";
+export { CodingRunDb } from "./coding_agent/db.coding_run.js";
+export { CodingAgentHelper } from "./coding_agent/helper.js";

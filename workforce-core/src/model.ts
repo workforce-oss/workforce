@@ -11,9 +11,9 @@ export type {WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser} from "./iden
 
 export { BaseConfig, ToolCall } from "./objects/base/model.js";
 
-export { ChannelConfig, ChannelMessage, MessageRequest, ChannelMessageStatus, ChannelSession, ChannelSessionStatus, ChannelType, channelTypes } from "./objects/channel/model.js";
+export { ChannelConfig, ChannelMessage, MessageRequest, ChannelMessageStatus, ChannelSession, ChannelSessionStatus, ChannelType, channelTypes, InboxCard, InboxMessage, InboxMessageStatus, InboxThread, RemoteMessagePage } from "./objects/channel/model.js";
 export { ChannelUserCredential, ChannelUserCredentialType, channelUserCredentialTypes } from "./objects/channel_user_credential/model.js";
-export { CredentialConfig } from "./objects/credential/model.js";
+export { CredentialConfig, SecretReference } from "./objects/credential/model.js";
 export type { DocumentStatusType, DocumentRepositoryType } from "./objects/document_repository/model.js";
 export { DocumentRepositoryConfig, DocumentData, documentChunkStrategyTypes, documentStatusTypes, documentRepositoryTypes } from "./objects/document_repository/model.js";
 export { DocumentationType, DocumentationConfig, documentationTypes } from "./objects/documentation/model.js";
@@ -22,15 +22,15 @@ export { FlowConfig } from "./objects/flow/model.js";
 export { Prospect } from "./prospect/model.js";
 export { ResourceConfig, ResourceObject, ResourceObjectVersion, ResourceVersion, ResourceWrite, ResourceType, WriteRequest, resourceTypes } from "./objects/resource/model.js";
 export { TaskConfig, TaskExecution, TaskExecutionRequest, TaskExecutionResponse, ToolReference, TaskType, taskTypes } from "./objects/task/model.js";
-export { ToolConfig, ToolRequest, ToolResponse, ToolRequestData, ToolType, toolTypes } from "./objects/tool/model.js";
+export { ToolConfig, ToolRequest, ToolResponse, ToolRequestData, ToolType, toolTypes, Form, FormField, FormFieldType, FormStatus, formFieldTypes } from "./objects/tool/model.js";
 
 export { TrackerConfig, TicketCreateRequest, TicketUpdateRequest, TicketData, TicketEvent, TicketRequest, TrackerType, trackerTypes } from "./objects/tracker/model.js";
 export { ChatMessage, ChatSession, ChatRole, WorkerConfig, WorkRequest, WorkResponse, WorkRequestData, Skill, WorkerType, workerTypes } from "./objects/worker/model.js";
 
-export { NativeChannelMessage } from "./objects/channel/impl/native/native_channel_model.js";
+export { NativeChannelMessage, NativeChannelFormEvent, NativeChannelFormSubmission } from "./objects/channel/impl/native/native_channel_model.js";
 
 export type { CustomChannelEvent, CustomChannelMessageEvent, CustomChannelJoinEvent, CustomChannelLeaveEvent, CustomChannelErrorEvent, CustomChannelNewSessionEvent, CustomChannelDestroyEvent } from "./objects/channel/impl/custom/custom_channel_model.js";
 export { buildWorkflow } from "./objects/flow/builder.js";
 export type { WorkflowOutline } from "./objects/flow/builder.js";
-
-export type { InboxItem, FormField, WorkflowView, CollaborationState } from "./collaboration/model.js";
+export type { BuildReceipt, CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingAgentStatus, CodingPreferences, CodingProvider, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunMode, CodingRunOutput, CodingRunProgress, CodingRunStage, CodingRunStatus } from "./coding_agent/model.js";
+export { codingProviders } from "./coding_agent/model.js";

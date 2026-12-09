@@ -34,7 +34,7 @@ export interface ChannelSubResourceCallOptions {
     queryParams?: Record<string, string>;
 }
 
-class ChannelSubResourceApi<T, TValidationError> extends SubResourceApi<T, TValidationError, ChannelSubResourceCallOptions> {
+export class ChannelSubResourceApi<T, TValidationError> extends SubResourceApi<T, TValidationError, ChannelSubResourceCallOptions> {
     rootResources(options: ChannelSubResourceCallOptions): { name: string; id: string }[] {
         return [
             { name: "orgs", id: options.orgId },

@@ -2,16 +2,42 @@
   "name": "workforce-agent",
   "version": "0.1.0",
   "description": "Run interactive Claude Code and Codex sessions for Excelsior",
+  "author": "Jeff Joneson",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "workforce-agent": "src/cli.js" },
-  "files": ["src", "NOTICE.md"],
-  "engines": { "node": ">=20.17.0" },
-  "scripts": { "test": "node --test test/*.test.js" },
+  "engines": {
+    "node": ">=20.17.0"
+  },
+  "bin": {
+    "workforce-agent": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "build": "tsc --noEmit && tsc --noEmit -p tests && esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@lydell/node-pty --external:@xterm/* --external:commander --external:ws",
+    "test": "mocha --exit \"tests/**/*.spec.ts\"",
+    "prepack": "npm run build"
+  },
   "dependencies": {
     "@lydell/node-pty": "1.1.0",
-    "@xterm/headless": "5.5.0",
     "@xterm/addon-serialize": "0.13.0",
+    "@xterm/headless": "5.5.0",
+    "commander": "^11.0.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/chai": "^4.3.5",
+    "@types/mocha": "^10.0.1",
+    "@types/node": "^20.16.10",
+    "@types/ws": "^8.5.5",
+    "chai": "^4.3.7",
+    "esbuild": "^0.24.0",
+    "mocha": "10.7.3",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3",
+    "workforce-api-client": "0.1.0",
+    "workforce-core": "0.1.0"
   }
 }

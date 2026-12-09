@@ -60,11 +60,7 @@ const selector = (state: ToolState) => {
     }
 }
 
-export function ExcalidrawToolComponent({ chatSocketApi }: ToolProps) {
-    return chatSocketApi ? <ExcalidrawCanvas chatSocketAPI={chatSocketApi} /> : null;
-}
-
-const ExcalidrawCanvas = (props: {
+const ExcalidrawCanvasComponent = (props: {
     chatSocketAPI: NativeChatSocketAPI,
 }) => {
     const { chatSocketAPI } = props;
@@ -466,3 +462,10 @@ function cloneElement<T>(element: T): T {
     }
     return JSON.parse(JSON.stringify(element));
 }
+
+export const ExcalidrawToolComponent = (props: ToolProps) => {
+    if (!props.chatSocketApi) {
+        return null;
+    }
+    return <ExcalidrawCanvasComponent chatSocketAPI={props.chatSocketApi} />;
+};

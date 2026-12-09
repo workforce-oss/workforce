@@ -1,4 +1,3 @@
-import { InboxEntryDb, FormSecretDb } from "../../src/collaboration/db.js";
 import { randomUUID } from "crypto";
 import { ChannelDb } from "../../src/objects/channel/db.js";
 import { ChannelConfig } from "../../src/objects/channel/model.js";
@@ -17,6 +16,12 @@ import { WorkerConfig } from "../../src/objects/worker/model.js";
 import { TaskExecutionDb } from "../../src/objects/task/db.task_execution.js";
 import { ChannelSessionDb } from "../../src/objects/channel/db.session.js";
 import { ChannelMessageDb } from "../../src/objects/channel/db.message.js";
+import { InboxMessageDb } from "../../src/objects/channel/db.inbox_message.js";
+import { FormDb } from "../../src/objects/tool/db.form.js";
+import { SecretReferenceDb } from "../../src/objects/credential/db.secret_reference.js";
+import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
+import { CodingPreferenceDb } from "../../src/coding_agent/db.coding_preference.js";
+import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
 import { Sequelize } from "sequelize-typescript";
 import { Outbox } from "../../src/objects/base/outbox.js";
 import { ToolRequestDb } from "../../src/objects/tool/db.tool_request.js";
@@ -50,10 +55,12 @@ export function newDb(): Sequelize {
             Outbox,
             CredentialDb,
             SecretDb,
+            SecretReferenceDb,
             FlowDb,
             ChannelDb,
             ChannelSessionDb,
-            ChannelMessageDb, InboxEntryDb, FormSecretDb,
+            ChannelMessageDb,
+            InboxMessageDb,
             DocumentationDb,
             DocumentRelationDb,
             DocumentRepositoryDb,
@@ -66,6 +73,7 @@ export function newDb(): Sequelize {
             TaskExecutionUserDb,
             ToolDb,
             ToolRequestDb,
+            FormDb,
             TrackerDb,
             TicketRequestDb,
             WorkerDb,
@@ -77,6 +85,9 @@ export function newDb(): Sequelize {
             OrgUserRelationDb,
             SpaceDb,
             SpaceUserRelationDb,
+            CodingAgentDb,
+            CodingPreferenceDb,
+            CodingRunDb,
         ],
         logging: false,
 

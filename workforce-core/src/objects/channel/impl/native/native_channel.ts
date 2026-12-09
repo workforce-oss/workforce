@@ -1,4 +1,3 @@
-import type { InboxItem } from "../../../../collaboration/model.js";
 import { Configuration } from "../../../../config/configuration.js";
 import { Subscription } from "rxjs";
 import { Logger } from "../../../../logging/logger.js";
@@ -6,9 +5,11 @@ import { WebhookAuthClaimsValidation, WebhookRoute, WebhookRouteManager } from "
 import { VariablesSchema } from "../../../base/variables_schema.js";
 import { Channel } from "../../base.js";
 import { ChannelMessageDb } from "../../db.message.js";
-import { ChannelConfig, ChannelMessageEvent, MessageRequest } from "../../model.js";
+import { ChannelConfig, ChannelMessageEvent, InboxDeliveryReceipt, InboxMessage, MessageRequest } from "../../model.js";
 import { NativeChannelMetadata } from "./native_channel_metadata.js";
-import { NativeChannelMessage } from "./native_channel_model.js";
+import { NativeChannelFormEvent, NativeChannelMessage } from "./native_channel_model.js";
+import { CollaborationForms } from "../../../tool/impl/collaboration/collaboration_forms.js";
+import { isUuid } from "../../../../util/util.js";
 import { NativeChannelVoiceInterface } from "./native_channel_voice_interface.js";
 import { RequestHandler } from "express";
 import { jsonParse } from "../../../../util/json.js";
@@ -21,17 +22,6 @@ export class NativeChannel extends Channel {
     subscription?: Subscription;
     voiceInterface?: NativeChannelVoiceInterface;
     ensureRouteDaemon?: NodeJS.Timeout;
-    private readonly personalEngine = Boolean(process.env.WORKFORCE_PERSONAL_WORKER_ID);
-
-    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
-        if (this.personalEngine && item.sender !== process.env.WORKFORCE_PERSONAL_USER_ID) throw new Error("Personal channel owner required.");
-        const threadId = item.threadId || item.id;
-        const manager = await WebhookRouteManager.getInstance();
-        manager.sendWebhookEvent({ orgId: this.config.orgId, objectId: this.config.id!,
-            path: this.webhookPath, clientId: threadId,
-            body: { senderId: item.sender, text: item.text, threadId, timestamp: Date.now(), messageId: item.id, final_part: true } });
-        return { threadId };
-    }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
         super(config, onFailure);
@@ -42,18 +32,18 @@ export class NativeChannel extends Channel {
             claims = jsonParse<Record<string, WebhookAuthClaimsValidation>>(config.variables?.oauth2_claims as string);
         }
 
-        if (this.personalEngine && !process.env.WORKFORCE_PERSONAL_USER_ID) {
-            throw new Error("Set WORKFORCE_PERSONAL_USER_ID for the personal engine.");
-        }
         this.webhookRoute = {
             objectId: config.id!,
             path: this.webhookPath,
             orgId: config.orgId,
             authOptions: {
-                authRequired: this.personalEngine || !config.variables?.anonymous_access,
-                issuerBaseURL: this.personalEngine ? Configuration.OAuth2IssuerUri : (config.variables?.oauth2_issuer_uri as string || Configuration.OAuth2IssuerUri),
-                audience: this.personalEngine ? Configuration.OAuth2Audience : (config.variables?.oauth2_audience as string || Configuration.OAuth2Audience),
-                claims: this.personalEngine ? { ...claims, sub: { exact: process.env.WORKFORCE_PERSONAL_USER_ID } } : claims
+                authRequired: !config.variables?.anonymous_access,
+                // Without a channel-specific issuer, chat users sign in with the engine's own identity provider.
+                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+                issuerBaseURL: (config.variables?.oauth2_issuer_uri as string | undefined) || Configuration.OAuth2IssuerUri,
+                // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+                audience: (config.variables?.oauth2_audience as string | undefined) || Configuration.OAuth2Audience,
+                claims
             },
             client_identifier: "threadId",
             webSocket: true
@@ -75,16 +65,17 @@ export class NativeChannel extends Channel {
                 this.subscription.unsubscribe();
             }
             this.subscription = manager.subscribeToWebhookEvents(this.config.orgId, this.config.id!, this.webhookRoute.path, (event) => {
-                this.logger.debug(`Received event ${JSON.stringify(event)}`);
+                // Messages are not logged: form submissions carry secret values.
+                this.logger.debug(`Received event for path=${event.path}`);
                 const message = jsonParse<NativeChannelMessage>(event.body as string);
                 if (!message) {
                     this.logger.error(`Invalid message received ${event.body as string}`);
                     return;
                 }
-                if (this.personalEngine) {
-                    if (event.authenticatedSubject !== process.env.WORKFORCE_PERSONAL_USER_ID) return;
+                // An authenticated client speaks as its token's subject, whatever it claims in the message.
+                if (event.authenticatedSubject) {
+                    message.senderId = event.authenticatedSubject;
                 }
-                if (event.authenticatedSubject) message.senderId = event.authenticatedSubject;
                 this.handleMessage(message).catch((error) => {
                     this.logger.error(`Error handling message `, error);
                 });
@@ -93,6 +84,39 @@ export class NativeChannel extends Channel {
         }).catch((error: Error) => {
             this.logger.error(`initWebsocket() error adding route `, error);
             this.onFailure?.(this.config.id!, error.message);
+        });
+    }
+
+    /*
+     * A person answered a form a worker sent into this conversation. The
+     * answers reach the worker through CollaborationForms, with private values
+     * replaced by secret references; the conversation's clients learn the result.
+     */
+    private async handleFormSubmission(message: NativeChannelMessage): Promise<void> {
+        const submission = message.form;
+        let event: NativeChannelFormEvent;
+        if (!submission || !isUuid(submission.formId)) {
+            event = { type: "form-error", formId: submission?.formId ?? "", message: "Invalid form submission" };
+        } else {
+            const result = await CollaborationForms.submit({
+                orgId: this.config.orgId,
+                formId: submission.formId,
+                values: submission.values,
+                privateFields: submission.privateFields ?? [],
+                userId: message.senderId,
+                channelId: this.config.id!,
+            });
+            event = "form" in result
+                ? { type: "form-submitted", formId: submission.formId, form: result.form }
+                : { type: "form-error", formId: submission.formId, message: result.message };
+        }
+        const manager = await WebhookRouteManager.getInstance();
+        manager.sendWebhookEvent({
+            orgId: this.config.orgId,
+            objectId: this.config.id!,
+            path: this.webhookPath,
+            clientId: message.threadId,
+            body: event,
         });
     }
 
@@ -112,7 +136,7 @@ export class NativeChannel extends Channel {
     }
 
     private async handleMessage(message: NativeChannelMessage): Promise<void> {
-        this.logger.debug(`Received message ${JSON.stringify(message)}`);
+        this.logger.debug(`Received message messageId=${message.messageId} command=${message.command ?? "message"}`);
         let threadId: string | undefined = message.threadId;
         let sessionId: string | undefined = message.taskExecutionId;
 
@@ -123,9 +147,16 @@ export class NativeChannel extends Channel {
         }
 
         if (message.command === "join") {
-            if (sessionId) await this.addUser(sessionId);
+            if (sessionId) {
+                await this.addUser(sessionId);
+            }
             return;
-        } 
+        }
+
+        if (message.command === "form") {
+            await this.handleFormSubmission(message);
+            return;
+        }
 
         const channelEvent: ChannelMessageEvent = {
             channelId: this.config.id!,
@@ -260,6 +291,32 @@ export class NativeChannel extends Channel {
 
     async leave(): Promise<void> {
         // nothing to do    
+    }
+
+    /**
+     * Shows an inbox message in the conversation's open chat sockets.
+     */
+    protected async publishInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
+        const threadId = message.threadId || message.id;
+        const nativeMessage: NativeChannelMessage = {
+            senderId: message.senderId,
+            text: message.text,
+            threadId,
+            timestamp: Date.now(),
+            messageId: message.id,
+            final_part: true,
+        };
+        const manager = await WebhookRouteManager.getInstance();
+        manager.sendWebhookEvent({
+            orgId: this.config.orgId,
+            objectId: this.config.id!,
+            path: this.webhookPath,
+            clientId: threadId,
+            body: nativeMessage,
+        });
+        return {
+            threadId,
+        };
     }
 
     async message(message: MessageRequest): Promise<void> {

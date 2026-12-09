@@ -387,7 +387,9 @@ function createVarsMap(varsFile?: string): Map<string, string> | undefined {
 function parseFlowsDir(basePath: string, flows: FlowConfig[], vars?: Map<string, string>) {
     const flowsPath = `${basePath}/flows`;
     // There should be one flow per subdirectory
-    if (!fs.existsSync(flowsPath)) return;
+    if (!fs.existsSync(flowsPath)) {
+        return;
+    }
     const flowDirs = fs.readdirSync(flowsPath, { withFileTypes: true });
     for (const dir of flowDirs) {
         if (dir.isDirectory()) {
@@ -487,7 +489,9 @@ function parseFileData(path: string, vars?: Map<string, string>): {
     };
 
     for (const document of documents) {
-        if (document.errors.length) throw document.errors[0];
+        if (document.errors.length > 0) {
+            throw document.errors[0];
+        }
         const parsed = document.toJS();
         if (!parsed) {
             continue;
@@ -521,8 +525,11 @@ function parseFileData(path: string, vars?: Map<string, string>): {
     return data;
 }
 
-
+// Reads a manifest and replaces each {{key}} placeholder found in the vars file.
 function readManifest(path: string, vars?: Map<string, string>): string {
     const text = fs.readFileSync(path, "utf8");
-    return vars ? text.replace(/{{[^{}]+}}/g, key => vars.get(key) ?? key) : text;
+    if (!vars) {
+        return text;
+    }
+    return text.replace(/{{[^{}]+}}/g, (key) => vars.get(key) ?? key);
 }

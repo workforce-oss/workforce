@@ -1,3 +1,4 @@
+import { CodingAgentBroker } from "../coding_agent/broker.js";
 import { Configuration } from "../config/configuration.js";
 import { IdentityBroker } from "../identity/broker.js";
 import { Logger } from "../logging/logger.js";
@@ -72,6 +73,15 @@ export class BrokerManager {
         return this._taskBroker;
     }
 
+    private static _codingAgentBroker?: CodingAgentBroker;
+
+    public static get codingAgentBroker(): CodingAgentBroker {
+        if (!this._codingAgentBroker) {
+            throw new Error("Coding agent broker not initialized");
+        }
+        return this._codingAgentBroker;
+    }
+
     private static _toolBroker?: ToolBroker;
 
     public static get toolBroker(): ToolBroker {
@@ -109,6 +119,9 @@ export class BrokerManager {
         if (this._taskBroker) {
             await this._taskBroker.destroy();
         }
+        if (this._codingAgentBroker) {
+            await this._codingAgentBroker.destroy();
+        }
 
         this._channelBroker = await ChannelBroker.create({ mode });
         this._documentRepositoryBroker = await DocumentRepositoryBroker.create({ mode });
@@ -118,6 +131,7 @@ export class BrokerManager {
         this._toolBroker = await ToolBroker.create({ mode });
         this._workerBroker = await WorkerBroker.create({ mode });
         this._taskBroker = await TaskBroker.create({ mode });
+        this._codingAgentBroker = await CodingAgentBroker.create({ mode });
     }
 
     public static initializeIdentityBroker(): void {
@@ -154,6 +168,9 @@ export class BrokerManager {
         }
         if (!this._taskBroker) {
             this._taskBroker = await TaskBroker.create({ mode });
+        }
+        if (!this._codingAgentBroker) {
+            this._codingAgentBroker = await CodingAgentBroker.create({ mode });
         }
     }
 }

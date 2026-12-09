@@ -34,7 +34,7 @@ export function findNode(taskExecutionTree: TaskExecutionTreeNode[], id: string)
 }
 
 export function findRootNode(taskExecutionTree: TaskExecutionTreeNode[], id: string): TaskExecutionTreeNode | undefined {
-    return taskExecutionTree.find(root => root.data.id === id || findNode(root.children, id));
+    return taskExecutionTree.find((root) => root.data.id === id || findNode(root.children, id));
 }
 
 
@@ -54,8 +54,12 @@ function buildTaskExecutionTree(taskExecutions: TaskExecution[]): TaskExecutionT
         const taskExecutionNode = taskExecutionMap[taskExecution.id];
         if (taskExecution.parentTaskId && taskExecution.parentTaskId !== taskExecution.id) {
             const parentTaskExecutionNode = taskExecutionMap[taskExecution.parentTaskId];
-            if (parentTaskExecutionNode) parentTaskExecutionNode.children.push(taskExecutionNode);
-            else taskExecutionTree.push(taskExecutionNode);
+            if (parentTaskExecutionNode) {
+                parentTaskExecutionNode.children.push(taskExecutionNode);
+            } else {
+                // Parent hasn't arrived yet; show the child as a root until it does.
+                taskExecutionTree.push(taskExecutionNode);
+            }
         } else {
             taskExecutionTree.push(taskExecutionNode);
         }
@@ -64,52 +68,92 @@ function buildTaskExecutionTree(taskExecutions: TaskExecution[]): TaskExecutionT
     return taskExecutionTree;
 }
 
-export const taskExecutionDataStore = create<TaskExecutionDataState>()((set, get) => ({
-    taskExecutionTree: [],
-    taskExecutions: [],
-    selectedTaskExecutionId: null,
-    addTaskExecutions(incoming) {
-        const executions = new Map(get().taskExecutions.map(task => [task.id, task]));
-        for (const task of incoming) {
-            if (!executions.has(task.id)) {
-                executions.set(task.id, { ...task, taskName: task.taskName ?? (task as TaskExecution & { task?: { name: string } }).task?.name ?? "unknown" });
+function taskExecutionOutputs(result: TaskExecutionResponse["result"]): Record<string, string> {
+    return typeof result === "string" ? { error: result } : result as unknown as Record<string, string>;
+}
+
+export const taskExecutionDataStore = create<TaskExecutionDataState>()(
+    (set, get: () => TaskExecutionDataState) => ({
+        taskExecutionTree: [],
+        taskExecutions: [],
+        selectedTaskExecutionId: null,
+        addTaskExecutions: (taskExecutions: TaskExecution[]) => {
+            // Remove duplicates, keeping the copy already in the store
+            const executionsById = new Map(get().taskExecutions.map((s) => [s.id, s]));
+            for (const taskExecution of taskExecutions) {
+                if (executionsById.has(taskExecution.id)) {
+                    continue;
+                }
+                // set taskName for task executions based on task.name
+                const taskName = taskExecution.taskName ?? (taskExecution as TaskExecution & { task?: { name: string } }).task?.name ?? "unknown";
+                executionsById.set(taskExecution.id, { ...taskExecution, taskName });
             }
-        }
-        const taskExecutions = [...executions.values()];
-        set({ taskExecutions, taskExecutionTree: buildTaskExecutionTree(taskExecutions) });
-    },
-    removeTaskExecutionData(id) {
-        const taskExecutions = get().taskExecutions.filter(task => task.id !== id);
-        set({ taskExecutions, taskExecutionTree: buildTaskExecutionTree(taskExecutions),
-            selectedTaskExecutionId: get().selectedTaskExecutionId === id ? null : get().selectedTaskExecutionId });
-    },
-    selectTaskExecutionData(id) {
-        set({ selectedTaskExecutionId: id });
-    },
-    updateTaskExecution(event) {
-        const state = get();
-        const existing = state.taskExecutions.find(task => task.id === event.taskExecutionId);
-        const task: TaskExecution = { ...existing, id: event.taskExecutionId, taskId: event.taskId,
-            orgId: event.orgId, users: event.users, timestamp: existing?.timestamp ?? Date.now() };
-        if ("result" in event) {
-            task.status = typeof event.result === "string" ? "error" : "completed";
-            task.outputs = typeof event.result === "string" ? { error: event.result } : event.result as unknown as Record<string, string>;
-        } else {
-            task.status ??= "pending";
-            task.inputs = event.inputs ?? task.inputs;
-            task.taskName = event.taskName ?? task.taskName;
-            task.parentTaskId = event.parentTaskExecutionId ?? task.parentTaskId;
-        }
-        const taskExecutions = existing ? state.taskExecutions.map(item => item.id === task.id ? task : item)
-            : [...state.taskExecutions, task];
-        const selectChild = !existing && task.parentTaskId && task.parentTaskId === state.selectedTaskExecutionId;
-        set({ taskExecutions, taskExecutionTree: buildTaskExecutionTree(taskExecutions),
-            selectedTaskExecutionId: selectChild ? task.id : state.selectedTaskExecutionId ?? task.id });
-    },
-    updateTaskExecutionFromResponse(response) {
-        get().updateTaskExecution(response);
-    },
-    clearTaskExecutions() {
-        set({ taskExecutions: [], taskExecutionTree: [], selectedTaskExecutionId: null });
-    },
-}));
+            const allTaskExecutions = [...executionsById.values()];
+            set({
+                taskExecutionTree: buildTaskExecutionTree(allTaskExecutions),
+                taskExecutions: allTaskExecutions,
+            });
+        },
+        removeTaskExecutionData: (id: string) => {
+            const taskExecutions = get().taskExecutions.filter((s) => s.id !== id);
+            const selectedTaskExecutionId = get().selectedTaskExecutionId;
+            set({
+                taskExecutionTree: buildTaskExecutionTree(taskExecutions),
+                taskExecutions,
+                selectedTaskExecutionId: selectedTaskExecutionId === id ? null : selectedTaskExecutionId,
+            });
+        },
+        selectTaskExecutionData: (id: string) => {
+            set({
+                selectedTaskExecutionId: id,
+            });
+        },
+        updateTaskExecution: (taskExecutionData: TaskExecutionRequest | TaskExecutionResponse) => {
+            const existing = get().taskExecutions.find((s) => s.id === taskExecutionData.taskExecutionId);
+            const taskExecution: TaskExecution = {
+                ...existing,
+                id: taskExecutionData.taskExecutionId,
+                taskId: taskExecutionData.taskId,
+                orgId: taskExecutionData.orgId,
+                users: taskExecutionData.users,
+                timestamp: existing?.timestamp ?? Date.now(),
+            };
+
+            if ("result" in taskExecutionData) {
+                taskExecution.status = typeof taskExecutionData.result === "string" ? "error" : "completed";
+                taskExecution.outputs = taskExecutionOutputs(taskExecutionData.result);
+            } else {
+                taskExecution.status = taskExecution.status ?? "pending";
+                taskExecution.inputs = taskExecutionData.inputs ?? taskExecution.inputs;
+                taskExecution.taskName = taskExecutionData.taskName ?? taskExecution.taskName;
+                taskExecution.parentTaskId = taskExecutionData.parentTaskExecutionId ?? taskExecution.parentTaskId;
+            }
+
+            const taskExecutions = existing
+                ? get().taskExecutions.map((s) => (s.id === taskExecution.id ? taskExecution : s))
+                : [...get().taskExecutions, taskExecution];
+
+            // Follow a newly started subtask of the selected task execution
+            let selectedTaskExecutionId = get().selectedTaskExecutionId ?? taskExecution.id;
+            if (!existing && taskExecution.parentTaskId && taskExecution.parentTaskId === get().selectedTaskExecutionId) {
+                selectedTaskExecutionId = taskExecution.id;
+            }
+
+            set({
+                selectedTaskExecutionId,
+                taskExecutionTree: buildTaskExecutionTree(taskExecutions),
+                taskExecutions,
+            });
+        },
+        updateTaskExecutionFromResponse: (taskExecutionData: TaskExecutionResponse) => {
+            get().updateTaskExecution(taskExecutionData);
+        },
+        clearTaskExecutions: () => {
+            set({
+                taskExecutionTree: [],
+                taskExecutions: [],
+                selectedTaskExecutionId: null,
+            });
+        },
+    })
+);

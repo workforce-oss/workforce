@@ -67,8 +67,28 @@ export class Configuration {
         return this.getProcess()?.ENABLE_LOCAL_AUTH === "true";
     }
 
+    // Excelsior
+    static get ExcelsiorBasePath(): string {
+        return this.getProcess()?.EXCELSIOR_BASE_PATH ?? "/excelsior/";
+    }
+
+    // When set, the server hosts this Excelsior build itself and answers on the same public paths as the local proxy.
+    static get ExcelsiorBuildPath(): string {
+        return this.getProcess()?.EXCELSIOR_BUILD_PATH ?? "";
+    }
+
+    // The address the server listens on. Empty listens on all interfaces.
+    static get BindHost(): string {
+        return this.getProcess()?.BIND_HOST ?? "";
+    }
+
+    // Personal engine: the single user allowed to run subscription AI workers on this machine.
+    static get PersonalUserId(): string {
+        return this.getProcess()?.WORKFORCE_PERSONAL_USER_ID ?? "";
+    }
+
     static get LocalAuthLoginUrl(): string {
-        return this.getProcess()?.LOCAL_AUTH_LOGIN_URL ?? "http://localhost:3002/login";
+        return this.getProcess()?.LOCAL_AUTH_LOGIN_URL ?? "http://localhost:3000/workforce-ui/login";
     }
 
     static get OAuth2IssuerUri(): string {

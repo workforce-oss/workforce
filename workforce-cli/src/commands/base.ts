@@ -1,4 +1,4 @@
-import { RestApi, WorkforceAPI, WorkforceAPIClient } from "workforce-api-client";
+import { APICallOptions, RestApi, WorkforceAPI, WorkforceAPIClient } from "workforce-api-client";
 import { Auth } from "../auth/auth.js";
 
 export const resourceTypes = ["orgs", "flows", "workers", "credentials", "users", "org-users", "document-repositories", "channels", "channel-sessions", "channel-messages", "tasks", "task-executions", "resources", "resource-versions", "resource-writes", "documentation", "document-relations"];
@@ -137,14 +137,29 @@ export function selectApi(type: string): (WorkforceAPI | RestApi<any, any>) | un
     }
 }
 
-export function getResourceLabel(item: any): string | undefined {
-    return item?.name
-        ?? item?.username
-        ?? item?.slug
-        ?? item?.displayName
-        ?? item?.title;
+/**
+ * The fields the CLI uses to show and find a resource by name.
+ */
+export interface NamedResource {
+    id?: string;
+    name?: string;
+    username?: string;
+    slug?: string;
+    displayName?: string;
+    title?: string;
 }
 
+export function getResourceLabel(item: NamedResource): string | undefined {
+    return item.name
+        ?? item.username
+        ?? item.slug
+        ?? item.displayName
+        ?? item.title;
+}
+
+/**
+ * Accepts either an id or a unique, case-insensitive name and returns the id.
+ */
 export async function resolveResourceIdentifier(args: {
     type: string;
     identifier: string;
@@ -163,7 +178,7 @@ export async function resolveResourceIdentifier(args: {
     if (!api) {
         throw new Error(`Unable to initialize API for type "${type}"`);
     }
-    const listOptions: Record<string, string> = {};
+    const listOptions = {} as APICallOptions;
     if (orgId) {
         listOptions.orgId = orgId;
     }
@@ -171,47 +186,50 @@ export async function resolveResourceIdentifier(args: {
         listOptions.flowId = flowId;
     }
 
-    const items = await api.list(listOptions as any);
-    const byId = items.find((item: any) => (item as any)?.id === normalizedIdentifier);
-    if (byId) {
+    const items: NamedResource[] = await api.list(listOptions);
+    const byId = items.find((item) => item.id === normalizedIdentifier);
+    if (byId?.id) {
         return {
-            id: (byId as any).id,
+            id: byId.id,
             label: getResourceLabel(byId),
         };
     }
 
-    const matches = items.filter((item: any) => {
+    const matches = items.filter((item) => {
         const label = getResourceLabel(item);
         return typeof label === "string" && label.toLowerCase() === normalizedIdentifier.toLowerCase();
     });
 
-    if (matches.length === 1) {
+    if (matches.length === 1 && matches[0].id) {
         return {
-            id: (matches[0] as any).id,
+            id: matches[0].id,
             label: getResourceLabel(matches[0]),
         };
     }
 
     if (matches.length > 1) {
-        const options = matches.map((item: any) => `${getResourceLabel(item)} (${(item as any).id})`).join(", ");
+        const options = matches.map((item) => `${getResourceLabel(item)} (${item.id})`).join(", ");
         throw new Error(`Multiple ${type} matched "${identifier}": ${options}`);
     }
 
     throw new Error(`No ${type} found matching "${identifier}"`);
 }
 
+/**
+ * Resolves org and flow names given on the command line to ids.
+ */
 export async function resolveScopeIdentifiers(args: {
     baseUrl?: string;
     orgId?: string;
     flowId?: string;
 }): Promise<{ orgId?: string; flowId?: string }> {
-    let { orgId, flowId, baseUrl } = args;
+    let { orgId, flowId } = args;
 
     if (orgId) {
         const resolvedOrg = await resolveResourceIdentifier({
             type: "orgs",
             identifier: orgId,
-            baseUrl,
+            baseUrl: args.baseUrl,
         });
         orgId = resolvedOrg.id;
     }
@@ -223,7 +241,7 @@ export async function resolveScopeIdentifiers(args: {
         const resolvedFlow = await resolveResourceIdentifier({
             type: "flows",
             identifier: flowId,
-            baseUrl,
+            baseUrl: args.baseUrl,
             orgId,
         });
         flowId = resolvedFlow.id;

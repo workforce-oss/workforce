@@ -108,6 +108,18 @@ const itemCategories: ItemCategoryType[] = [
 			},
 			{
 				type: "tool",
+				subtype: "workforce-collaboration-tool",
+				name: "Workforce Collaboration",
+				color: CustomColors.tool,
+			},
+			{
+				type: "tool",
+				subtype: "workflow-management-tool",
+				name: "Workflow Management",
+				color: CustomColors.tool,
+			},
+			{
+				type: "tool",
 				subtype: "coding-tool",
 				name: "Coding Tool",
 				color: CustomColors.tool,

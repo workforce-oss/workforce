@@ -21,6 +21,7 @@ import {
 import { AddCard, Cancel, Label, Save } from "@mui/icons-material";
 import { SkillState, skillStore } from "../../state/store.skills";
 import { ContextState, contextStore } from "../../state/store.context";
+import { isSubscriptionModel } from "../../util/util";
 
 const selector = (state: WorkerState) => ({
 	addWorker: state.addWorker,
@@ -69,7 +70,8 @@ export const WorkerAddComponent = () => {
 		setCredentialList(credentials.filter((credential) => workerTypes.includes(credential.type as WorkerType)));
 	}, [credentials]);
 
-	const usesSubscription = String(details.variables?.model).startsWith("subscription-");
+	const usesSubscription = isSubscriptionModel(details.variables?.model);
+
 	return editting ? (
 		<Card
 			style={{
@@ -138,8 +140,8 @@ export const WorkerAddComponent = () => {
 					<Grid item xs={6}>
 						<TextField
 							label="Provider credential"
-                            disabled={usesSubscription}
-                            helperText={usesSubscription ? "Uses the signed-in CLI on your personal engine." : undefined}
+							disabled={usesSubscription}
+							helperText={usesSubscription ? "Uses the signed-in CLI on your personal engine." : undefined}
 							select
 							style={{
 								minWidth: 235,
@@ -153,7 +155,7 @@ export const WorkerAddComponent = () => {
 							}}
 						>
 							<MenuItem value="">None</MenuItem>
-                            {credentialList.map((credential) => (
+							{credentialList.map((credential) => (
 								<MenuItem value={credential.name} key={credential.name}>{credential.name}</MenuItem>
 							))}
 						</TextField>
@@ -176,13 +178,12 @@ export const WorkerAddComponent = () => {
 							config={details}
 							objectType="worker"
 							onPropertyChange={(name, newValue) => {
+								const variables = { ...details.variables, [name]: newValue };
 								setDetails({
 									...details,
-                                    ...(name === "model" && String(newValue).startsWith("subscription-") ? { credential: undefined } : {}),
-									variables: {
-										...details.variables,
-										[name]: newValue,
-									},
+									// Subscription models run on the signed-in CLI and don't use a provider credential
+									credential: isSubscriptionModel(variables.model) ? undefined : details.credential,
+									variables,
 								});
 							}}
 							onResize={(e) => {}}

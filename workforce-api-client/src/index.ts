@@ -1,11 +1,16 @@
 import { Resource, TaskExecution } from "workforce-core";
 import { ChannelAPI, ChannelMessageAPI, ChannelSessionAPI, ChannelSubResourceCallOptions } from "./api/channel_api.js";
+import { CodingAgentAPI } from "./api/coding_agent_api.js";
+import { CodingAgentTerminalSocketAPI } from "./api/coding_agent_terminal_socket_api.js";
+import { CodingRunAPI } from "./api/coding_run_api.js";
 import { CredentialAPI } from "./api/credential_api.js";
 import { DocumentRepositoryAPI } from "./api/document_repository_api.js";
 import { DocumentationAPI } from "./api/documentation_api.js";
 import { FlowAPI } from "./api/flow_api.js";
 import { FlowSubResourceCallOptions } from "./api/flow_api.subresource.js";
+import { FormAPI } from "./api/form_api.js";
 import { HumanWorkerSocketAPI } from "./api/human_worker_socket_api.js";
+import { InboxAPI } from "./api/inbox_api.js";
 import { NativeChatSocketAPI } from "./api/native_chat_socket_api.js";
 import { OrgAPI } from "./api/org_api.js";
 import { OrgSubResourceCallOptions } from "./api/org_api.subresource.js";
@@ -27,6 +32,10 @@ export { RestApi } from "./api/base/rest_api.js";
 export { NativeChatSocketAPI } from "./api/native_chat_socket_api.js";
 export { HumanWorkerSocketAPI } from "./api/human_worker_socket_api.js";
 export { TaskExecutionWatchAPI } from "./api/task_execution_watch_api.js";
+export { CodingAgentTerminalSocketAPI } from "./api/coding_agent_terminal_socket_api.js";
+export type { CodingAgentTerminalEvent } from "./api/coding_agent_terminal_socket_api.js";
+export { CodingAgentDeviceAPI } from "./api/coding_agent_device_api.js";
+export type { InboxHistoryPage, InboxSendRequest } from "./api/inbox_api.js";
 
 export type { TaskExecutionAPI } from "./api/task_execution_api.js";
 
@@ -62,17 +71,28 @@ interface WorkforceAPITypes {
     "resource-write": ResourceWriteAPI;
     "resource-writes": ResourceWriteAPI;
     "documentation": DocumentationAPI;
+    "inbox": InboxAPI;
+    "form": FormAPI;
+    "forms": FormAPI;
+    "coding-agent": CodingAgentAPI;
+    "coding-agents": CodingAgentAPI;
+    "coding-run": CodingRunAPI;
+    "coding-runs": CodingRunAPI;
 
 }
 
 export type WorkforceAPI =
     ChannelAPI |
+    CodingAgentAPI |
+    CodingRunAPI |
     ChannelSessionAPI |
     ChannelMessageAPI |
     CredentialAPI |
     DocumentRepositoryAPI |
     DocumentationAPI |
     FlowAPI |
+    FormAPI |
+    InboxAPI |
     OrgUserAPI |
     ResourceAPI |
     ResourceVersionAPI |
@@ -151,6 +171,55 @@ export class WorkforceAPIClient {
             accessToken: WorkforceAPIClient.accessToken,
             baseUrl: WorkforceAPIClient.baseUrl,
             basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get InboxAPI(): InboxAPI {
+        return InboxAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get FormAPI(): FormAPI {
+        return FormAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get CodingAgentAPI(): CodingAgentAPI {
+        return CodingAgentAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get CodingRunAPI(): CodingRunAPI {
+        return CodingRunAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    /**
+     * Opens a new terminal connection to one of the user's machines.
+     */
+    static CodingAgentTerminalSocketAPI(orgId: string, agentId: string): CodingAgentTerminalSocketAPI {
+        return CodingAgentTerminalSocketAPI.create({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseSocketUrl,
+            basePath: WorkforceAPIClient.basePath,
+            path: `coding-agent/terminal/${orgId}/${agentId}`,
             unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
         });
     }

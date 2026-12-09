@@ -19,7 +19,13 @@ export abstract class Task extends BaseObject<TaskConfig> {
         if (typeof template !== "string") {
             throw new Error(`Template must be a string, got ${typeof template}`);
         }
-        return template.replace(/{{([^{}]+)}}/g, (match, key: string) => Object.hasOwn(inputs, key) ? inputs[key] : match);
+        // Replace every occurrence, and insert values literally (String.replace would expand "$&" and similar patterns).
+        return template.replace(/{{([^{}]+)}}/g, (match, key: string) => {
+            if (Object.hasOwn(inputs, key)) {
+                return inputs[key];
+            }
+            return match;
+        });
     }
 
 

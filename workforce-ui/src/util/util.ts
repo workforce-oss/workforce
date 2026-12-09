@@ -1,4 +1,4 @@
-import { AddTask, Assignment, Code, GitHub, Note, SmartToy, TextFields, WifiChannel } from "@mui/icons-material";
+import { AccountTree, AddTask, Assignment, Code, GitHub, Groups, Note, SmartToy, TextFields, WifiChannel } from "@mui/icons-material";
 import { Color } from "@mui/material";
 import SvgIcon from "@mui/material/SvgIcon";
 import { blue, brown, green, grey, orange, pink, purple, red, teal } from "@mui/material/colors";
@@ -15,6 +15,11 @@ export function uuidv4() {
     }); 
 }
 
+
+// Workers on "subscription-openai|anthropic|google" models use the user's signed-in CLI instead of a credential
+export function isSubscriptionModel(model: unknown): boolean {
+    return String(model ?? "").startsWith("subscription-");
+}
 
 export function classNames(...classes: Array<string>) {
     return classes.filter(Boolean).join(" ");
@@ -114,7 +119,9 @@ export class CustomIcons {
         ['simple-task', AddTask],
         ['web-service-tool', Code],
         ['coding-tool', Code],
-        ['workforce-agent-tool', Code],
+        ['workforce-agent-tool', SmartToy],
+        ['workforce-collaboration-tool', Groups],
+        ['workflow-management-tool', AccountTree],
         ['template-tool', Note],
         ['excalidraw-tool', Note],
         ['message-channel-tool', WifiChannel],

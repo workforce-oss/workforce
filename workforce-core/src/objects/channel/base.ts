@@ -1,9 +1,8 @@
-import type { InboxItem } from "../../collaboration/model.js";
 import { RequestHandler } from "express";
 import { Subject, Subscription } from "rxjs";
 import { snakeify } from "../../util/snake.js";
 import { BaseObject } from "../base/base.js";
-import { ChannelConfig, ChannelMessageEvent, MessageRequest } from "./model.js";
+import { ChannelConfig, ChannelMessageEvent, InboxDeliveryReceipt, InboxMessage, MessageRequest } from "./model.js";
 import { ObjectError } from "../base/model.js";
 import { ChannelDataCache } from "./cache.js";
 import { FunctionParameters } from "../../util/openapi.js";
@@ -29,18 +28,39 @@ export abstract class Channel extends BaseObject<ChannelConfig> {
         this._dataCache = await ChannelDataCache.for(this.config.id!);
     }
 
-    // Adapters return the provider thread identifier after publishing the user's message.
-    protected publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
-        return Promise.resolve({ threadId: item.threadId || item.id });
+    /**
+     * Publishes a message written in the inbox to the provider.
+     * Channel implementations override this and return the provider thread
+     * and message identifiers.
+     */
+    protected publishInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
+        return Promise.resolve({
+            threadId: message.threadId || message.id,
+        });
     }
 
-    async sendFromInbox(item: InboxItem) {
-        const receipt = await this.publishInboxMessage(item);
-        const { threadId } = receipt;
-        const taskExecutionId = await this.dataCache.threadSessions.get(threadId);
-        this.subject.next({ channelId: this.config.id!, senderId: item.sender, users: [item.sender],
-            messageId: item.id, message: item.text, taskExecutionId, inboxOrigin: true,
-            channelMessageData: { threadId, thread_ts: threadId, thread_id: threadId } });
+    /**
+     * Delivers an inbox message to the provider and then emits it as an
+     * incoming channel message, so that it triggers or continues a task
+     * like any other message in the channel.
+     */
+    async sendInboxMessage(message: InboxMessage): Promise<InboxDeliveryReceipt> {
+        const receipt = await this.publishInboxMessage(message);
+        const taskExecutionId = await this.dataCache.threadSessions.get(receipt.threadId);
+        this.subject.next({
+            channelId: this.config.id!,
+            senderId: message.senderId,
+            users: [message.senderId],
+            messageId: message.id,
+            message: message.text,
+            taskExecutionId,
+            inboxOrigin: true,
+            channelMessageData: {
+                threadId: receipt.threadId,
+                thread_ts: receipt.threadId,
+                thread_id: receipt.threadId,
+            },
+        });
         return receipt;
     }
 

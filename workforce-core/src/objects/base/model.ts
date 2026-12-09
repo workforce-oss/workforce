@@ -30,6 +30,8 @@ export interface HumanState {
     type?: string;
     embed?: string;
     directUrl?: string;
+    // Structured content a chat client renders inline, for example a form's schema.
+    data?: Record<string, unknown>;
 }
 
 export type WorkforceImage =
