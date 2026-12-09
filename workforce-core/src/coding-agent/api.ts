@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { Router, json, Request, RequestHandler } from "express";
+import { Router, json, Request, Response, RequestHandler } from "express";
 import { DATE, Op, STRING, UUID } from "sequelize";
 import { Column, Model, Table } from "sequelize-typescript";
-import { CodingPreferenceDb, CodingRunnerDb } from "./settings.js";
+import { CodingModelPreferenceDb, validCodingModel, CodingPreferenceDb, CodingRunnerDb } from "./settings.js";
 import { AuthorizationHelper } from "../identity/authorization_helper.js";
 
 export const agentRoles = ["admin", "maintainer", "developer"];
@@ -44,14 +44,22 @@ CodingAgentsRouter.get("/", (req: Request, res, next) => {
         }).catch(next);
 });
 
-CodingAgentsRouter.get("/defaults", (req: Request, res, next) => {
-    CodingPreferenceDb.findOne({where: {orgId: req.params.orgId, ownerId: req.auth!.payload.sub}, attributes: ["agentId", "provider"]})
-        .then(row => res.json(row ?? {agentId: null, provider: null})).catch(next);
+async function codingDefaults(orgId: string, ownerId: string) {
+    const where = {orgId, ownerId};
+    const [preference, models] = await Promise.all([
+        CodingPreferenceDb.findOne({where}), CodingModelPreferenceDb.findOne({where}),
+    ]);
+    return {agentId: preference?.agentId ?? null, provider: preference?.provider ?? null,
+        ...(models && {models: {codex: models.codex, claude: models.claude}})};
+}
+
+CodingAgentsRouter.get("/defaults", (req: Request, res: Response, next) => {
+    codingDefaults(req.params.orgId, req.auth!.payload.sub!).then(value => res.json(value)).catch(next);
 });
 CodingAgentsRouter.post("/defaults", async (req: Request, res, next) => {
     try {
         const orgId = req.params.orgId, ownerId = req.auth!.payload.sub!;
-        const {agentId, provider} = req.body ?? {};
+        const {agentId, provider, models} = req.body ?? {};
         if (!(provider === null || provider === "codex" || provider === "claude") ||
             !(agentId === null || typeof agentId === "string" && /^[0-9a-f-]{36}$/i.test(agentId))) {
             res.status(400).json({message: "Choose a registered machine and provider."}); return;
@@ -59,8 +67,17 @@ CodingAgentsRouter.post("/defaults", async (req: Request, res, next) => {
         if (agentId && !await CodingAgentDb.count({where: {id: agentId, orgId, ownerId, pairingExpires: null}})) {
             res.status(404).json({message: "Machine unavailable."}); return;
         }
-        await CodingPreferenceDb.upsert({orgId, ownerId, agentId, provider});
-        res.json({agentId, provider});
+        if (models !== undefined && (!models || typeof models !== "object" || Array.isArray(models) ||
+            !Object.keys(models).every(k => k === "codex" || k === "claude") ||
+            !Object.values(models).every(v => v === null || validCodingModel(v)))) {
+            res.status(400).json({message: "Enter a model ID or alias for the selected provider."}); return;
+        }
+        await CodingPreferenceDb.sequelize!.transaction(async transaction => {
+            await CodingPreferenceDb.upsert({orgId, ownerId, agentId, provider}, {transaction});
+            if (models !== undefined) await CodingModelPreferenceDb.upsert({orgId, ownerId, codex: models.codex ?? null,
+                claude: models.claude ?? null}, {transaction});
+        });
+        res.json(await codingDefaults(orgId, ownerId));
     } catch (e) {next(e);}
 });
 CodingAgentsRouter.post("/", (req: Request, res, next) => {

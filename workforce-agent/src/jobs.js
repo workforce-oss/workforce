@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { providerCommand } from "./provider.js";
+import { modelArgs, providerCommand } from "./provider.js";
 
 const cardId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const resultSchema = JSON.stringify({
@@ -15,16 +15,17 @@ const resultSchema = JSON.stringify({
     properties: { outcome: { type: "string", enum: ["completed", "blocked", "failed"] }, summary: { type: "string" } },
 });
 
-export async function runCodingJob(provider, workspace, prompt, signal, report = () => {}) {
+export async function runCodingJob(provider, workspace, prompt, signal, report = () => {}, model) {
     const command = providerCommand(provider);
     const dir = await mkdtemp(join(tmpdir(), "workforce-coding-"));
     const output = join(dir, "answer");
     try {
         const schemaPath = join(dir, "schema.json");
         if (provider === "codex") await writeFile(schemaPath, resultSchema);
+        const selection = modelArgs(model);
         const args = provider === "codex"
-            ? ["exec", "--json", "--ephemeral", "--sandbox", "workspace-write", "--skip-git-repo-check", "--output-schema", schemaPath, "--output-last-message", output, "-"]
-            : ["-p", "--verbose", "--output-format", "stream-json", "--json-schema", resultSchema];
+            ? ["exec", ...selection, "--json", "--ephemeral", "--sandbox", "workspace-write", "--skip-git-repo-check", "--output-schema", schemaPath, "--output-last-message", output, "-"]
+            : ["-p", ...selection, "--verbose", "--output-format", "stream-json", "--json-schema", resultSchema];
         let reply;
         await new Promise((resolve, reject) => {
             const child = spawn(command.file, [...command.args, ...args], {
@@ -57,7 +58,7 @@ export async function runCodingJob(provider, workspace, prompt, signal, report =
     } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-export async function pollJobs({ server, token, workspace, flowId, provider, connection, signal, profiles = {}, journal }) {
+export async function pollJobs({ server, token, workspace, flowId, provider, connection, signal, defaultModel, profiles = {}, journal }) {
     const runId = randomUUID();
     let pending, recorded;
     function environment(profile, id) {
@@ -115,11 +116,12 @@ export async function pollJobs({ server, token, workspace, flowId, provider, con
                 }
                 pending = undefined;
             } else {
-                const job = await post("claim", peer, {consoleVersion: 1, workspace, buildProfiles: Object.keys(profiles)});
+                const job = await post("claim", peer, {consoleVersion: 1, modelSelection: true, defaultModel, workspace, buildProfiles: Object.keys(profiles)});
                 if (job.id && typeof job.prompt === "string" && !signal.aborted) {
                     const selected = job.provider ?? provider;
+                    const model = job.model ?? (selected === provider ? defaultModel : undefined);
                     const activity = activityBuffer();
-                    activity.append("Starting " + selected + " in " + workspace);
+                    activity.append("Starting " + selected + (model ? " (" + model + ")" : "") + " in " + workspace);
                     let stage = "coding";
                     let uploaded = 0, uploading = false;
                     async function flush() {
@@ -140,13 +142,13 @@ export async function pollJobs({ server, token, workspace, flowId, provider, con
                             if (!cardId.test(job.id)) throw Error("Invalid verified job ID.");
                             if (!journal || !Object.hasOwn(profiles, job.buildProfile)) throw Error("Required local build profile is unavailable.");
                             const code = cwd => runCodingJob(selected, cwd, job.prompt +
-                                "\nWork in the current task worktree. Leave source edits for Workforce to build and commit.", signal, activity.append);
+                                "\nWork in the current task worktree. Leave source edits for Workforce to build and commit.", signal, activity.append, model);
                             outcome = await verifiedJob({workspace, profile: {...profiles[job.buildProfile], env: environment(profiles[job.buildProfile], job.id)}, id: job.id, signal, code,
                                 report: activity.append, phase: value => { stage = value; activity.append(value); void flush(); },
                                 prepare: info => save({server, workspace, flowId, runId, profile: job.buildProfile,
                                     pending: {id: job.id, failed: false, ...info}})});
                         } else {
-                            outcome = {result: await runCodingJob(selected, workspace, job.prompt, signal, activity.append)};
+                            outcome = {result: await runCodingJob(selected, workspace, job.prompt, signal, activity.append, model)};
                         }
                         activity.append("Task completed.");
                         pending = {id: job.id, failed: false, ...outcome, activity: activity.snapshot()};

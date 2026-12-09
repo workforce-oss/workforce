@@ -168,4 +168,4 @@ export { CodingAgentDb, CodingAgentsRouter, registerCodingAgent, agentRoles, hea
 
 export { CodingJobsRouter } from "./coding-agent/jobs.js";
 
-export { CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./coding-agent/settings.js";
+export { CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./coding-agent/settings.js";

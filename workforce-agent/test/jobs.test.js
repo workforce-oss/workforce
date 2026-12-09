@@ -15,6 +15,8 @@ test("unattended providers use stdin in the registered checkout and report failu
             await writeFile(join(dir,provider), `#!/usr/bin/env node
 const fs=require("fs"), input=fs.readFileSync(0,"utf8").split("\\n")[0];
 const report={outcome:input==="blocked"?"blocked":"completed", summary:input};
+const modelArg=process.argv.indexOf("--model");
+if(input==="select" ? modelArg<0 || process.argv[modelArg+1]!=="test-model" : modelArg>=0)process.exit(7);
 if(input.startsWith("fail")) process.exit(1);
 if(process.cwd()!==fs.realpathSync(${JSON.stringify(dir)})) process.exit(3);
 if(process.argv.includes("exec")) {
@@ -30,6 +32,8 @@ if(process.argv.includes("exec")) {
             const output = [];
             assert.equal(await runCodingJob(provider,dir,"--a prompt with spaces", undefined, line => {if (line) output.push(line);}),"--a prompt with spaces");
             assert.deepEqual(output, ["$ pwd"]);
+            assert.equal(await runCodingJob(provider,dir,"select",undefined,undefined,"test-model"),"select");
+            await assert.rejects(runCodingJob(provider,dir,"bad",undefined,undefined,"--another-flag"), /valid model/);
             await assert.rejects(runCodingJob(provider,dir,"fail"),/exited/);
             await assert.rejects(runCodingJob(provider,dir,"blocked"),/blocked/);
         }

@@ -7,10 +7,11 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import WebSocket from "ws";
 import { pollJobs } from "./jobs.js";
+import { modelArgs } from "./provider.js";
 import { Sessions } from "./sessions.js";
 
 const help = `workforce-agent register --server <workforce-api URL> --workspace <directory>
-workforce-agent start [--auto-flow <workflow UUID> --provider codex|claude] [--build-profile workforce-development]
+workforce-agent start [--auto-flow <workflow UUID> --provider codex|claude --model <model-id>] [--build-profile workforce-development]
 
 Use --config <file> to select a different machine registration.
 Get a pairing code from Coding sessions in Excelsior. Paste it when prompted.`;
@@ -65,6 +66,7 @@ async function run(config, options) {
     let socket, timer, stopping = false, delay = 1000;
     const flowId = options["auto-flow"];
     const provider = options.provider || "codex";
+    modelArgs(options.model);
     if (options["build-profile"]) {
         if (options["build-profile"] !== "workforce-development") throw Error("Unknown built-in build profile.");
         buildProfiles["workforce-development"] ??= {
@@ -116,12 +118,12 @@ async function run(config, options) {
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
     connect();
-    if (flowId) await pollJobs({ server: serverUrl(server), token, workspace, profiles: buildProfiles, journal: config + ".receipt", flowId, provider, connection: () => connection, signal: controller.signal });
+    if (flowId) await pollJobs({ server: serverUrl(server), token, workspace, profiles: buildProfiles, journal: config + ".receipt", flowId, provider, defaultModel: options.model, connection: () => connection, signal: controller.signal });
 }
 
 try {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-        "build-profile": { type: "string" }, "auto-flow": { type: "string" }, provider: { type: "string" }, config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
+        "build-profile": { type: "string" }, "auto-flow": { type: "string" }, provider: { type: "string" }, model: { type: "string" }, config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
     } });
     const config = resolve(values.config || join(homedir(), ".workforce-agent", "config.json"));
     if (values.help || !positionals.length) console.log(help);

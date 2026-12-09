@@ -56,7 +56,7 @@ function CodingTask({ path }: { path: string }) {
     return <article aria-label="Coding task details" className="h-full overflow-auto p-5 text-text-100">
         {error && <p role="alert">{error}</p>}
         {task?.kind === "coding" ? <>
-            <p className="mb-2 text-sm capitalize text-text-400">{task.provider && task.provider + " · "}{item.status === "running" && task.stage ? task.stage : item.status.replaceAll("-", " ")}</p>
+            <p className="mb-2 text-sm capitalize text-text-400">{task.provider && task.provider + " · "}{task.model && <><code className="normal-case">{task.model}</code> · </>}{item.status === "running" && task.stage ? task.stage : item.status.replaceAll("-", " ")}</p>
             {activity && <p className="mb-3 break-words text-sm">{activity.agentName}<br/><code>{activity.workspace}</code></p>}
             {(activity || item.status === "running" || item.status === "waiting-for-agent") && <section className="mb-5">
                 <h3 className="mb-2 font-semibold">Run console</h3>

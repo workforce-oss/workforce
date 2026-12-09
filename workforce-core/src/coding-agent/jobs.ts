@@ -1,4 +1,4 @@
-import { CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./settings.js";
+import { CodingModelPreferenceDb, validCodingModel, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./settings.js";
 import type { BuildReceipt } from "../collaboration/model.js";
 import { Transaction } from "sequelize";
 import { Router, json, type Request, type Response } from "express";
@@ -81,13 +81,11 @@ async function handle(req: Request, res: Response, action: string) {
         }
         const running = await InboxEntryDb.findOne({ where: { status: "running", "state.agentId": agent.id }, transaction, lock: transaction.LOCK.UPDATE });
         if (running?.state?.kind === "coding") {
-            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt, provider: running.state.provider, buildProfile: running.state.buildProfile };
+            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt, provider: running.state.provider, model: running.state.model, buildProfile: running.state.buildProfile };
             await finishCodingCard(running, "The agent restarted before it reported a result. Review the checkout before retrying.", true, agent.ownerId, transaction);
         }
         const preference = await CodingPreferenceDb.findOne({where: {orgId: agent.orgId, ownerId: agent.ownerId}, transaction});
         if (preference?.agentId && preference.agentId !== agent.id) return {};
-        const selectedProvider = preference?.provider ?? provider;
-        if (!consoleEnabled && selectedProvider !== provider) return {};
         const flow = await FlowDb.findOne({ where: { id: flowId, orgId: agent.orgId, status: "active" }, transaction });
         if (!flow) return {};
         const channels = await ChannelDb.findAll({ where: { flowId, orgId: agent.orgId, type: "native-channel" }, transaction });
@@ -97,16 +95,22 @@ async function handle(req: Request, res: Response, action: string) {
             order: [["createdAt","ASC"],["id","ASC"]], lock: transaction.LOCK.UPDATE, transaction });
         if (row?.state?.kind !== "coding") return {};
         if (row.state.buildProfile && !(consoleEnabled && Array.isArray(req.body.buildProfiles) && req.body.buildProfiles.includes(row.state.buildProfile))) return {};
+        const selectedProvider: "codex" | "claude" = row.state.provider ?? preference?.provider ?? provider;
+        if (!consoleEnabled && selectedProvider !== provider) return {};
+        const models = await CodingModelPreferenceDb.findOne({where: {orgId: agent.orgId, ownerId: agent.ownerId}, transaction});
+        const model = row.state.model ?? models?.[selectedProvider] ??
+            (provider === selectedProvider && validCodingModel(req.body.defaultModel) ? req.body.defaultModel : undefined);
+        if (model && req.body.modelSelection !== true) return {};
         const execution = await TaskExecutionDb.findOne({ where: { id: row.state.taskExecutionId, orgId: agent.orgId }, transaction });
         if (!execution || ["completed","failed","cancelled","error"].includes(execution.status)) {
             await row.update({ status: "failed", state: { ...row.state, result: "The originating task is no longer active." } }, { transaction });
             return {};
         }
-        const [claimed] = await InboxEntryDb.update({ status: "running", state: { ...row.state, agentId: agent.id, runId, provider: selectedProvider } },
+        const [claimed] = await InboxEntryDb.update({ status: "running", state: { ...row.state, agentId: agent.id, runId, provider: selectedProvider, model } },
             { where: { id: row.id, status: "waiting-for-agent" }, transaction });
         if (!claimed) return {};
         if (consoleEnabled) await CodingActivityDb.create({cardId: row.id, sequence: 0, output: "", workspace, agentName: agent.name}, {transaction});
-        return {id: row.id, prompt: row.state.prompt, provider: selectedProvider, buildProfile: row.state.buildProfile};
+        return {id: row.id, prompt: row.state.prompt, provider: selectedProvider, model, buildProfile: row.state.buildProfile};
     });
     res.set("Cache-Control", "no-store").json(reply);
 }

@@ -2,7 +2,7 @@ import pty from "@lydell/node-pty";
 import headless from "@xterm/headless";
 import serializer from "@xterm/addon-serialize";
 
-import { providerCommand } from "./provider.js";
+import { modelArgs, modelOptions, providerCommand } from "./provider.js";
 const validId = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 function size(message) {
     const { cols, rows } = message;
@@ -24,9 +24,14 @@ export class Sessions {
     handle(peer, message) {
         try {
             const { type, id } = message;
+            if (type === "models") {
+                this.catalog ??= modelOptions();
+                this.catalog.then(options => this.send(peer, {type: "models", options}));
+                return;
+            }
             if (type === "list") {
-                const sessions = [...this.sessions.values()].map(({ id, provider, started }) => ({ id, provider, started }));
-                this.send(peer, { type: "sessions", workspace: this.workspace, sessions });
+                const sessions = [...this.sessions.values()].map(({ id, provider, model, started }) => ({ id, provider, model, started }));
+                this.send(peer, { type: "sessions", workspace: this.workspace, modelSelection: true, sessions });
                 return;
             }
             if (type === "detach") { this.detach(peer); return; }
@@ -67,11 +72,13 @@ export class Sessions {
         }
         const dimensions = size(message);
         const env = { ...process.env, TERM: "xterm-256color" };
-        const proc = this.spawn(command.file, prompt ? [...command.args, "--", prompt] : command.args, { cwd: this.workspace, env, name: env.TERM, ...dimensions });
+        const args = [...command.args, ...modelArgs(message.model)];
+        if (prompt) args.push("--", prompt);
+        const proc = this.spawn(command.file, args, { cwd: this.workspace, env, name: env.TERM, ...dimensions });
         const screen = new headless.Terminal({ ...dimensions, allowProposedApi: true, scrollback: 200 });
         const snapshot = new serializer.SerializeAddon();
         screen.loadAddon(snapshot);
-        const session = { id, provider, started: new Date().toISOString(), process: proc, screen, snapshot, peer: null };
+        const session = { id, provider, model: message.model, started: new Date().toISOString(), process: proc, screen, snapshot, peer: null };
         this.sessions.set(id, session);
         // Parse once before forwarding so a reconnect snapshot cannot race pending output.
         proc.onData(data => screen.write(data, () => this.output(session, data)));

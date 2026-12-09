@@ -4,10 +4,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { accessToken, base } from "../inbox/api";
 
-type Session = { id: string; provider: string; started: string };
+type Session = { id: string; provider: string; model?: string; started: string };
 const providerName = (provider: string) => provider === "claude" ? "Claude Code" : "Codex";
 
-export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { defaultProvider?: string | null; org: string; agent: string; name: string; prompt?: string }) {
+export function TerminalPanel({ org, agent, name, prompt, defaultProvider, defaultModels }: { defaultModels?: Record<string, string | null>; defaultProvider?: string | null; org: string; agent: string; name: string; prompt?: string }) {
     const host = useRef<HTMLDivElement>(null);
     const terminal = useRef<Terminal>();
     const socket = useRef<WebSocket>();
@@ -17,6 +17,10 @@ export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { d
     const [status, setStatus] = useState("Connecting…");
     const [provider, setProvider] = useState(defaultProvider || "claude");
     useEffect(() => { setProvider(defaultProvider || "claude"); }, [defaultProvider]);
+    const [modelSelection, setModelSelection] = useState(false);
+    const [choices, setChoices] = useState<Record<string, string[]>>({});
+    const [overrides, setOverrides] = useState<Record<string,string>>({});
+    const model = overrides[provider] ?? defaultModels?.[provider] ?? "";
     const [attached, setAttached] = useState("");
     const [busy, setBusy] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -49,6 +53,8 @@ export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { d
         term.onResize(({ cols, rows }) => { if (active.current) send({ type: "resize", id: active.current, cols, rows }); });
         active.current = undefined;
         setWorkspace(""); setAttached(""); setError(""); setStatus("Connecting…"); setSessions([]); setBusy(false);
+        setModelSelection(false); setChoices({});
+        let requestedModels = false;
         let lastList = Date.now();
         const timer = window.setInterval(() => {
             if (Date.now() - lastList > 16000 && ws?.readyState === WebSocket.OPEN) {
@@ -67,7 +73,11 @@ export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { d
                 const msg = JSON.parse(event.data);
                 switch (msg.type) {
                     case "ready": send({ type: "list" }); break;
-                    case "sessions": lastList = Date.now(); setWorkspace(msg.workspace); setSessions(msg.sessions); setStatus(current => current === "Connecting…" ? "" : current); break;
+                    case "models": setChoices(msg.options); break;
+                    case "sessions":
+                        setModelSelection(msg.modelSelection === true);
+                        if (msg.modelSelection && !requestedModels) requestedModels = send({type:"models"});
+                        lastList = Date.now(); setWorkspace(msg.workspace); setSessions(msg.sessions); setStatus(current => current === "Connecting…" ? "" : current); break;
                     case "attached":
                         term.reset(); active.current = msg.id; setAttached(msg.id); setBusy(false); setError(""); setStatus(""); term.focus();
                         send({ type: "list" }); break;
@@ -100,14 +110,20 @@ export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { d
         if (!term || busy) return;
         setError("");
         setBusy(send({ type: id ? "attach" : "start", id: id || crypto.randomUUID(), provider,
-            prompt: id ? undefined : prompt, cols: term.cols, rows: term.rows }));
+            model: id ? undefined : model || undefined, prompt: id ? undefined : prompt, cols: term.cols, rows: term.rows }));
     }
     return <section className="coding-console"><header><div><h2>{name}</h2>{workspace && <code>{workspace}</code>}</div>
         <div className="coding-actions"><select aria-label="Coding provider" value={provider} onChange={e => setProvider(e.target.value)}>
             <option value="claude">Claude Code</option><option value="codex">Codex</option></select>
-            <button className="inbox-primary" disabled={!workspace || busy} onClick={() => open()}>Start session</button></div></header>
+            <input aria-label="Session model" placeholder="CLI default" list={"coding-models-" + provider}
+                maxLength={200} value={model} onChange={e => setOverrides({...overrides,[provider]:e.target.value})}/>
+            {Object.entries(choices).map(([name, models]) => <datalist key={name} id={"coding-models-" + name}>
+                {models.map(id => <option key={id} value={id}/>)}
+            </datalist>)}
+            {workspace && model && !modelSelection && <small>Update this machine’s agent to launch with a specific model.</small>}
+            <button className="inbox-primary" disabled={!workspace || busy || (!!model && !modelSelection)} onClick={() => open()}>Start session</button></div></header>
         {sessions.length > 0 && <nav aria-label="Running sessions">{sessions.map(s => <button key={s.id} aria-current={s.id === attached ? "page" : undefined}
-            disabled={busy || !workspace} onClick={() => open(s.id)}>{providerName(s.provider)} · {new Date(s.started).toLocaleTimeString()}</button>)}</nav>}
+            disabled={busy || !workspace} onClick={() => open(s.id)}>{providerName(s.provider)}{s.model && " · " + s.model} · {new Date(s.started).toLocaleTimeString()}</button>)}</nav>}
         <div className="coding-terminal" aria-label="Coding terminal" ref={host} />
         <footer>{error && <span role="alert">{error}</span>}{status && <span role="status">{status}</span>}
             {!workspace && <button onClick={() => setAttempt(n => n + 1)}>Reconnect</button>}

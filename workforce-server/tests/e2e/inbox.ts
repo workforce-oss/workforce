@@ -135,17 +135,22 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
     try {
         assert.equal((await post("claim", {}, "unregistered")).status, 401);
         assert.deepEqual(await (await post("claim", {flowId: randomUUID()})).json(), {});
-        const defaults = {agentId: device.id, provider: "claude"};
+        const defaults = {agentId: device.id, provider: "claude", models: {claude:"sonnet", codex:"test-codex"}};
         assert.equal((await call("/coding-agents/defaults", {...defaults, agentId: randomUUID()})).status, 404);
         assert.equal((await call("/coding-agents/defaults", defaults)).status, 200);
         assert.deepEqual(await (await call("/coding-agents/defaults")).json(), defaults);
+        assert.equal((await call("/coding-agents/defaults", {...defaults, models:{codex:"--invalid"}})).status, 400);
+        await call("/coding-agents/defaults", {agentId:device.id, provider:"claude"});
+        assert.deepEqual(await (await call("/coding-agents/defaults")).json(), defaults);
         assert.deepEqual(await (await post("claim", {consoleVersion: 0})).json(), {});
+        assert.deepEqual(await (await post("claim", {buildProfiles:["verified"]})).json(), {});
         let job;
-        for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim", {buildProfiles:["verified"]})).json(); if (!job.id) await delay(100); }
+        for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim", {modelSelection:true, buildProfiles:["verified"]})).json(); if (!job.id) await delay(100); }
         assert.equal(job.buildProfile, "verified");
         assert.equal(job.prompt, "Verify the checkout");
         assert.deepEqual(await (await post("claim")).json(), job);
         assert.equal(job.provider, "claude");
+        assert.equal(job.model, "sonnet");
         const outputPath = path + "/cards/" + job.id + "/activity";
         const activity = {output: "$ pwd\n/checkout", sequence: 2};
         assert.equal((await post("progress", {id: job.id, runId: randomUUID(), activity})).status, 404);
@@ -166,6 +171,17 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
         assert.equal(done.success, true);
         assert.deepEqual(JSON.parse(done.machine_message!).state.verification, verification);
         assert.equal(JSON.parse(done.machine_message!).state.result, outcome.result);
+        const override = BrokerManager.toolBroker.execute({...codingRequest, requestId:randomUUID(), toolCall:{
+            name:"run_coding_task", call_id:randomUUID(), arguments:{prompt:"Use a specific model", provider:"codex", model:"custom-model"}}});
+        let next;
+        for (let i=0; i<50 && !next?.id; i++) {
+            next = await (await post("claim", {modelSelection:true, buildProfiles:["verified"]})).json();
+            if (!next.id) await delay(100);
+        }
+        assert.equal(next.provider, "codex");
+        assert.equal(next.model, "custom-model");
+        assert.equal((await post("finish", {id:next.id, result:"Test finished", failed:true})).status, 200);
+        assert.equal(JSON.parse((await override).machine_message!).state.model, "custom-model");
     } finally { await device.destroy(); }
     const result = await BrokerManager.toolBroker.execute({ ...request, toolCall: { name: "request_form", call_id: randomUUID(), arguments: {
         title: "Connect a service", fields: [

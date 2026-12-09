@@ -5,7 +5,7 @@ import { TerminalPanel } from "./TerminalPanel";
 import "../inbox/inbox.css";
 import "./coding.css";
 
-type Defaults = {agentId: string | null; provider: "codex" | "claude" | null};
+type Defaults = {agentId: string | null; provider: "codex" | "claude" | null; models?: Partial<Record<"codex" | "claude", string | null>>};
 type Agent = { runner?: {workspace: string; flowId: string; provider: string; connected: boolean}; id: string; name: string; status: "online" | "offline" | "pairing" | "expired" };
 type Org = { orgId: string; role: string };
 const query = new URLSearchParams(window.location.search);
@@ -116,6 +116,13 @@ function Machines({ org }: { org: string }) {
                     <label>Default provider<select disabled={!defaults || !loaded || busy} value={draft.provider ?? ""} onChange={e => {setSaved(false); const provider = e.target.value as Defaults["provider"] || null; setDraft(previous => ({...previous, provider}));}}>
                         <option value="">Use agent preference</option><option value="codex">Codex</option><option value="claude">Claude Code</option>
                     </select></label>
+                    {(["codex","claude"] as const).map(provider => <label key={provider}>
+                        {provider === "codex" ? "Codex" : "Claude Code"} model
+                        <input list={"coding-models-" + provider} maxLength={200} disabled={!defaults || busy}
+                            placeholder="CLI default" value={draft.models?.[provider] ?? ""}
+                            onChange={e => {const model = e.target.value; setSaved(false);
+                                setDraft(previous => ({...previous, models: {...previous.models, [provider]: model || null}}));}}/>
+                    </label>)}
                     <button className="inbox-primary" disabled={!defaults || busy}>Save defaults</button>
                 </div>
                 {preferred?.runner && <p>Checkout <code>{preferred.runner.workspace}</code><br/>
@@ -130,7 +137,7 @@ function Machines({ org }: { org: string }) {
                 <h2>Register a machine</h2><label>Machine name<input required autoFocus maxLength={80} value={name} placeholder="Development laptop" onChange={e => setName(e.target.value)} /></label>
                 <button className="inbox-primary" disabled={busy || !name.trim()}>Create pairing code</button></form>}
             {agent && !showPair && <>{agent.status === "online" && (!fromTask || prompt)
-                ? <TerminalPanel key={agent.id} defaultProvider={defaults?.provider} org={org} agent={agent.id} name={agent.name} prompt={prompt || undefined} />
+                ? <TerminalPanel key={agent.id} defaultProvider={defaults?.provider} defaultModels={defaults?.models} org={org} agent={agent.id} name={agent.name} prompt={prompt || undefined} />
                 : <section className="coding-setup"><h2>{agent.name}</h2>
                     {agent.status === "pairing" && <><p>Install the agent on your coding machine with Node.js 20.17 or later.</p>
                         <pre>npm install --global {apiUrl}/coding-agent/workforce-agent.tgz</pre>

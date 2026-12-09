@@ -24,7 +24,7 @@ export interface BuildReceipt {
 }
 
 export type CollaborationState =
-    | { kind: "coding"; prompt: string; result?: string; automatic?: boolean; buildProfile?: string; stage?: "coding" | "building" | "committing"; verification?: BuildReceipt; ownerId?: string; agentId?: string; runId?: string; provider?: "claude" | "codex"; taskExecutionId?: string }
+    | { kind: "coding"; prompt: string; result?: string; automatic?: boolean; buildProfile?: string; stage?: "coding" | "building" | "committing"; verification?: BuildReceipt; ownerId?: string; agentId?: string; runId?: string; provider?: "claude" | "codex"; model?: string; taskExecutionId?: string }
     | { kind: "workflow"; workflow: WorkflowView }
     | { kind: "form"; title: string; fields: FormField[]; answers?: Record<string, string>; privateFields?: string[] };
 

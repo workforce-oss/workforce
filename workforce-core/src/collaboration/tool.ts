@@ -1,3 +1,4 @@
+import { validCodingModel } from "../coding-agent/settings.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { TaskExecutionUserDb } from "../objects/task/db.task_execution_users.js";
 import { BrokerManager } from "../manager/broker_manager.js";
@@ -22,7 +23,10 @@ export class CollaborationTool extends Tool<ToolConfig> {
         if (this.config.type === "workforce-agent-tool") return { functions: [
             { name: "run_coding_task", description: "Run a coding task on the owner’s registered workflow agent and wait for its final result. Pass the complete brief and acceptance criteria." +
                 (this.config.variables?.build_profile ? " The registered runner uses the configured build profile to build and commit locally. A successful result includes the verified branch and full commit SHA for the coordinator to report." : ""),
-                parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
+                parameters: { type: "object", properties: { prompt: { type: "string" },
+                    provider: {type: "string", description: "Use codex or claude to override the configured provider when requested."},
+                    model: {type: "string", description: "Exact model ID or alias for this development task. Omit to use the owner’s default."}
+                }, required: ["prompt"] } },
             { name: "request_coding_task", description: "Ask a human to run a coding task on their registered machine in Excelsior.",
                 parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
             { name: "read_coding_task", description: "Read the result shared by the human for this coding task.",
@@ -53,6 +57,11 @@ export class CollaborationTool extends Tool<ToolConfig> {
         try {
             let row: InboxEntryDb | null;
             if (request.toolCall.name === "run_coding_task") {
+                const {provider, model} = args;
+                if ((provider !== undefined && provider !== "codex" && provider !== "claude") ||
+                    (model !== undefined && !validCodingModel(model))) {
+                    return {...base, success: false, machine_message: "Choose codex or claude and a valid model ID or alias."};
+                }
                 const users = await TaskExecutionUserDb.findAll({ where: { taskExecutionId: request.taskExecutionId } });
                 if (users.length !== 1 || channel.type !== "native-channel" || channel.toModel().variables?.anonymous_access) {
                     return { ...base, success: false, machine_message: "Automatic coding requires one task owner in authenticated native chat." };
@@ -60,7 +69,7 @@ export class CollaborationTool extends Tool<ToolConfig> {
                 const threadId = request.channelThreadId || await BrokerManager.channelBroker.getThreadId(channel.id, request.taskExecutionId);
                 [row] = await InboxEntryDb.findOrCreate({ where: { channelId, sourceKey }, defaults: {
                     channelId, sourceKey, sender: request.workerId, threadId: threadId || "", status: "waiting-for-agent",
-                    state: { kind: "coding", automatic: true, buildProfile: this.config.variables?.build_profile as string || undefined, ownerId: users[0].userId, taskExecutionId: request.taskExecutionId,
+                    state: { kind: "coding", automatic: true, provider, model, buildProfile: this.config.variables?.build_profile as string || undefined, ownerId: users[0].userId, taskExecutionId: request.taskExecutionId,
                         prompt: shortText(args.prompt, 12000) } } });
                 while (row.status === "waiting-for-agent" || row.status === "running") {
                     if (row.status === "running" && row.state?.kind === "coding" && Date.now() - new Date(row.updatedAt).getTime() > (row.state.buildProfile ? 95 : 35) * 60000) {

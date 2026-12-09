@@ -1,5 +1,5 @@
 import { agentPackage, codingAgentSocket } from "../../coding_agent_relay.js";
-import { CodingJobsRouter, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb, CodingAgentDb, CodingAgentsRouter, registerCodingAgent, InboxRouter } from "workforce-core";
+import { CodingJobsRouter, CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb, CodingAgentDb, CodingAgentsRouter, registerCodingAgent, InboxRouter } from "workforce-core";
 import { Application, Request, RequestHandler, Response, Router } from "express";
 import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
 import expressWs from "express-ws";
@@ -44,7 +44,7 @@ export class RestApiComponent extends BaseComponent {
 
     dbModels(): ModelCtor[] {
         const models: ModelCtor[] = [
-            CodingAgentDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb,
+            CodingAgentDb, CodingModelPreferenceDb, CodingPreferenceDb, CodingActivityDb, CodingRunnerDb,
             Outbox,
             WebhookRouteDb,
             CredentialDb,

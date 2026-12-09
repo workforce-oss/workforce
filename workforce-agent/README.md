@@ -33,6 +33,12 @@ Keep the agent running while work is in progress. A network disconnect can delay
 
 Open **Agent settings** in Excelsior to save a default machine and provider for your account in the selected organization. Automatic tasks wait for that machine to run with the matching `--auto-flow`. An explicit provider preference takes effect on the next claim with an updated agent. The arrow on the workspace’s right edge reopens the selected task. Its read-only run console shows recent command activity, output and file changes from the provider; the owning user can reopen it after completion. Use **Coding sessions** for an interactive terminal.
 
+### Model selection
+
+In Excelsior **Agent settings**, save a model ID or alias for Codex and Claude Code independently. A blank field uses the runner's preference. The machine can supply an automatic default with `workforce-agent start --auto-flow <workflow-UUID> --provider codex --model <model-id>`. If neither specifies a model, the provider CLI chooses its own default.
+
+For a single development task, name the provider and model in chat (for example, “Use Claude Code with sonnet for this task”). The coordinator can pass optional `provider` and `model` arguments to `run_coding_task`. The claimed model appears on the task card. Interactive sessions also accept a model before launch. Model availability depends on the provider login on the selected machine.
+
 ### Verified local builds
 
 Set `variables.build_profile` on a Workforce Agent tool to select a named profile in the machine's registration file. Only agents advertising the requested profile can claim that job. For the built-in Workforce Development workflow, start the registered agent with `--auto-flow <workflow-UUID> --build-profile workforce-development`. This preset targets the registered checkout's `v2` branch, runs the root npm build and publishes the personal Excelsior UI. Keep the shared checkout clean before submitting a task.

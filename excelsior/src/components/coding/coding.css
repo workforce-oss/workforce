@@ -15,7 +15,7 @@
 .coding-console header, .coding-actions, .coding-console footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .coding-console header { justify-content: space-between; }
 .coding-console header code { overflow-wrap: anywhere; color: hsl(var(--text-400)); }
-.coding-actions select { width: auto; }
+.coding-actions select, .coding-actions input { width: auto; max-width: 100%; }
 .coding-console nav { display: flex; flex-wrap: wrap; gap: 4px; }
 .coding-console nav button { width: auto; }
 .coding-terminal { background: hsl(var(--bg-300)); border-radius: 8px; padding: 10px; height: clamp(300px,62dvh,900px); margin: 14px 0; overflow: hidden; }

@@ -9,6 +9,19 @@ export class CodingPreferenceDb extends Model {
     @Column(TEXT) declare provider: "codex" | "claude" | null;
 }
 
+// Separate table so existing installations keep their machine/provider preferences on sync.
+@Table({tableName: "coding_model_preferences"})
+export class CodingModelPreferenceDb extends Model {
+    @Column({type: UUID, primaryKey: true}) declare orgId: string;
+    @Column({type: UUID, primaryKey: true}) declare ownerId: string;
+    @Column(TEXT) declare codex: string | null;
+    @Column(TEXT) declare claude: string | null;
+}
+
+export function validCodingModel(value: unknown): value is string {
+    return typeof value === "string" && value.length <= 200 && /^[a-zA-Z0-9][a-zA-Z0-9._:/+\[\]-]*$/.test(value);
+}
+
 @Table({tableName: "coding_runners"})
 export class CodingRunnerDb extends Model {
     @Column({type: UUID, primaryKey: true, references: {model: "coding_agents", key: "id"}, onDelete: "CASCADE"}) declare agentId: string;

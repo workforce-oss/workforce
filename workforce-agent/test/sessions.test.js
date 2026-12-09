@@ -15,10 +15,10 @@ test("both providers launch in the configured workspace and reattach to the same
                 onData(fn) { output = fn; }, onExit(fn) { exited = fn; } };
         }, name => ({ file: "/bin/" + name, args: [] }));
         const id = randomUUID();
-        const start = { type: "start", provider, id, cols: 80, rows: 24, prompt: "--version", cwd: "/unexpected" };
+        const start = { type: "start", provider, model: "test-model", id, cols: 80, rows: 24, prompt: "--version", cwd: "/unexpected" };
         manager.handle("first", start);
         manager.handle("first", start);
-        assert.deepEqual(starts, [{ file: "/bin/" + provider, args: ["--", "--version"], cwd: "/work" }]);
+        assert.deepEqual(starts, [{ file: "/bin/" + provider, args: ["--model", "test-model", "--", "--version"], cwd: "/work" }]);
         manager.handle("first", { type: "input", id, data: "continue\r" });
         manager.handle("other", { type: "input", id, data: "invalid" });
         assert.deepEqual(writes, ["continue\r"]);
