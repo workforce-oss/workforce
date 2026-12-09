@@ -20,7 +20,8 @@ export class CollaborationTool extends Tool<ToolConfig> {
 
     async schema(): Promise<FunctionDocuments> {
         if (this.config.type === "workforce-agent-tool") return { functions: [
-            { name: "run_coding_task", description: "Run a coding task on the owner’s registered workflow agent and wait for its final result. Pass the complete brief and acceptance criteria.",
+            { name: "run_coding_task", description: "Run a coding task on the owner’s registered workflow agent and wait for its final result. Pass the complete brief and acceptance criteria." +
+                (this.config.variables?.build_profile ? " The registered runner uses the configured build profile to build and commit locally. A successful result includes the verified branch and full commit SHA for the coordinator to report." : ""),
                 parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
             { name: "request_coding_task", description: "Ask a human to run a coding task on their registered machine in Excelsior.",
                 parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
