@@ -23,13 +23,20 @@
         "types": "./dist/model.d.ts",
         "default": "./dist/model.js"
       }
+    },
+    "./subscription": {
+      "types": "./dist/objects/worker/impl/ai/subscription_cli.d.ts",
+      "import": "./dist/objects/worker/impl/ai/subscription_cli.js"
+    },
+    "./workflow": {
+      "types": "./dist/objects/flow/builder.d.ts",
+      "default": "./dist/objects/flow/builder.js"
     }
   },
   "scripts": {
     "build": "tsc",
-    "test": "mocha --exit tests/helpers/**/*.ts tests/objects/**/*.spec.ts tests/util/**/*.spec.ts",
-    "test:file": "mocha --exit tests/helpers/*.ts",
-    "test:mach": "tests/mach/mach.sh",
+    "test": "mocha --exit tests/helpers/jwt.ts \"tests/**/*.spec.ts\"",
+    "test:file": "mocha --exit",
     "test:coverage": "nyc npm run test"
   },
   "nyc": {
@@ -86,7 +93,7 @@
     "nodemon": "^2.0.22",
     "nyc": "^17.1.0",
     "sinon": "^15.1.2",
-    "sqlite3": "^5.1.6",
+    "sqlite3": "^6.0.1",
     "supertest": "^6.3.3",
     "ts-node": "^10.9.2",
     "tsx": "^4.19.1",
@@ -94,7 +101,7 @@
     "typescript-eslint": "^8.9.0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.67.0",
+    "@anthropic-ai/sdk": "^0.90.0",
     "@google-cloud/speech": "^6.6.1",
     "@google/generative-ai": "^0.22.0",
     "@keycloak/keycloak-admin-client": "^26.0.0",

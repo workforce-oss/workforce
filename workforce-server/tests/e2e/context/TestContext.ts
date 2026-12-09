@@ -25,7 +25,6 @@ export class TestContext extends ServerContext {
         secret?: string,
     }): Promise<string> {
         const jwt = await this.oauth2Server?.createJwt(options) ?? "";
-        console.log(jwt);
         return jwt;
     }
 }

@@ -7,4 +7,4 @@ workers:
   skills: ["conversation", "coding"] # Specifies the skills that the worker has
   wipLimit: 10 # Specifies the maximum number of tasks that can be in progress at any given time
   variables:
-    model: claude-3-5-sonnet-20240620
+    model: claude-sonnet-4-6

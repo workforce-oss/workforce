@@ -1,102 +1,60 @@
-import fs from 'fs';
-import { Stream } from 'stream';
-import { StorageClient } from './storage_client.js';
-import { UploadResult } from '../../model/internal.js';
-import { createHash } from 'crypto';
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
+import { mkdir, readdir, rename, rm, stat, unlink } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { dirname, join } from "node:path";
+import { Readable, Transform, type Stream } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { StorageClient } from "./storage_client.js";
+import type { UploadResult } from "../../model/internal.js";
 
 export class LocalStorageClient implements StorageClient {
-  private basePath: string = "/tmp";
+    constructor(private readonly basePath = "/tmp") {}
 
-
-
-  async uploadFile(orgId: string, repositoryId: string, name: string, fileStream: Stream, size?: number): Promise<UploadResult> {
-    // ensure the directory exists
-    const orgPath = `${this.basePath}/${orgId}`;
-    if (!fs.existsSync(orgPath)) {
-      fs.mkdirSync(orgPath, { recursive: true });
-    }
-    const repoPath = `${this.basePath}/${orgId}/${repositoryId}`;
-    if (!fs.existsSync(repoPath)) {
-      fs.mkdirSync(repoPath, { recursive: true });
-    }
-    const filePathParts = name.split('/');
-    const fileName = filePathParts.pop();
-    const filePath = `${repoPath}/${filePathParts.join('/')}`;
-    if (!fs.existsSync(filePath)) {
-      fs.mkdirSync(filePath, { recursive: true });
-    }
-    
-    const writeStream = fileStream.pipe(fs.createWriteStream(`${filePath}/${fileName}`));
-    const algorithm = 'sha1';
-    const hash = createHash(algorithm);
-    let hashValue = '';
-
-    // this is a git hash
-    if (size) {
-      hash.update(`blob ${size}\0`);
-    }
-
-    fileStream.on('data', (chunk) => {
-      hash.update(chunk);
-    });
-
-    fileStream.on('end', () => {
-      hashValue = hash.digest('hex');
-      console.log(`Hash value: ${hashValue}`);
-    });
-
-    return new Promise((resolve, reject) => {
-      writeStream.on('finish', () => {
-        resolve({
-          success: true,
-          hash: hashValue
-        });
-      });
-      writeStream.on('error', (err) => {
-        reject(err);
-      });
-    });
-  }
-
-  async deleteFile(orgId: string, repositoryId: string, name: string): Promise<boolean> {
-    return new Promise((resolve, reject) => {
-      fs.unlink(`${this.basePath}/${orgId}/${repositoryId}/${name}`, (err) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve(true);
+    private location(orgId: string, repositoryId?: string, name?: string): string {
+        const parts = [orgId];
+        if (repositoryId !== undefined) parts.push(repositoryId);
+        if (name !== undefined) parts.push(...name.split("/"));
+        if (parts.some(part => !part || part === "." || part === ".." || /[\\/\\\\\0]/.test(part))) {
+            throw new Error("Invalid storage path.");
         }
-      });
-    });
-  }
+        return join(this.basePath, ...parts);
+    }
 
-  async downloadFile(orgId: string, repositoryId: string, name: string): Promise<{stats: fs.Stats, stream: Stream}> {
-    const readStream = fs.createReadStream(`${this.basePath}/${orgId}/${repositoryId}/${name}`);
-    const stat = fs.statSync(`${this.basePath}/${orgId}/${repositoryId}/${name}`);
-    return { stats: stat, stream: readStream };
-  }
-
-  async listRepositories(orgId: string): Promise<string[]> {
-    return new Promise((resolve, reject) => {
-      fs.readdir(`${this.basePath}/${orgId}`, (err, files) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve(files);
+    async uploadFile(orgId: string, repositoryId: string, name: string, fileStream: Stream, size?: number): Promise<UploadResult> {
+        const destination = this.location(orgId, repositoryId, name);
+        await mkdir(dirname(destination), { recursive: true });
+        const staging = join(dirname(destination), `.upload-${randomUUID()}`);
+        const hash = createHash("sha1");
+        if (size !== undefined) hash.update(`blob ${size}\0`);
+        const digest = new Transform({ transform(chunk, _encoding, callback) {
+            hash.update(chunk);
+            callback(null, chunk);
+        } });
+        try {
+            await pipeline(fileStream as Readable, digest, createWriteStream(staging, { flags: "wx" }));
+            await rename(staging, destination);
+            return { success: true, hash: hash.digest("hex") };
+        } finally {
+            await rm(staging, { force: true });
         }
-      });
-    });
-  }
+    }
 
-  async listFiles(orgId: string, repositoryId: string): Promise<string[]> {
-    return new Promise((resolve, reject) => {
-      fs.readdir(`${this.basePath}/${orgId}/${repositoryId}`, (err, files) => {
-        if (err) {
-          reject(err);
-        } else {
-          resolve(files);
-        }
-      });
-    });
-  }
+    async deleteFile(orgId: string, repositoryId: string, name: string): Promise<boolean> {
+        await unlink(this.location(orgId, repositoryId, name));
+        return true;
+    }
+
+    async downloadFile(orgId: string, repositoryId: string, name: string): Promise<{stats: Stats; stream: Stream}> {
+        const location = this.location(orgId, repositoryId, name);
+        const stats = await stat(location);
+        return { stats, stream: createReadStream(location) };
+    }
+
+    listRepositories(orgId: string): Promise<string[]> {
+        return readdir(this.location(orgId));
+    }
+
+    listFiles(orgId: string, repositoryId: string): Promise<string[]> {
+        return readdir(this.location(orgId, repositoryId));
+    }
 }

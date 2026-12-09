@@ -1,4 +1,4 @@
-import { RequestHandler, Request, Response, Application } from "express";
+import { RequestHandler, Request, Application } from "express";
 import expressWs, { WebsocketRequestHandler } from "express-ws";
 import { Subject, Subscription } from "rxjs";
 import { BrokerMode, SubjectFactory } from "./impl/subject_factory.js";
@@ -134,29 +134,9 @@ export class WebhookRouteManager {
 					this.logger.debug(`broadcastWebhookEvents() no clients for path=${event.path}`);
 					return;
 				}
-				if (event.clientId) {
-					this.logger.debug(`broadcastWebhookEvents() sending event to client=${event.clientId}`);
-					const client = clients.find((client) => {
-						return client.clientId === event.clientId;
-					});
-					if (!client) {
-						this.logger.debug(`broadcastWebhookEvents() no client found for client=${event.clientId}`);
-						return;
-					}
-					if (client.ws.readyState !== WebSocket.OPEN) {
-						this.logger.debug(`broadcastWebhookEvents() client websocket state not open`);
-						this.logger.debug(`broadcastWebhookEvents() client state=${client.ws.readyState}`);
-						return
-					}
-					client.ws.send(JSON.stringify(event.body));
-					return;
-				} else {
-					for (const client of clients) {
-						this.logger.debug(`broadcastWebhookEvents() client=${JSON.stringify(client)}`);
-						if (client && client.ws.readyState === WebSocket.OPEN && client.authed) {
-							this.logger.debug(`broadcastWebhookEvents() sending event to client`);
-							client.ws.send(JSON.stringify(event.body));
-						}
+				for (const client of clients) {
+					if (client.authed && client.ws.readyState === WebSocket.OPEN && (!event.clientId || event.clientId === client.clientId)) {
+						client.ws.send(JSON.stringify(event.body));
 					}
 				}
 			} catch (err) {
@@ -435,10 +415,10 @@ export class WebhookRouteManager {
 	public getWebhookSocketHandler(route: WebhookRoute): WebsocketRequestHandler {
 		const handler: WebsocketRequestHandler = (ws, req) => {
 			this.logger.debug(
-				`getWebhookSocketHandler() Received websocket event for ${route.path}\n${JSON.stringify(route.authOptions, null, 2)}`
+				`getWebhookSocketHandler() Received websocket event for ${route.path}`
 			);
 			// ws.setMaxListeners(2);
-			const client = {
+			const client: WebhookSocketClient = {
 				authed: route.authOptions?.authRequired ? false : true,
 				ws: ws
 			};
@@ -472,10 +452,11 @@ export class WebhookRouteManager {
 						return;
 					}
 
-					this.validateAuth(authMessage?.token, route.authOptions, route.authOptions?.claims).then((authed: boolean) => {
-						if (authed) {
+					this.validateAuth(req, authMessage.token, route.authOptions).then((payload) => {
+						if (payload) {
 							this.logger.debug(`getWebhookSocketHandler() Auth successful for ${route.path}`);
 							client.authed = true;
+							client.authenticatedSubject = typeof payload.sub === "string" ? payload.sub : undefined;
 							ws.send(
 								JSON.stringify({
 									success: true,
@@ -517,6 +498,7 @@ export class WebhookRouteManager {
 						objectId: route.objectId,
 						path: route.path,
 						body: msg,
+						authenticatedSubject: client.authenticatedSubject,
 						headers: req.headers,
 					});
 				}
@@ -527,86 +509,32 @@ export class WebhookRouteManager {
 			ws.on("close", () => {
 				clearInterval(pingInterval);
 				this.logger.debug(`getWebhookSocketHandler() websocket close for ${route.path}`);
-				this.websockets.delete(route.path);
+				const remaining = this.websockets.get(route.path)?.filter(client => client.ws !== ws);
+				if (remaining?.length) this.websockets.set(route.path, remaining);
+				else this.websockets.delete(route.path);
 			});
 		};
 		return handler;
 	}
 
-	private validateClaims(claims: Record<string, WebhookAuthClaimsValidation>, bearerTokenB64: string): boolean {
-		const middleToken = bearerTokenB64.split(".")[1];
-		const decodedToken = jsonParse<Record<string, string>>(Buffer.from(middleToken, "base64").toString());
-		if (!decodedToken) {
-			this.logger.debug(`validateClaims() decodedToken=${decodedToken}`);
-			return false;
-		}
-
-		this.logger.debug(`validateClaims() decodedToken=${JSON.stringify(decodedToken)}`);
-
-		for (const key in claims) {
-			if (claims[key].exact) {
-				if (!decodedToken[key] || decodedToken[key] !== claims[key].exact) {
-					this.logger.debug(`validateClaims() key=${key} exact=${claims[key].exact} decodedToken=${decodedToken[key]}`);
-					return false;
-				}
-			}
-			if (claims[key].contains) {
-				if (!decodedToken[key]?.includes(claims[key].contains)) {
-					this.logger.debug(`validateClaims() key=${key} contains=${claims[key].contains} decodedToken=${decodedToken[key]}`);
-					return false;
-				}
-			}
-			if (claims[key].notContains) {
-				if (decodedToken[key]?.includes(claims[key].notContains)) {
-					this.logger.debug(`validateClaims() key=${key} notContains=${claims[key].notContains} decodedToken=${decodedToken[key]}`);
-					return false;
-				}
-			}
-		}
-		return true;
-
-	}
-
-	private async validateAuth(token: string, authOptions?: AuthOptions, claims?: Record<string, WebhookAuthClaimsValidation>): Promise<boolean> {
-		if (!authOptions) {
-			return true;
-		}
-		const authPromise = new Promise<boolean>((resolve, reject) => {
-			try {
-				auth(authOptions)(
-					{
-						headers: {
-							authorization: `Bearer ${token}`,
-						},
-						is: (type: string | string[]): string | boolean => {
-							if (type === "urlencoded") {
-								return true;
-							}
-							return false;
-						}
-					} as Request,
-					{} as Response<unknown>,
-					(err) => {
-						if (err) {
-							this.logger.error(`validateAuth() inside error=`, err);
-							reject(err as Error);
-							return;
-						}
-						this.logger.debug(`validateAuth() token authenticated`);
-						if (claims) {
-							resolve(this.validateClaims(claims, token));
-						} else {
-							resolve(true);
-						}
-					}
-				);
-			} catch (err) {
-				this.logger.error(`validateAuth() error=`, err);
-				reject(err as Error);
-			}
+	private async validateAuth(req: Parameters<WebsocketRequestHandler>[1], token: string, options: NonNullable<WebhookRoute["authOptions"]>) {
+		// Retain the handshake's Express request context. Each authentication attempt has its own headers and verified claims.
+		const request: Request = Object.create(req, {
+			headers: { value: { ...req.headers, authorization: `Bearer ${token}` } },
 		});
-
-		return authPromise;
+		await new Promise<void>((resolve, reject) => {
+			auth(options)(request, request.res!, error => error ? reject(error) : resolve());
+		});
+		const payload = request.auth?.payload;
+		if (!payload) return undefined;
+		for (const [key, rule] of Object.entries(options.claims ?? {})) {
+			const value = payload[key];
+			const contains = (expected: string) => typeof value === "string" ? value.includes(expected)
+				: Array.isArray(value) && value.includes(expected);
+			if ((rule.exact && value !== rule.exact) || (rule.contains && !contains(rule.contains))
+				|| (rule.notContains && contains(rule.notContains))) return undefined;
+		}
+		return payload;
 	}
 
 	public getRouteHandler(route: WebhookRoute): RequestHandler {
@@ -649,6 +577,7 @@ export interface WebhookAuthClaimsValidation {
 }
 
 export interface WebhookSocketClient {
+	authenticatedSubject?: string;
 	authed: boolean;
 	clientId?: string;
 	ws: WebSocket;
@@ -667,6 +596,7 @@ export interface WebhookSocketAuthMessage {
 }
 
 export interface WebhookEvent {
+	authenticatedSubject?: string;
 	orgId: string;
 	objectId: string;
 	path: string;

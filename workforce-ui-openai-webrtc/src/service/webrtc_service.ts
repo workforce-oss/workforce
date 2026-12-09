@@ -1,5 +1,8 @@
 import { NativeChatSocketAPI } from "workforce-api-client";
 
+import type { OpenAIServiceMetadata } from "./openai_service.js";
+import { uuidv4 } from "../util/util.js";
+
 type WebRtcSessionResponse = {
     sessionId: string;
     success: boolean;
@@ -30,28 +33,27 @@ export class WebRtcService {
 
 
     public static async init(
-        api: NativeChatSocketAPI,
-    ): Promise<{workerId: string}> {
-        const { realtime_token, realtime_base_url, model, workerId} = await this.newWebRtcSession(api).catch((e) => {
+        api: NativeChatSocketAPI, metadata?: OpenAIServiceMetadata,
+    ): Promise<{workerId: string; sessionId: string}> {
+        const { realtime_token, realtime_base_url, workerId, sessionId} = await this.newWebRtcSession(api, metadata).catch((e) => {
             console.error("Failed to create WebRTC session", e);
             throw e;
         });
 
         const pc = new RTCPeerConnection();
-        const audioElement = this.setupAudioElement(pc);
+        this.setupAudioElement(pc);
 
         const mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStream.getTracks().forEach((track) => pc.addTrack(track, mediaStream));
 
         
         this.inputStream = mediaStream;
-        this.outputStream = (audioElement as any).captureStream();
         this.dc = this.setupDataChannel(pc);
 
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
 
-        const sdpResponse = await fetch(`${realtime_base_url}?model=${model}`, {
+        const sdpResponse = await fetch(realtime_base_url, {
             method: "POST",
             body: offer.sdp,
             headers: {
@@ -60,36 +62,45 @@ export class WebRtcService {
             },
         });
 
+        if (!sdpResponse.ok) {
+            pc.close();
+            mediaStream.getTracks().forEach(track => track.stop());
+            throw new Error(`Realtime connection failed (HTTP ${sdpResponse.status}).`);
+        }
         const answer = {
             type: "answer",
             sdp: await sdpResponse.text(),
         } as RTCSessionDescriptionInit;
 
-        console.log(`webrtc answer ${JSON.stringify(answer)}`)
 
         await pc.setRemoteDescription(answer).then(() => console.log("pc remote Description set"))
-        return {workerId}
+        return {workerId, sessionId}
     }
 
-    static async newWebRtcSession(api: NativeChatSocketAPI): Promise<WebRtcSessionResponse> {
+    static async newWebRtcSession(api: NativeChatSocketAPI, metadata?: OpenAIServiceMetadata): Promise<WebRtcSessionResponse> {
         return new Promise<WebRtcSessionResponse>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("Timed out starting the voice session.")), 30000);
             api.send({
-                "type": "new-webrtc-session"
+                type: "new-webrtc-session", command: "message", threadId: metadata?.threadId,
+                senderId: metadata?.userId, messageId: uuidv4(), timestamp: Date.now(), text: "Start a voice conversation.",
             }, {
                 messageType: "webrtc-session-response",
                 callback: (data: WebRtcSessionResponse) => {
-                    console.log("webrtcSession response received")
-                    resolve(data);
+                    clearTimeout(timeout);
+                    if (data.realtime_token && data.realtime_base_url) resolve(data);
+                    else reject(new Error("This workflow needs a realtime audio worker."));
                 }
-            });
+            }).catch(error => { clearTimeout(timeout); reject(error); });
         });
     }
 
     private static setupAudioElement(pc: RTCPeerConnection): HTMLMediaElement {
         const audioElement = document.createElement("audio");
         audioElement.autoplay = true;
+        this.outputStream = new MediaStream();
+        audioElement.srcObject = this.outputStream;
         pc.ontrack = (event) => {
-            audioElement.srcObject = event.streams[0];
+            this.outputStream.addTrack(event.track);
         }
 
         return audioElement;

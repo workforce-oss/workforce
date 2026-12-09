@@ -15,7 +15,7 @@ export class OpenAIRealtimeService implements AIService {
 
     private initializedSessions = new Set();
 
-    private webRTCBaseURL = "https://api.openai.com/v1/realtime";
+    private webRTCBaseURL = "https://api.openai.com/v1/realtime/calls";
 
     constructor(config: WorkerConfig) {
         this.config = config;
@@ -66,51 +66,33 @@ export class OpenAIRealtimeService implements AIService {
     async realtimeSession(args: { taskExecutionId: string, systemMessage: string, functions?: FunctionDocument[]; explainFunctions?: boolean; modelOverride?: string; username?: string; }): Promise<{ sessionId: string; workerId: string, token: string; baseUrl: string; model: string; }> {
         const { taskExecutionId, systemMessage, functions, modelOverride } = args;
 
-        const userTemperature = this.config.variables?.temperature as number | undefined ?? 0;
-
-        const temperature =  Math.min(1.2, Math.max(0.6, userTemperature));
-
-        const response = await this.openai.post("/realtime/sessions", {
+        const model = modelOverride ?? this.config.variables?.model as string;
+        const response = await this.openai.post<unknown, { value: string }>("/realtime/client_secrets", {
             body: {
-                model: modelOverride ?? this.config.variables?.model,
-                modalities: ["audio", "text"],
-                instructions: systemMessage,
-                voice: "alloy",
-                input_audio_format: "pcm16",
-                output_audio_format: "pcm16",
-                input_audio_transcription: {
-                    model: "whisper-1"
-                },
-                turn_detection: {
-                  type: "server_vad",  
-                },
-                tools: functions?.map((f) => {
-                    return {
-                        type: "function",
-                        name: f.name,
-                        description: f.description ?? f.summary ?? null,
-                        parameters: f.parameters
-                    }
-                }),
-                tool_choice: "auto",
-                temperature,
-                max_response_output_tokens: Math.min(4096, this.config.variables?.max_tokens as number | undefined ?? 4096)
+                session: {
+                    type: "realtime", model, instructions: systemMessage, output_modalities: ["audio"],
+                    audio: {
+                        input: { transcription: { model: "whisper-1" }, turn_detection: { type: "server_vad" } },
+                        output: { voice: "alloy" },
+                    },
+                    tools: functions?.map(f => ({
+                        type: "function", name: f.name, description: f.description ?? f.summary,
+                        parameters: f.parameters,
+                    })),
+                    tool_choice: "auto",
+                    max_output_tokens: Math.min(4096, this.config.variables?.max_tokens as number ?? 4096),
+                }
             }
         });
-
-        const token = (response as {
-            client_secret: {
-                value: string,
-                expires_at: number
-            }
-        }).client_secret.value;
+        const token = response.value;
+        if (!token) throw new Error("Realtime client secret missing from the OpenAI response.");
 
         return {
             token,
             sessionId: taskExecutionId,
             workerId: this.config.id!,
             baseUrl: this.webRTCBaseURL,
-            model: modelOverride ?? this.config.variables?.model as string
+            model
         }
     }
 

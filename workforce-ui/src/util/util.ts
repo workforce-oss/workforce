@@ -114,6 +114,7 @@ export class CustomIcons {
         ['simple-task', AddTask],
         ['web-service-tool', Code],
         ['coding-tool', Code],
+        ['workforce-agent-tool', Code],
         ['template-tool', Note],
         ['excalidraw-tool', Note],
         ['message-channel-tool', WifiChannel],

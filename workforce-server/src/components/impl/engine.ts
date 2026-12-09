@@ -1,7 +1,7 @@
 import { RequestHandler } from "express";
 import { ParamsDictionary } from "express-serve-static-core";
 import { ParsedQs } from "qs";
-import { BrokerManager, ChannelDb, ChannelMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, Logger, ObjectManager, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkRequestDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
+import { BrokerManager, ChannelDb, InboxEntryDb, FormSecretDb, ChannelMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, Logger, ObjectManager, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkRequestDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
 import { BaseComponent } from "../base.js";
 import { ModelCtor, Sequelize } from "sequelize-typescript";
 import expressWs from "express-ws";
@@ -67,7 +67,7 @@ export class EngineComponent extends BaseComponent {
             CredentialDb,
             FlowDb,
             ChannelDb,
-            ChannelMessageDb,
+            ChannelMessageDb, InboxEntryDb, FormSecretDb,
             ChannelSessionDb,
             DocumentRepositoryDb,
             DocumentDb,

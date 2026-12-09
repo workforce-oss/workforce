@@ -45,7 +45,7 @@ export type ConversationItemCreated = {
 
 export type ConversationItemInputAutioTranscriptionCompleted = {
     event_id: string,
-    type: "conversation.item.input_audio.transcription.completed",
+    type: "conversation.item.input_audio_transcription.completed",
     item_id: string,
     content_index: number,
     transcript: string,

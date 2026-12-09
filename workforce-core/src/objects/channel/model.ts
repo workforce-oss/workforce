@@ -1,6 +1,8 @@
 import { BaseConfig, ToolCall } from "../base/model.js";
 
 export interface ChannelMessageEvent {
+    inboxOrigin?: boolean;
+    inboxFragment?: { eventId: string; final: boolean };
     channelId: string;
     senderId: string;
     messageId: string;

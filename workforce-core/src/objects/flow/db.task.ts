@@ -22,14 +22,14 @@ export async function mapTaskNamesToIds(args: {
         await CredentialHelper.instance.replaceCredentialNameWithId(config, orgId);
 
         if (config.defaultChannel) {
-            const foundChannel = channels?.find((c) => c.name === config.defaultChannel);
+            const foundChannel = channels?.find((c) => c.name === config.defaultChannel || c.id === config.defaultChannel);
             if (foundChannel) {
                 config.defaultChannel = foundChannel.id;
             }
         }
 
         if (config.tracker) {
-            config.tracker = trackers?.find((c) => c.name === config.tracker)?.id;
+            config.tracker = trackers?.find((c) => c.name === config.tracker || c.id === config.tracker)?.id;
         }
 
         if (config.tools) {
@@ -37,12 +37,12 @@ export async function mapTaskNamesToIds(args: {
             for (const tool of config.tools) {
                 //Also update the output of the tool from a resource
                 if (tool.output) {
-                    const foundResource = resources?.find((c) => c.name === tool.output);
+                    const foundResource = resources?.find((c) => c.name === tool.output || c.id === tool.output);
                     if (foundResource) {
                         tool.output = foundResource.id;
                     }
                 }
-                const found = flowTools?.find((c) => c.name === tool.name);
+                const found = flowTools?.find((c) => c.name === tool.name || c.id === tool.id);
                 if (found) {
                     const reference: ToolReference = {
                         name: found.name,
@@ -61,7 +61,7 @@ export async function mapTaskNamesToIds(args: {
         if (config.documentation) {
             const documentation: string[] = [];
             for (const documentationName of config.documentation) {
-                const foundDocumentation = flowDocumentation?.find((c) => c.name === documentationName);
+                const foundDocumentation = flowDocumentation?.find((c) => c.name === documentationName || c.id === documentationName);
                 if (foundDocumentation) {
                     documentation.push(foundDocumentation.id);
                 }
@@ -79,7 +79,7 @@ export async function mapTaskNamesToIds(args: {
                 }
                 for (const val of inputVals) {
                     const foundResource = resources?.find(
-                        (c) => c.name === val
+                        (c) => c.name === val || c.id === val
                     );
 
                     if (foundResource) {
@@ -92,7 +92,7 @@ export async function mapTaskNamesToIds(args: {
                     }
 
                     const foundChannel = channels?.find(
-                        (c) => c.name === val
+                        (c) => c.name === val || c.id === val
                     );
                     if (foundChannel) {
                         if (Array.isArray((config.inputs)[input])) {
@@ -108,18 +108,18 @@ export async function mapTaskNamesToIds(args: {
         if (config.outputs) {
             const outputs: string[] = [];
             for (const output of config.outputs) {
-                const foundResource = resources?.find((c) => c.name === output);
+                const foundResource = resources?.find((c) => c.name === output || c.id === output);
                 if (foundResource) {
                     outputs.push(foundResource.id);
                     continue;
                 }
 
-                const foundTracker = trackers?.find((c) => c.name === output);
+                const foundTracker = trackers?.find((c) => c.name === output || c.id === output);
                 if (foundTracker) {
                     outputs.push(foundTracker.id);
                     continue;
                 }
-                const foundChannel = channels?.find((c) => c.name === output);
+                const foundChannel = channels?.find((c) => c.name === output || c.id === output);
                 if (foundChannel) {
                     outputs.push(foundChannel.id);
                     continue;
@@ -133,12 +133,12 @@ export async function mapTaskNamesToIds(args: {
         if (config.triggers) {
             const triggers: string[] = [];
             for (const trigger of config.triggers) {
-                const foundChannel = channels?.find((c) => c.name === trigger);
+                const foundChannel = channels?.find((c) => c.name === trigger || c.id === trigger);
                 if (foundChannel) {
                     triggers.push(foundChannel.id);
                     continue;
                 }
-                const foundResource = resources?.find((c) => c.name === trigger);
+                const foundResource = resources?.find((c) => c.name === trigger || c.id === trigger);
                 if (foundResource) {
                     triggers.push(foundResource.id);
                     continue;
@@ -159,9 +159,10 @@ export function mapSubtaskNamesToIds(args: {
         if (config.subtasks) {
             const subtasks: Subtask[] = [];
             for (const subtask of config.subtasks) {
-                const foundSubTask = taskDbs.find((t) => t.name === subtask.name);
+                const foundSubTask = taskDbs.find((t) => t.name === subtask.name || t.id === subtask.id);
                 if (foundSubTask) {
                     subtasks.push({
+                        ...subtask,
                         name: foundSubTask.name,
                         id: foundSubTask.id
                     })
@@ -337,9 +338,8 @@ export async function mapTaskIdsToNames(args: {
         if (existing.subtasks) {
             const subtasks: Subtask[] = [];
             for (const subtask of existing.subtasks) {
-                subtasks.push({
-                    name: subtask.name,
-                })
+                const { id, ...namedSubtask } = subtask;
+                subtasks.push(namedSubtask);
             }
             config.subtasks = subtasks;
         }

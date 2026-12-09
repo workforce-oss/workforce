@@ -1,6 +1,6 @@
 import { OrgSubResourceCallOptions } from "workforce-api-client/dist/api/org_api.subresource.js";
 import { Auth } from "../auth/auth.js";
-import { initApi } from "./base.js";
+import { getResourceLabel, initApi, resolveResourceIdentifier, resolveScopeIdentifiers } from "./base.js";
 import { FlowAPI } from "workforce-api-client/dist/api/flow_api.js";
 import { ChannelAPI } from "workforce-api-client/dist/api/channel_api.js";
 
@@ -12,6 +12,11 @@ export async function excelsiorLinks(options: {
 
     const authConfig = Auth.config();
     let orgId = options.orgId || authConfig.orgId;
+    const resolvedScope = await resolveScopeIdentifiers({
+        baseUrl: options.api,
+        orgId,
+    });
+    orgId = resolvedScope.orgId;
 
     const excelsiorHost = "http://localhost:8084/excelsior";
 
@@ -40,9 +45,20 @@ export async function excelsiorLinks(options: {
         });
         }
     } else {
+        const flowApi = initApi("flows", options.api) as FlowAPI;
+        if (!flowApi) {
+            return;
+        }
+        const resolvedFlow = await resolveResourceIdentifier({
+            type: "flows",
+            identifier: options.flow,
+            api: flowApi,
+            baseUrl: options.api,
+            orgId,
+        });
         flowData.push({
-            id: options.flow,
-            name: ""
+            id: resolvedFlow.id,
+            name: resolvedFlow.label ?? options.flow
         });
     }
 
@@ -55,7 +71,8 @@ export async function excelsiorLinks(options: {
         const response = await api.list({ orgId, flowId: flow.id });
 
         for (const item of response) {
-            console.log(`${flow.name}: ${excelsiorHost}?orgId=${orgId}&channelId=${item.id}`);
+            const channelLabel = getResourceLabel(item);
+            console.log(`${flow.name}${channelLabel ? ` / ${channelLabel}` : ""}: ${excelsiorHost}?orgId=${orgId}&channelId=${item.id}`);
         }
     }
 

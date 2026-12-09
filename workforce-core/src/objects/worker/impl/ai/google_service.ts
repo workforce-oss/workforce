@@ -210,7 +210,7 @@ export class GoogleAIService implements AIService {
                 state.cacheHitTokens = data.usageMetadata.cachedContentTokenCount;
             }
             state.tokens = data.usageMetadata.totalTokenCount;
-            state.outputTokens += data.usageMetadata.candidatesTokenCount;
+            state.outputTokens = data.usageMetadata.candidatesTokenCount;
             this.logger.debug(`handleCompletion inputTokens: ${state.inputTokens}`);
             this.logger.debug(`handleCompletion cacheWriteTokens: ${state.cacheWriteTokens}`);
             this.logger.debug(`handleCompletion cacheHitTokens: ${state.cacheHitTokens}`);
@@ -416,13 +416,19 @@ export class GoogleAIService implements AIService {
 
     public costEstimate(args: { inputTokens: number, outputTokens: number, model: string, cacheWriteTokens?: number, cacheHitTokens?: number }): number {
         const { inputTokens, outputTokens, model, cacheWriteTokens, cacheHitTokens } = args;
-        const { inputTokenPrice, outputTokenPrice, cacheWriteTokenPrice, cacheHitTokenPrice } = this.getPricePerToken(model);
-        const cost = (inputTokens * inputTokenPrice) + (outputTokens * outputTokenPrice) + (cacheWriteTokens ? (cacheWriteTokens * cacheWriteTokenPrice) : 0) + (cacheHitTokens ? (cacheHitTokens * cacheHitTokenPrice) : 0);
+        const { inputTokenPrice, outputTokenPrice, cacheWriteTokenPrice, cacheHitTokenPrice } = this.getPricePerToken(model, inputTokens);
+        const cachedTokens = Math.min(cacheHitTokens ?? 0, inputTokens);
+        const uncachedInputTokens = Math.max(inputTokens - cachedTokens, 0);
+        const cost =
+            (uncachedInputTokens * inputTokenPrice) +
+            (outputTokens * outputTokenPrice) +
+            (cacheWriteTokens ? (cacheWriteTokens * cacheWriteTokenPrice) : 0) +
+            (cachedTokens * cacheHitTokenPrice);
         this.logger.debug(`costEstimate() ${cost}`);
         return cost;
     }
 
-    private getPricePerToken(model: string): {
+    private getPricePerToken(model: string, inputTokens: number): {
         inputTokenPrice: number,
         outputTokenPrice: number,
         cacheWriteTokenPrice: number,
@@ -439,11 +445,62 @@ export class GoogleAIService implements AIService {
                 outputTokenPrice: 5 / 1000000,
                 cacheWriteTokenPrice: 0.3125 / 1000000,
                 cacheHitTokenPrice: 0 / 1000000,
-            }
+            },
+            "gemini-2.5-flash": {
+                inputTokenPrice: 0.3 / 1000000,
+                outputTokenPrice: 2.5 / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: 0.03 / 1000000,
+            },
+            "gemini-2.5-flash-lite": {
+                inputTokenPrice: 0.1 / 1000000,
+                outputTokenPrice: 0.4 / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: 0.01 / 1000000,
+            },
+            "gemini-2.0-flash": {
+                inputTokenPrice: 0.1 / 1000000,
+                outputTokenPrice: 0.4 / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: 0.025 / 1000000,
+            },
+            "gemini-3-flash-preview": {
+                inputTokenPrice: 0.5 / 1000000,
+                outputTokenPrice: 3 / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: 0.05 / 1000000,
+            },
+            "gemini-2.0-flash-lite": {
+                inputTokenPrice: 0.075 / 1000000,
+                outputTokenPrice: 0.3 / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: 0,
+            },
         }
         if (modelTokens[model]) {
             return modelTokens[model];
         }
+
+        if (model === "gemini-2.5-pro") {
+            const usesLongContextPricing = inputTokens > 200000;
+            return {
+                inputTokenPrice: (usesLongContextPricing ? 2.5 : 1.25) / 1000000,
+                outputTokenPrice: (usesLongContextPricing ? 15 : 10) / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: (usesLongContextPricing ? 0.25 : 0.125) / 1000000,
+            };
+        }
+
+        if (model === "gemini-3-pro-preview") {
+            const usesLongContextPricing = inputTokens > 200000;
+            return {
+                inputTokenPrice: (usesLongContextPricing ? 4 : 2) / 1000000,
+                outputTokenPrice: (usesLongContextPricing ? 18 : 12) / 1000000,
+                cacheWriteTokenPrice: 0,
+                cacheHitTokenPrice: (usesLongContextPricing ? 0.4 : 0.2) / 1000000,
+            };
+        }
+
         return { inputTokenPrice: 0, outputTokenPrice: 0, cacheWriteTokenPrice: 0, cacheHitTokenPrice: 0 };
     }
 }

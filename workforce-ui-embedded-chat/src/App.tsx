@@ -258,11 +258,14 @@ function App() {
                         mode={mode as ChatBoxMode}
                         voiceEnabled={voiceEnabled}
                         voiceService={voiceService}
+                        title="Workforce"
+                        subtitle={taskExecutionId ? `Task ${taskExecutionId.slice(0, 8)} · Thread ${threadId.slice(0, 8)}` : `Thread ${threadId.slice(0, 8)}`}
+                        statusLabel={chatSocketApi ? "Live session" : "Connecting"}
                         onMessageInput={(message) => {
                             try {
                                 const messageId = uuidv4();
                                 const timestamp = Date.now();
-                                chatSocketApi.sendChatMessage({
+                                chatSocketApi?.sendChatMessage({
                                     senderId: authSession?.userId,
                                     messageId: messageId,
                                     text: message,
@@ -284,9 +287,37 @@ function App() {
                         }}
                     />
                     :
-                    <div className="flex flex-col items-center justify-center h-full">
-                        <div className="flex flex-col items-center gap-4">
-                            <h1 className="text-2xl">Loading...</h1>
+                    <div style={{
+                        minHeight: "100vh",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        background: "radial-gradient(circle at top left, rgba(29,78,216,0.12), transparent 34%), radial-gradient(circle at top right, rgba(15,118,110,0.12), transparent 30%), linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%)",
+                    }}>
+                        <div style={{
+                            borderRadius: 28,
+                            padding: "28px 30px",
+                            background: "linear-gradient(180deg, rgba(255,255,255,0.96), rgba(241,245,249,0.9))",
+                            border: "1px solid rgba(148,163,184,0.18)",
+                            boxShadow: "0 28px 60px rgba(15, 23, 42, 0.14)",
+                            textAlign: "center",
+                            fontFamily: "'IBM Plex Sans', 'Segoe UI', sans-serif",
+                        }}>
+                            <div style={{
+                                fontSize: 28,
+                                fontWeight: 800,
+                                letterSpacing: "-0.04em",
+                                color: "#0f172a",
+                                marginBottom: 8,
+                            }}>
+                                Workforce
+                            </div>
+                            <div style={{
+                                color: "#64748b",
+                                fontSize: 14,
+                            }}>
+                                Restoring chat session<span className="loading-ellipsis" />
+                            </div>
                         </div>
                     </div>
 

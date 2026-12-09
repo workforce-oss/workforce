@@ -1,3 +1,4 @@
+import { InboxEntryDb, FormSecretDb } from "../../src/collaboration/db.js";
 import { randomUUID } from "crypto";
 import { ChannelDb } from "../../src/objects/channel/db.js";
 import { ChannelConfig } from "../../src/objects/channel/model.js";
@@ -52,7 +53,7 @@ export function newDb(): Sequelize {
             FlowDb,
             ChannelDb,
             ChannelSessionDb,
-            ChannelMessageDb,
+            ChannelMessageDb, InboxEntryDb, FormSecretDb,
             DocumentationDb,
             DocumentRelationDb,
             DocumentRepositoryDb,

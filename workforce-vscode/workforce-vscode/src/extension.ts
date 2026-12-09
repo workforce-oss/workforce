@@ -77,7 +77,6 @@ export function activate(context: vscode.ExtensionContext) {
 		// Subscribe to Uri changes
 		context.subscriptions.push(vscode.window.registerUriHandler({
 			handleUri(uri: vscode.Uri) {
-				channel.appendLine(`Uri: ${uri.toString()}`);
 				channel.appendLine(`Authority: ${uri.authority}`);
 				channel.appendLine(`Path: ${uri.path}`);
 				if (uri.path === '/auth') {

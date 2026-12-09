@@ -128,43 +128,17 @@ export class FlowManager {
 						edges.push(createEdge(sourceId, sourceParameter, task.id, "triggers", "input"));
 					}
 				}
-				if (task.inputs) {
-					for (const input of Object.keys(task.inputs)) {
-						let objs = [];
-						if (Array.isArray(task.inputs[input])) {
-							for (const inputObj of task.inputs[input]) {
-								const obj = this.getObjectById(data, inputObj);
-								objs.push(obj?.id ?? inputObj);
-							}
-						} else {
-							const obj = this.getObjectById(data, task.inputs[input] as string);
-							objs.push(obj?.id ?? task.inputs[input]);
-						}
-						const ids = objs.map((obj) => obj?.id ?? obj);
-						// deduplicate
-						console.log(`Deduplicating ${input}`, objs);
-						objs = objs.filter((obj, index) => ids.indexOf(obj?.id ?? obj) === index);
-						console.log(`Deduplicated ${input}`, objs);
-						for (const obj of objs) {
-							// edges.push(createEdge(obj, "output", task.id, input, "taskInput"));
-							const sourceId = obj?.id ?? task.inputs[input];
-							console.log("Creating task input edge");
-							console.log(task);
-							console.log(input);
-							console.log(obj);
-							let sourceParameter = "output";
-							if (channelTypes.includes(obj?.type)) {
-								sourceParameter = "ref";
-							} else if (resourceTypes.includes(obj?.type)) {
-								sourceParameter = "data";
-							} else if (trackerTypes.includes(obj?.type)) {
-								sourceParameter = "ticket";
-							}
-							console.log()
-							edges.push(createEdge(sourceId, sourceParameter, task.id, input, "taskInput"));
-						}
-					}
-				}
+                for (const [parameter, input] of Object.entries(task.inputs ?? {})) {
+                    for (const ref of new Set(Array.isArray(input) ? input : [input])) {
+                        const source = this.getObjectById(data, ref) ?? this.getObjectByName(data, ref);
+                        if (!source) continue;
+                        const isTask = taskTypes.includes(source.type as TaskType);
+                        if (isTask && (source as TaskConfig).subtasks?.some(child => child.name === task.name || child.id === task.id)) continue;
+                        const handle = isTask ? "outputs" : channelTypes.includes(source.type as ChannelType) ? "ref"
+                            : resourceTypes.includes(source.type as ResourceType) ? "data" : "ticket";
+                        edges.push(createEdge(source.id, handle, task.id, parameter, "taskInput"));
+                    }
+                }
 				if (task.outputs) {
 					for (const output of task.outputs) {
 						const obj = this.getObjectById(data, output);
@@ -186,7 +160,7 @@ export class FlowManager {
 						}
 						const targetId = obj?.id ?? subtask.name;
 						let targetInput = "";
-						for (const input of Object.keys(obj.inputs)) {
+						for (const input of Object.keys(obj.inputs ?? {})) {
 							if (Array.isArray(obj.inputs[input])) {
 								for (const inputObj of obj.inputs[input]) {
 									if (inputObj === task.name || inputObj === task.id) {
@@ -290,7 +264,12 @@ export class FlowManager {
 		flowCopy.id = undefined;
 		// We want to get object names to replace ids in references
 		for (const task of flowCopy.tasks ?? []) {
-			if (task.defaultChannel) {
+			if (task.triggers) task.triggers = task.triggers.map(ref => this.getObjectById({ flow }, ref)?.name ?? ref);
+            if (task.tracker) task.tracker = this.getObjectById({ flow }, task.tracker)?.name ?? task.tracker;
+            for (const tool of task.tools ?? []) {
+                if (tool.output) tool.output = this.getObjectById({ flow }, tool.output)?.name ?? tool.output;
+            }
+            if (task.defaultChannel) {
 				const channel = flow.channels?.find((c) => c.id === task.defaultChannel);
 				if (channel) {
 					task.defaultChannel = channel.name;
@@ -410,7 +389,7 @@ export class FlowManager {
 		}) as { flows: FlowConfig[] };
 
 
-		if (data.flows.length > 0) {
+		if (Array.isArray(data?.flows) && data.flows.length > 0) {
 			// We should add ids to all of the flow resources with uuidv4
 			// and we should change name to id in all references
 			const flow = data.flows[0];
@@ -423,6 +402,8 @@ export class FlowManager {
 			if (flow.channels) {
 				for (const channel of flow.channels) {
 					channel.id = channel.id ?? uuidv4();
+					channel.orgId = currentOrgId;
+					channel.flowId = flow.id;
 					this.replaceCredentialNameWithId(channel, credentials);
 				}
 			}
@@ -471,8 +452,8 @@ export class FlowManager {
 				}
 			}
 			if (flow.tasks) {
+				for (const task of flow.tasks) task.id ??= uuidv4();
 				for (const task of flow.tasks) {
-					task.id = task.id ?? uuidv4();
 					task.flowId = flow.id;
 					task.orgId = currentOrgId;
 					this.replaceCredentialNameWithId(task, credentials);
@@ -520,7 +501,7 @@ export class FlowManager {
 					}
 					if (task.tools) {
 						for (const tool of task.tools) {
-							const obj = this.getObjectByName({flow}, tool.id);
+							const obj = this.getObjectTypeByName({flow}, tool.name, "tool");
 							if (obj) {
 								tool.id = obj.id;
 							}

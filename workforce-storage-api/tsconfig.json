@@ -3,7 +3,7 @@
         "target": "ESNext",
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
-        "rootDir": "./",
+        "rootDir": "./src",
         "outDir": "./dist",
         "esModuleInterop": true,
         "strict": true,
@@ -12,4 +12,5 @@
         "skipLibCheck": true
 
     },
+    "include": ["src/**/*.ts"]
 }

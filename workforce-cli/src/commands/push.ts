@@ -10,7 +10,7 @@ export async function push(
     path: string,
     options: {
         api: string;
-        orgId?: string;
+        org?: string;
         varsFile?: string;
         dryRun?: boolean;
     }
@@ -33,10 +33,10 @@ export async function push(
     const isDir = fs.lstatSync(path).isDirectory();
     if (isDir) {
         const data = parseDir(path, vars);
-        await pushData(options, data);
+        await pushData({ ...options, orgId: options.org }, data);
     } else {
         const data = parseFileData(path, vars);
-        await pushData(options, data);
+        await pushData({ ...options, orgId: options.org }, data);
     }
 }
 
@@ -387,6 +387,7 @@ function createVarsMap(varsFile?: string): Map<string, string> | undefined {
 function parseFlowsDir(basePath: string, flows: FlowConfig[], vars?: Map<string, string>) {
     const flowsPath = `${basePath}/flows`;
     // There should be one flow per subdirectory
+    if (!fs.existsSync(flowsPath)) return;
     const flowDirs = fs.readdirSync(flowsPath, { withFileTypes: true });
     for (const dir of flowDirs) {
         if (dir.isDirectory()) {
@@ -413,7 +414,7 @@ function parseFlowDir(flowPath: string, vars?: Map<string, string>): FlowConfig 
     };
     // initial data is flow.yaml
     const flowFile = `${flowPath}/flow.yaml`;
-    const data = fs.readFileSync(flowFile).toString();
+    const data = readManifest(flowFile, vars);
 
     const flowBase = YAML.parse(data, {
         merge: true,
@@ -451,13 +452,7 @@ function parseRecursive<T>(path: string, objs: T[], vars?: Map<string, string>) 
         if (fs.lstatSync(`${path}/${file}`).isDirectory()) {
             continue;
         }
-        let data = fs.readFileSync(`${path}/${file}`).toString();
-        // replace vars in the file
-        if (vars) {
-            for (const [key, value] of vars) {
-                data = data.replace(key, value);
-            }
-        }
+        const data = readManifest(`${path}/${file}`, vars);
         const obj = YAML.parse(data, {
             merge: true,
             schema: "core",
@@ -479,14 +474,7 @@ function parseFileData(path: string, vars?: Map<string, string>): {
 } {
     const absolute = path.startsWith("/") || path.startsWith("~");
     const filePath = absolute ? path : `${process.cwd()}/${path}`;
-    const file = fs.readFileSync(filePath).toString();
-    // replace vars in the file
-    if (vars) {
-        for (const [key, value] of vars) {
-            file.replace(key, value);
-        }
-    }
-    const sections = file.split("---");
+    const documents = YAML.parseAllDocuments(readManifest(filePath, vars), { merge: true });
     const data = {
         orgs: [],
         users: [],
@@ -498,12 +486,9 @@ function parseFileData(path: string, vars?: Map<string, string>): {
         flows: [],
     };
 
-    for (const section of sections) {
-        const parsed = YAML.parse(section, {
-            merge: true,
-            schema: "core",
-            prettyErrors: true,
-        });
+    for (const document of documents) {
+        if (document.errors.length) throw document.errors[0];
+        const parsed = document.toJS();
         if (!parsed) {
             continue;
         }
@@ -534,4 +519,10 @@ function parseFileData(path: string, vars?: Map<string, string>): {
     }
 
     return data;
+}
+
+
+function readManifest(path: string, vars?: Map<string, string>): string {
+    const text = fs.readFileSync(path, "utf8");
+    return vars ? text.replace(/{{[^{}]+}}/g, key => vars.get(key) ?? key) : text;
 }

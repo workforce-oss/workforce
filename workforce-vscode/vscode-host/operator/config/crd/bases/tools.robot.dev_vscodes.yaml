@@ -40,6 +40,9 @@ spec:
               taskExecutionId:
                 description: TaskExecutionId is the Task Execution ID
                 type: string
+              workspaceId:
+                description: WorkspaceId is the Workspace ID
+                type: string
             type: object
           status:
             description: VsCodeStatus defines the observed state of VsCode

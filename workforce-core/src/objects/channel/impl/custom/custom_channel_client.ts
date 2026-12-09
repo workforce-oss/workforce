@@ -80,7 +80,7 @@ export class CustomChannelClient {
             objectId: this.config.id!,
             body: event,
             path: this.webhookPath,
-            clientId: message.senderId
+            clientId: threadId
         });
     }
 

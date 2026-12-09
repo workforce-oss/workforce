@@ -1,7 +1,7 @@
 import { VariablesSchema } from "../../../base/variables_schema.js";
 import { VariableSchemaElement } from "../../../base/variables_schema_model.js";
 import { WorkerConfig } from "../../model.js";
-import { anthropicModels, googleModels, groqModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
+import { anthropicModels, googleModels, subscriptionModels, groqModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
 
 export class AIWorkerMetadata {
 	
@@ -12,6 +12,7 @@ export class AIWorkerMetadata {
 			name: "AI Worker",
 			description: "AI Worker",
 			type: "ai-worker",
+			wipLimit: 2,
 			variables: {},
 		};
 		for (const [key, value] of this.variablesSchema()) {
@@ -30,13 +31,14 @@ export class AIWorkerMetadata {
 			type: "string",
 			description: "The name of the model to use for inference",
 			required: true,
-			default: "gpt-3.5-turbo",
+			default: "gpt-4.1-mini",
 			options: [
 				...openAIModels,
 				...openAIRealtimeModels,
 				...anthropicModels,
 				...groqModels,
-				...googleModels
+				...googleModels,
+				...Object.keys(subscriptionModels)
 			],
 		});
 		schema.set("api_token", {

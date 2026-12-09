@@ -16,8 +16,8 @@ export class OpenAIService implements AIService {
 	private config: WorkerConfig;
 	private logger: Logger = Logger.getInstance("OpenAIService");
 
-	constructor(config: WorkerConfig) {
-		this.logger.debug(`constructor() ${JSON.stringify(config)}`);
+	constructor(config: WorkerConfig, baseURL?: string) {
+		this.logger.debug(`Creating worker for ${config.variables?.model}`);
 
 		if (!config.variables?.api_token) {
 			throw new Error("api_token is required");
@@ -25,6 +25,7 @@ export class OpenAIService implements AIService {
 
 		this.openai = new OpenAI({
 			apiKey: config.variables.api_token as string,
+			baseURL,
 		});
 		this.config = config;
 	}
@@ -143,7 +144,12 @@ export class OpenAIService implements AIService {
 
 			if (chatCompletion.usage) {
 				const usage = chatCompletion.usage;
-				state.cost += this.costEstimate({ inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, model: this.config.variables!.model as string });
+				state.cost += this.costEstimate({
+					inputTokens: usage.prompt_tokens,
+					outputTokens: usage.completion_tokens,
+					cachedInputTokens: usage.prompt_tokens_details?.cached_tokens,
+					model: modelOverride ?? this.config.variables!.model as string,
+				});
 				state.tokens += usage.total_tokens;
 				this.logger.debug(`inference() cost: ${state.cost}`);
 			}
@@ -489,46 +495,77 @@ export class OpenAIService implements AIService {
 		}
 	}
 
-	public costEstimate(args: { inputTokens: number; outputTokens: number, model: string; }): number {
-		const { inputTokens, outputTokens, model } = args;
-		const { inputTokenPrice, outputTokenPrice } = this.getPricePerToken(model);
-		const cost = (inputTokens * inputTokenPrice) + (outputTokens * outputTokenPrice);
+	public costEstimate(args: { inputTokens: number; outputTokens: number, model: string; cachedInputTokens?: number; }): number {
+		const { inputTokens, outputTokens, model, cachedInputTokens } = args;
+		const { inputTokenPrice, cachedInputTokenPrice, outputTokenPrice } = this.getPricePerToken(model);
+		const cachedTokens = Math.min(cachedInputTokens ?? 0, inputTokens);
+		const uncachedInputTokens = Math.max(inputTokens - cachedTokens, 0);
+		const cost =
+			(uncachedInputTokens * inputTokenPrice) +
+			(cachedTokens * cachedInputTokenPrice) +
+			(outputTokens * outputTokenPrice);
 		this.logger.debug(`costEstimate() cost: ${cost}`);
 		return cost;
 
 	}
 
-	private getPricePerToken(model: string): { inputTokenPrice: number, outputTokenPrice: number } {
-		const modelTokens: Record<string, { inputTokenPrice: number, outputTokenPrice: number }> = {
+	private getPricePerToken(model: string): { inputTokenPrice: number, cachedInputTokenPrice: number, outputTokenPrice: number } {
+		const modelTokens: Record<string, { inputTokenPrice: number, cachedInputTokenPrice: number, outputTokenPrice: number }> = {
 			"gpt-4o": {
-				inputTokenPrice: 5 / 1000000,
-				outputTokenPrice: 15 / 1000000,
+				inputTokenPrice: 2.5 / 1000000,
+				cachedInputTokenPrice: 1.25 / 1000000,
+				outputTokenPrice: 10 / 1000000,
+			},
+			"gpt-4o-mini": {
+				inputTokenPrice: 0.15 / 1000000,
+				cachedInputTokenPrice: 0.075 / 1000000,
+				outputTokenPrice: 0.6 / 1000000,
 			},
 			"gpt-4-turbo": {
 				inputTokenPrice: 10 / 1000000,
+				cachedInputTokenPrice: 0,
 				outputTokenPrice: 30 / 1000000,
 			},
 			"gpt-4-32k": {
 				inputTokenPrice: 60 / 1000000,
+				cachedInputTokenPrice: 0,
 				outputTokenPrice: 120 / 1000000,
 			},
 			"gpt-4-0125-preview": {
 				inputTokenPrice: 10 / 1000000,
+				cachedInputTokenPrice: 0,
 				outputTokenPrice: 30 / 1000000,
+			},
+			"gpt-4.1": {
+				inputTokenPrice: 2 / 1000000,
+				cachedInputTokenPrice: 0.5 / 1000000,
+				outputTokenPrice: 8 / 1000000,
+			},
+			"gpt-4.1-mini": {
+				inputTokenPrice: 0.4 / 1000000,
+				cachedInputTokenPrice: 0.1 / 1000000,
+				outputTokenPrice: 1.6 / 1000000,
+			},
+			"gpt-4.1-nano": {
+				inputTokenPrice: 0.1 / 1000000,
+				cachedInputTokenPrice: 0.025 / 1000000,
+				outputTokenPrice: 0.4 / 1000000,
 			},
 			"gpt-3.5-turbo": {
 				inputTokenPrice: 0.50 / 1000000,
+				cachedInputTokenPrice: 0,
 				outputTokenPrice: 1.50 / 1000000,
 			},
 			"gpt-3.5-turbo-instruct": {
 				inputTokenPrice: 1.50 / 1000000,
+				cachedInputTokenPrice: 0,
 				outputTokenPrice: 2.00 / 1000000,
 			},
 		};
 		if (modelTokens[model]) {
 			return modelTokens[model];
 		}
-		return { inputTokenPrice: 0, outputTokenPrice: 0 };
+		return { inputTokenPrice: 0, cachedInputTokenPrice: 0, outputTokenPrice: 0 };
 	}
 }
 

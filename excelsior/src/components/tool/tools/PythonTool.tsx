@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
@@ -12,8 +12,24 @@ export const PythonToolComponent = (props: {
     const [waiting, setWaiting] = useState(true);
     const [running, setRunning] = useState(false);
 
+    const host = useRef<HTMLDivElement>(null);
+
     useEffect(() => {
-        console.log('Python tool component');
+        if (!document.getElementById("excelsior-pyscript")) {
+            const css = document.createElement("link");
+            css.rel = "stylesheet";
+            css.href = "https://pyscript.net/releases/2024.7.1/core.css";
+            const script = document.createElement("script");
+            script.id = "excelsior-pyscript";
+            script.type = "module";
+            script.src = "https://pyscript.net/releases/2024.7.1/core.js";
+            if ("serviceWorker" in navigator) {
+                const coi = document.createElement("script");
+                coi.src = new URL("./mini-coi.js", document.baseURI).href;
+                document.head.append(coi);
+            }
+            document.head.append(css, script);
+        }
         const onStart = (e: any) => {
             console.log('Python start');
             console.log(e);
@@ -28,11 +44,19 @@ export const PythonToolComponent = (props: {
         window.addEventListener('py:done', onDone);
         window.addEventListener('py:ready', onStart);
 
+        const program = document.createElement("script");
+        program.type = "py";
+        program.setAttribute("target", `py-out-${index}`);
+        program.setAttribute("worker", "");
+        program.setAttribute("config", new URL("./pyscript.toml", document.baseURI).href);
+        program.textContent = "from pyscript import display\n" + codeText;
+        host.current?.append(program);
         return () => {
+            program.remove();
             window.removeEventListener('py:done', onDone);
             window.removeEventListener('py:ready', onStart);
         }
-    }, [codeText]);
+    }, [codeText, index]);
     return (
         <div className="h-full w-full bg-bg-200 overflow-y-none overflow-x-hidden">
             <div className="group h-full relative inline-flex gap-2 bg-gradient-to-b from-bg-300 from-50%  to-bg-400 ml-px pl-2.5 py-2.5 break-words text-text-200 transition-all flex-col shadow-[0_2px_16px_rgba(0,0,0,0.025)] min-w-[16ch] pr-2.5
@@ -62,14 +86,7 @@ export const PythonToolComponent = (props: {
                     </div>
                     <div className="flex flex-column w-full h-full overflow-y-auto overflow-x-auto">
                         <section className='pyscript w-full'>
-                            <div dangerouslySetInnerHTML={{
-                                __html:
-                                    `
-                            <script type="py" target="py-out-${index}" worker >
-                        from pyscript import display
-                        ${codeText}
-                        </script>`
-                            }} />
+                            <div ref={host} />
                             <div id={`py-status-${index}`} />
                             
                             <div id={`py-out-${index}`} className='bg-bg-300 flex w-full h-full flex-col'>

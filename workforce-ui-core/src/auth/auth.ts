@@ -84,9 +84,9 @@ export class Auth {
         if (!codeVerifier) {
             throw new Error("Code verifier not found");
         }
-        const codeChallenge = await Auth.generateCodeChallengeFromVerifier(codeVerifier);
-        const codeChallengeMethod = "S256";
-        const body = `client_id=${clientId}&grant_type=${grantType}&code=${code}&redirect_uri=${window.location.href.split("?")[0]}&code_verifier=${codeVerifier}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}&audience=https://api/`;
+        const body = new URLSearchParams({ client_id: clientId, grant_type: grantType, code,
+            redirect_uri: sessionStorage.getItem("workforceRedirectUri") || newUrl.href,
+            code_verifier: codeVerifier, audience: "https://api/" });
 
         const headers = {
             "Content-Type": "application/x-www-form-urlencoded"
@@ -130,6 +130,18 @@ export class Auth {
         if (!Auth.instance) {
             Auth.instance = new Auth(issuerUri, client_id, "openid offline_access");
         }
+    }
+
+    public static clearSession(rejectedToken?: string): boolean {
+        const auth = Auth.instance;
+        if (!auth || (rejectedToken && auth.session?.auth.accessToken !== rejectedToken)) return false;
+        clearTimeout(auth.tokenExpiryTimeout);
+        auth.session = undefined;
+        const saved = localStorage.getItem("session");
+        if (!rejectedToken || !saved || JSON.parse(saved).auth?.accessToken === rejectedToken) {
+            localStorage.removeItem("session");
+        }
+        return true;
     }
 
     public static async refreshToken(): Promise<void> {
@@ -249,6 +261,12 @@ export class Auth {
             await Auth.instance.fetchOpenIdConfiguration();
         }
 
+        const callback = new URL(window.location.href).searchParams;
+        if (callback.has("code") && callback.has("state")) {
+            await Auth.instance.handleRedirect();
+            return Auth.instance.session;
+        }
+
         // check if we have a session in local storage
         const sessionString = localStorage.getItem("session");
         if (sessionString) {
@@ -268,40 +286,35 @@ export class Auth {
             return Auth.instance.session;
         }
 
-        if (Auth.instance && window.location.href.includes("code=")) {
-            console.log("handling redirect");
-            await Auth.instance.handleRedirect();
-            return Auth.instance.session;
-        } else {
-            console.log("no session, redirecting to authorization endpoint");
-            // go to the authorization endpoint to perform authorization code flow
-            const codeVerifier = Auth.generateCodeVerifier();
-            localStorage.setItem("codeVerifier", codeVerifier);
-            const codeChallenge = await Auth.generateCodeChallengeFromVerifier(codeVerifier);
-            const state = Auth.generateState();
-            localStorage.setItem("state", state);
-            const codeChallengeMethod = "S256";
-            const redirectUri = encodeURIComponent(window.location.href);
-            const responseType = "code";
-            const scope = Auth.instance.scope;
-            const authorizationUrl = Auth.instance.authorization_endpoint;
-            const clientId = Auth.instance.client_id;
-            const url = `${authorizationUrl}?client_id=${clientId}&response_type=${responseType}&scope=${scope}&redirect_uri=${redirectUri}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}`;
-            console.log(url);
+        console.log("no session, redirecting to authorization endpoint");
+        // go to the authorization endpoint to perform authorization code flow
+        const codeVerifier = Auth.generateCodeVerifier();
+        localStorage.setItem("codeVerifier", codeVerifier);
+        const codeChallenge = await Auth.generateCodeChallengeFromVerifier(codeVerifier);
+        const state = Auth.generateState();
+        localStorage.setItem("state", state);
+        const codeChallengeMethod = "S256";
+        sessionStorage.setItem("workforceRedirectUri", window.location.href);
+        const redirectUri = encodeURIComponent(window.location.href);
+        const responseType = "code";
+        const scope = Auth.instance.scope;
+        const authorizationUrl = Auth.instance.authorization_endpoint;
+        const clientId = Auth.instance.client_id;
+        const url = `${authorizationUrl}?client_id=${clientId}&response_type=${responseType}&scope=${scope}&redirect_uri=${redirectUri}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}`;
+        console.log(url);
 
-            //navigate to the authorization endpoint
-            window.location.href = url;
+        //navigate to the authorization endpoint
+        window.location.href = url;
 
-            return new Promise((resolve, reject) => {
-                setTimeout(() => {
-                    if (Auth.instance && Auth.instance.session) {
-                        resolve(Auth.instance.session);
-                    } else {
-                        reject("Timeout");
-                    }
-                }, 5000);
-            });
-        }
+        return new Promise((resolve, reject) => {
+            setTimeout(() => {
+                if (Auth.instance && Auth.instance.session) {
+                    resolve(Auth.instance.session);
+                } else {
+                    reject("Timeout");
+                }
+            }, 5000);
+        });
     }
 
     private static generateState(): string {

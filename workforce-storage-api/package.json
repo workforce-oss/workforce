@@ -10,14 +10,14 @@
         "node": ">=20.11.0"
     },
     "scripts": {
-        "start:local": "npx ts-node src/index.ts",
-        "start:search": "npx ts-node src/index.search.ts",
-        "start:upload": "npx ts-node src/index.upload.ts",
-        "start:worker": "npx ts-node src/index.worker.ts",
+        "start:local": "node dist/index.js",
         "package": "esbuild --bundle src/index.ts --outfile=dist/index.mjs --format=esm --platform=node --target=node20 --external:aws-sdk --external:nock --external:mock-aws-s3 --loader:.html=text --banner:js='import { createRequire as topLevelCreateRequire } from \"module\";\n const require = topLevelCreateRequire(import.meta.url);'",
-        "test": "env TS_NODE_COMPILER_OPTIONS='{\"module\": \"commonjs\" }' mocha -r ts-node/register 'tests/**/*.ts'",
+        "test": "node --test tests/*.test.mjs",
         "build": "npx tsc",
-        "start:kubernetes": "npx ts-node src/index.ts"
+        "start:kubernetes": "node dist/index.js",
+        "pretest": "npm run build",
+        "prestart:local": "npm run build",
+        "prestart:kubernetes": "npm run build"
     },
     "dependencies": {
         "body-parser": "^1.20.3",

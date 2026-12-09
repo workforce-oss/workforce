@@ -16,6 +16,9 @@ import { ToolConfig, ToolType } from "../model.js";
 export class ToolConfigFactory {
     static variablesSchemaFor(config: ToolConfig): VariablesSchema {
         switch (config.type) {
+            case "workforce-agent-tool":
+            case "workforce-collaboration-tool":
+                return new VariablesSchema(new Map(), "tool", config.type);
             case "mock-tool":
                 return MockToolMetadata.variablesSchema();
             case "web-service-tool":
@@ -47,6 +50,10 @@ export class ToolConfigFactory {
 
     static defaultConfigFor(orgId: string, subtype: ToolType): ToolConfig {
         switch (subtype) {
+            case "workforce-agent-tool":
+                return { id: crypto.randomUUID(), orgId, name: "Workforce Agent", description: "Send a coding task to Excelsior.", type: subtype };
+            case "workforce-collaboration-tool":
+                return { id: crypto.randomUUID(), orgId, name: "Workforce collaboration", description: "View workflows and request data entry in Excelsior.", type: subtype };
             case "mock-tool":
                 return MockToolMetadata.defaultConfig(orgId);
             case "web-service-tool":

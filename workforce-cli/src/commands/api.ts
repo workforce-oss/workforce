@@ -1,11 +1,20 @@
 import { APICallOptions } from "workforce-api-client";
 import { Auth } from "../auth/auth.js";
-import { initApi, requireFlow, requireOrg } from "./base.js";
+import { getResourceLabel, initApi, requireFlow, requireOrg, resolveResourceIdentifier, resolveScopeIdentifiers } from "./base.js";
 import { ApiClient } from "../../../workforce-core/dist/objects/base/api_client.js";
 
 export async function getResource(type: string, id: string, options: APICallOptions & {
     api?: string,
+    flow?: string,
 }) {
+    const resolvedScope = await resolveScopeIdentifiers({
+        baseUrl: options.api,
+        orgId: (options as any).orgId,
+        flowId: (options as any).flow ?? (options as any).flowId,
+    });
+    (options as any).orgId = resolvedScope.orgId;
+    (options as any).flowId = resolvedScope.flowId;
+
     const api = initApi(type, options.api);
     if (!api) {
         return;
@@ -17,7 +26,16 @@ export async function getResource(type: string, id: string, options: APICallOpti
         }
     }
 
-    const response = await api.get(id, options);
+    const resolved = await resolveResourceIdentifier({
+        type,
+        identifier: id,
+        api,
+        baseUrl: options.api,
+        orgId: (options as any).orgId,
+        flowId: (options as any).flowId,
+    });
+
+    const response = await api.get(resolved.id, options);
     if (Array.isArray(response)) {
         for (const error of response) {
             console.log(error.message);
@@ -28,9 +46,16 @@ export async function getResource(type: string, id: string, options: APICallOpti
     }
 }
 
-export async function listResources(type: string, options: APICallOptions & {api: string}) {
+export async function listResources(type: string, options: APICallOptions & {api: string, flow?: string}) {
     const authConfig = Auth.config();
     let orgId = options.orgId || authConfig.orgId;
+    const resolvedScope = await resolveScopeIdentifiers({
+        baseUrl: options.api,
+        orgId,
+        flowId: options.flow ?? options.flowId,
+    });
+    orgId = resolvedScope.orgId;
+    (options as any).flowId = resolvedScope.flowId;
 
     const orgValid = requireOrg(type, orgId);
     if (!orgValid) {
@@ -56,29 +81,48 @@ export async function listResources(type: string, options: APICallOptions & {api
     if (type === "orgs") {
         const response = await api.list(options);
         for (const item of response) {
-            console.log(`${(item as any).id}: ${JSON.stringify(item, null, 2)}`);
+            const label = getResourceLabel(item);
+            console.log(`${(item as any).id}${label ? ` (${label})` : ""}: ${JSON.stringify(item, null, 2)}`);
         }
         return;
     }
-    console.log(`Listing ${type} for org ${orgId}`);
+    console.log(`Listing ${type} for org ${orgId ?? ""}`);
     const response = await api.list({ orgId: orgId ?? "", flowId: options.flowId ?? "" } as APICallOptions);
     for (const item of response) {
-        console.log(`${(item as any).id}: ${JSON.stringify(item, null, 2)}`);
+        const label = getResourceLabel(item);
+        console.log(`${(item as any).id}${label ? ` (${label})` : ""}: ${JSON.stringify(item, null, 2)}`);
     }
 }
 
 export async function deleteResource(type: string, id: string, options: APICallOptions & {api: string}) {
+    const resolvedScope = await resolveScopeIdentifiers({
+        baseUrl: options.api,
+        orgId: (options as any).orgId,
+        flowId: (options as any).flow ?? (options as any).flowId,
+    });
+    (options as any).orgId = resolvedScope.orgId;
+    (options as any).flowId = resolvedScope.flowId;
+
     const api = initApi(type, options.api);
     if (!api) {
         return;
     }
 
-    const response = await api.delete(id, options);
+    const resolved = await resolveResourceIdentifier({
+        type,
+        identifier: id,
+        api,
+        baseUrl: options.api,
+        orgId: (options as any).orgId,
+        flowId: (options as any).flowId,
+    });
+
+    const response = await api.delete(resolved.id, options);
     if (Array.isArray(response)) {
         for (const error of response) {
             console.log(error.message);
         }
     } else {
-        console.log("Flow Deleted");
+        console.log(`${type} deleted${resolved.label ? `: ${resolved.label}` : ""}`);
     }
 }

@@ -1,3 +1,4 @@
+import type { InboxItem } from "../../../../collaboration/model.js";
 import { Subscription } from "rxjs";
 import { Logger } from "../../../../logging/logger.js";
 import { Channel } from "../../base.js";
@@ -15,6 +16,15 @@ export class CustomChannel extends Channel {
     subscription?: Subscription;
     ensureRouteDaemon?: NodeJS.Timeout;
     customChannelClient: CustomChannelClient;
+
+    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+        const threadId = item.threadId || item.id;
+        const manager = await WebhookRouteManager.getInstance();
+        manager.sendWebhookEvent({ orgId: this.config.orgId, objectId: this.config.id!,
+            path: this.webhookPath, clientId: item.threadId || undefined,
+            body: { eventType: "message", eventId: item.id, messageId: item.id, channelId: item.channelId, senderId: item.sender, threadId, text: item.text, timestamp: Date.now() } });
+        return { threadId };
+    }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
         super(config, onFailure);
@@ -98,13 +108,14 @@ export class CustomChannel extends Channel {
         this.logger.debug(`CustomChannel.handleMessage() Emitting message event ${JSON.stringify(event)}`);
         this.subject.next({
             channelId: this.config.id!,
-            message: event.text ?? "",
+            message: event.text || event.files?.map(file => file.name).join(", ") || "",
             senderId: event.senderId!,
             messageId: event.messageId,
             users: [],
             channelMessageData: { threadId },
             taskExecutionId: sessionId,
             image: event.images?.[0]?.data,
+            inboxFragment: event.eventType === "message" ? undefined : { eventId: event.eventId, final: event.eventType === "message_end" },
             messageType: "chat-message",
             toolCalls: event.toolCalls
         });
@@ -128,10 +139,10 @@ export class CustomChannel extends Channel {
     }
 
 
-    message(message: MessageRequest): Promise<void> {
+    async message(message: MessageRequest): Promise<void> {
         return this.customChannelClient.message({
             message,
-            threadId: message.channelMessageData?.threadId as string,
+            threadId: message.channelMessageData?.threadId as string || await this.getThreadId(message.taskExecutionId) || message.senderId,
             displayName: this.config.variables?.display_name as string | undefined
         });
     }

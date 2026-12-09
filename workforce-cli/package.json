@@ -6,12 +6,13 @@
     "license": "Apache-2.0",
     "type": "module",
     "engines": {
-        "node": ">=16.0.0"
+        "node": ">=20.17.0"
     },
-    "exports": "./index.js",
+    "exports": "./dist/index.js",
     "scripts": {
-        "build": "npx tsc",
-        "test": "env TS_NODE_COMPILER_OPTIONS='{\"module\": \"commonjs\" }' mocha -r ts-node/register 'tests/**/*.ts'"
+        "build": "tsc",
+        "test": "node --test tests/*.test.mjs",
+        "pretest": "npm run build"
     },
     "dependencies": {
         "@types/open": "^6.2.1",

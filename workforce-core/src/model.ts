@@ -30,3 +30,7 @@ export { ChatMessage, ChatSession, ChatRole, WorkerConfig, WorkRequest, WorkResp
 export { NativeChannelMessage } from "./objects/channel/impl/native/native_channel_model.js";
 
 export type { CustomChannelEvent, CustomChannelMessageEvent, CustomChannelJoinEvent, CustomChannelLeaveEvent, CustomChannelErrorEvent, CustomChannelNewSessionEvent, CustomChannelDestroyEvent } from "./objects/channel/impl/custom/custom_channel_model.js";
+export { buildWorkflow } from "./objects/flow/builder.js";
+export type { WorkflowOutline } from "./objects/flow/builder.js";
+
+export type { InboxItem, FormField, WorkflowView, CollaborationState } from "./collaboration/model.js";

@@ -1,6 +1,6 @@
 import bodyParser from "body-parser";
 import express, { RequestHandler, Router } from "express";
-import { WhereOptions } from "sequelize";
+import { UniqueConstraintError, WhereOptions } from "sequelize";
 import { AuthorizationHelper } from "../../identity/authorization_helper.js";
 import { Logger } from "../../logging/logger.js";
 import { reviver } from "../../util/json.js";
@@ -39,6 +39,11 @@ export const FlowRouter: Router = CrudRouter({
             const orgId = req.params.orgId;
             const model = req.body as FlowConfig;
             model.orgId = orgId;
+            const createOnly = req.query.createOnly === "true";
+            if (createOnly && model.id) {
+                res.status(400).send({ message: "A new workflow draft must omit its ID." });
+                return;
+            }
 
             // Handle updates to existing models
             if (model.id) {
@@ -68,12 +73,13 @@ export const FlowRouter: Router = CrudRouter({
                 orgId: orgId,
                 name: model.name,
             }
-            const db = await FlowDb.findOne({
+            const existing = createOnly ? null : await FlowDb.findOne({
                 where: where,
                 include: {
                     all: true,
                 }
-            }) ?? new FlowDb(model);
+            });
+            const db = existing ?? new FlowDb(model);
 
             await db.loadModel(model);
             await db.save();
@@ -81,6 +87,10 @@ export const FlowRouter: Router = CrudRouter({
             const updatedModel = await updated!.toModel({ replaceIdsWithNames: req.query.replaceIdsWithNames === "true" });
             res.status(201).send(updatedModel);
         } catch (e) {
+            if (req.query.createOnly === "true" && e instanceof UniqueConstraintError) {
+                res.status(409).send({ message: "A workflow with this name already exists." });
+                return;
+            }
             Logger.getInstance("flow-api").error(`${req.originalUrl} ${(e as Error).message}`, e)
             res.status(500).send({ message: "Unknown Error creating flow" });
         }

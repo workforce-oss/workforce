@@ -76,7 +76,7 @@ function validateTask(flow: FlowConfig, task: TaskConfig): VariableSchemaValidat
 		}
 	}
 	for (const tool of task.tools ?? []) {
-		if (!flow.tools?.find(t => t.name === tool.name || t.id === tool.id)) {
+		if (!flow.tools?.find(t => t.name === tool.name || (!!tool.id && t.id === tool.id))) {
 			errors.push({
 				message: `Task ${task.name} has tool ${tool.name} which is not defined in the flow`,
 			});
@@ -91,7 +91,7 @@ function validateTask(flow: FlowConfig, task: TaskConfig): VariableSchemaValidat
 	}
 	//TODO: Make subtasks implicit based on inputs
 	for (const subtask of task.subtasks ?? []) {
-		if (!flow.tasks?.find(t => t.name === subtask.name || t.id === subtask.id)) {
+		if (!flow.tasks?.find(t => t.name === subtask.name || (!!subtask.id && t.id === subtask.id))) {
 			errors.push({
 				message: `Task ${task.name} has subtask ${subtask.name} which is not defined in the flow`,
 			});

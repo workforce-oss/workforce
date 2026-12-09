@@ -1,10 +1,13 @@
 
 import 'reactflow/dist/style.css';
 
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import Shell from './components/layout/dashboard/Shell';
+import { BrowserRouter } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { WorkflowBuilder } from './components/workflow/WorkflowBuilder';
 import { ConfigurationState, configurationStore } from './state/store.configuration';
 import { LoginPageComponent } from 'workforce-ui-core';
+
+const Shell = lazy(() => import('./components/layout/dashboard/Shell'));
 
 const configSelector = (state: ConfigurationState) => ({
     auth: state.auth,
@@ -14,6 +17,10 @@ const configSelector = (state: ConfigurationState) => ({
 function App() {
 
     const { config } = configurationStore(configSelector);
+
+    if (window.location.pathname.replace(/\/$/, "") === "/workforce-ui/build") {
+        return <main className="workflow-page"><WorkflowBuilder /></main>;
+    }
 
     const searchParams = new URLSearchParams(window.location.search);
     const state = searchParams.get("state");
@@ -31,7 +38,7 @@ function App() {
 
     return (
         <BrowserRouter basename='/workforce-ui'>
-            <Shell />
+            <Suspense fallback={<p>Loading Workforce…</p>}><Shell /></Suspense>
         </BrowserRouter>
     );
 }

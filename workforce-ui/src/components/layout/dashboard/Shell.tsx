@@ -19,19 +19,18 @@ import { ThemeProvider, createTheme, styled } from "@mui/material/styles";
 import * as React from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { CredentialListComponent } from "../../credentials/CredentialList";
-import { TaskExecutionListComponent } from "../../observability/TaskExecutionList";
 import { SKillListComponent } from "../../skills/SkillList";
 import { WorkerListComponent } from "../../workers/WorkerList";
-import { Designer } from "../designer/Designer";
-import { DashboardComponent } from "./DashboardComponent";
 import { DocumentRepositoryListComponent } from "../../documentation/DocumentRepositoryList";
 import { ConfigurationState, configurationStore } from "../../../state/store.configuration";
 import { Auth } from "workforce-ui-core";
 import { WorkforceAPIClient } from "workforce-api-client";
 import { ContextState, OrgData, contextStore } from "../../../state/store.context";
 import { useEffect } from "react";
-import { config } from "process";
 
+const Designer = React.lazy(() => import("../designer/Designer").then(module => ({ default: module.Designer })));
+const DashboardComponent = React.lazy(() => import("./DashboardComponent").then(module => ({ default: module.DashboardComponent })));
+const TaskExecutionListComponent = React.lazy(() => import("../../observability/TaskExecutionList").then(module => ({ default: module.TaskExecutionListComponent })));
 const drawerWidth: number = 240;
 
 interface AppBarProps extends MuiAppBarProps {
@@ -350,6 +349,7 @@ export default function Shell() {
 				>
 					<Toolbar />
 					<Container disableGutters maxWidth={false} sx={{ m: 0, p: 0, height: "calc(100% - 64px)" }}>
+						<React.Suspense fallback={<p role="status">Loading view…</p>}>
 						<Routes>
 							<Route path="/" element={<DashboardComponent />} />
 							<Route path="/integrations" element={<CredentialListComponent />} />
@@ -359,6 +359,7 @@ export default function Shell() {
 							<Route path="/documents" element={<DocumentRepositoryListComponent />} />
 							<Route path="/observability" element={<TaskExecutionListComponent />} />
 						</Routes>
+						</React.Suspense>
 					</Container>
 				</Box>
 			</Box>

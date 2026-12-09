@@ -1,22 +1,14 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-yarn install --offline --frozen-lockfile
+project_dir=$(cd "$(dirname "$0")" && pwd)
+(
+    cd "$project_dir"
+    if [[ ! -d node_modules ]]; then yarn install --frozen-lockfile; fi
+    npm run build -w workforce-core -w workforce-api-client -w workforce-cli
+) >&2
 
-if [ ! -d "workforce-core/dist" ]; then
-    yarn workspace workforce-core run build
-fi
-if [ ! -d "workforce-api-client/dist" ]; then
-    yarn workspace workforce-api-client run build
-fi
-yarn workspace workforce-cli run build
-if [ -z "$WORKFORCE_OAUTH2_ISSUER_URI" ]; then
-    export WORKFORCE_OAUTH2_ISSUER_URI=http://localhost:8084/insecure
-fi
-if [ -z "$WORKFORCE_OAUTH2_CLIENT_ID" ]; then
-    export WORKFORCE_OAUTH2_CLIENT_ID="workforce-cli"
-fi
-if [ -z "$WORKFORCE_API_URL" ]; then
-    export WORKFORCE_API_URL=http://localhost:8084/workforce-api
-fi
-
-node workforce-cli/dist/index.js $@
+export WORKFORCE_OAUTH2_ISSUER_URI="${WORKFORCE_OAUTH2_ISSUER_URI:-http://localhost:8084/insecure}"
+export WORKFORCE_OAUTH2_CLIENT_ID="${WORKFORCE_OAUTH2_CLIENT_ID:-workforce-cli}"
+export WORKFORCE_API_URL="${WORKFORCE_API_URL:-http://localhost:8084/workforce-api}"
+exec node "$project_dir/workforce-cli/dist/index.js" "$@"

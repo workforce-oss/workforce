@@ -1,3 +1,4 @@
+import type { InboxItem } from "../../../../collaboration/model.js";
 import { SocketModeClient } from "@slack/socket-mode";
 import { WebClient } from "@slack/web-api";
 import { Logger } from "../../../../logging/logger.js";
@@ -15,6 +16,16 @@ export class SlackChannel extends Channel {
     private workerClients = new Map<string, WebClient>();
 
     private channelId?: string;
+
+    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+        const token = this.config.variables?.bot_token;
+        if (typeof token !== "string" || !token || !this.channelId) throw new Error("Configure an inbox bot token and channel.");
+        const result = await new WebClient(token).chat.postMessage({ channel: this.channelId,
+            text: item.text, thread_ts: item.threadId || undefined, unfurl_links: false,
+            metadata: { event_type: "workforce_inbox", event_payload: { id: item.id } } });
+        if (!result.ok || !result.ts) throw new Error("Slack did not confirm delivery.");
+        return { threadId: item.threadId || result.ts, remoteId: result.ts };
+    }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
         super(config, onFailure);
@@ -38,12 +49,14 @@ export class SlackChannel extends Channel {
                 user: string,
                 channel: string,
                 ts: string,
-                text: string,
+                text?: string,
+                files?: { name?: string }[],
                 type: string,
                 subtype: string,
                 thread_ts?: string,
                 username?: string,
                 bot_id?: string,
+                metadata?: { event_type?: string },
             };
 
             this.logger.debug(`Received a message event: user ${msg.user} in channel ${msg.channel} with thread ${msg.ts} says ${msg.text}`);
@@ -60,12 +73,12 @@ export class SlackChannel extends Channel {
                 return;
             }
 
-            if (msg.subtype) {
+            if (msg.metadata?.event_type === "workforce_inbox" || (msg.subtype && msg.subtype !== "file_share")) {
                 this.logger.debug(`event subtype ${msg.subtype} is not null`);
                 return;
             }
 
-            const message = this.removeMention(msg.text);
+            const message = this.removeMention(msg.text || "") || msg.files?.map(file => file.name || "[File]").join(", ") || "";
 
             this.logger.debug(`Slack event: ${JSON.stringify(event)}`);
             let slackThread = msg.thread_ts;
@@ -168,10 +181,10 @@ export class SlackChannel extends Channel {
         }
         const webClient = new WebClient(token);
         const result = await webClient.auth.test().catch((error: Error) => {
-            this.logger.error(`SlackChannel.join() workerId=${workerId} token=${token} error=${error.message}`);
+            this.logger.error(`SlackChannel.join() workerId=${workerId} error=${error.message}`);
         });
         if (!result || !result.ok || !result.user_id) {
-            throw new Error(`SlackChannel.join() error joining workerId=${workerId} token=${token} result=${JSON.stringify(result)}`);
+            throw new Error(`SlackChannel.join() error joining workerId=${workerId} result=${JSON.stringify(result)}`);
         }
 
         await this.dataCache.workerIdsToChannelUserIds.set(workerId, result.user_id);

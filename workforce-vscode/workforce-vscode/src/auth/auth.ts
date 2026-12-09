@@ -1,4 +1,4 @@
-import { getRandomValues, subtle } from 'crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 
 export type AuthSession = {
@@ -62,21 +62,9 @@ export class Auth {
 
 
     public async handleRedirect(uri: string, channel: vscode.OutputChannel): Promise<void> {
-        channel.appendLine(`Redirect URI: ${uri}`);
-        const queryParts = uri.split("?");
-        if (queryParts.length < 2) {
-            throw new Error("Invalid redirect URI");
-        }
-
-        const queryValues = queryParts[1].split("&");
-        const queryMap: { [key: string]: string } = {};
-        queryValues.forEach((value) => {
-            const parts = value.split("=");
-            queryMap[parts[0]] = parts[1];
-        });
-
-        const code = queryMap["code"];
-        const state = queryMap["state"];
+        const query = new URL(uri).searchParams;
+        const code = query.get("code");
+        const state = query.get("state");
 
         if (!code || !state) {
             throw new Error("Invalid code or state");
@@ -92,9 +80,10 @@ export class Auth {
         if (!codeVerifier) {
             throw new Error("Code verifier not found");
         }
-        const codeChallenge = await Auth.generateCodeChallengeFromVerifier(codeVerifier);
-        const codeChallengeMethod = "S256";
-        const body = `client_id=${clientId}&grant_type=${grantType}&code=${code}&redirect_uri=${this.GetVsCodeUri()}&code_verifier=${codeVerifier}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}&audience=workforce-api`;
+        const body = new URLSearchParams({
+            client_id: clientId, grant_type: grantType, code, redirect_uri: this.GetVsCodeUri(),
+            code_verifier: codeVerifier, audience: "workforce-api"
+        });
 
         const headers = {
             "Content-Type": "application/x-www-form-urlencoded"
@@ -108,10 +97,9 @@ export class Auth {
             body: body
         });
         const json = await response.json() as { access_token: string, refresh_token: string, expires_in: number, token_type: string, error: string };
-        if (json.error) {
-            channel.appendLine(JSON.stringify(json, null, 2));
-            console.error(JSON.stringify(json, null, 2));
-            throw new Error(json.error);
+        if (!response.ok || json.error || !json.access_token) {
+            channel.appendLine(`Token exchange failed (HTTP ${response.status}).`);
+            throw new Error("Could not complete Workforce sign-in.");
         }
 
         const session: AuthSession = {
@@ -124,7 +112,7 @@ export class Auth {
             },
         };
         this.session = session;
-        this.context.secrets.store("session", JSON.stringify(session));
+        await this.context.secrets.store("session", JSON.stringify(session));
 
     }
 
@@ -143,7 +131,7 @@ export class Auth {
         }
         const accessToken = Auth.instance.session.auth.accessToken;
         const payload = accessToken.split(".")[1];
-        const json = JSON.parse(atob(payload));
+        const json = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
         return json.sub;
     }
 
@@ -152,7 +140,7 @@ export class Auth {
             throw new Error("Auth not initialized");
         }
         Auth.instance.session = undefined;
-        Auth.instance.context.secrets.store("session", "");
+        await Auth.instance.context.secrets.delete("session");
         if (Auth.instance.logoutCallBack) {
             Auth.instance.logoutCallBack();
         }
@@ -174,8 +162,6 @@ export class Auth {
             return;
         }
         const session = JSON.parse(sessionString) as AuthSession | undefined;
-        console.log(session);
-        console.log(JSON.stringify(session, null, 2));
         if (session) {
             const now = new Date();
             const issuedAt = new Date(session.auth.issuedAt);
@@ -197,62 +183,18 @@ export class Auth {
             throw new Error("Auth not initialized");
         }
         // go to the authorization endpoint to perform authorization code flow
-        const codeVerifier = Auth.generateCodeVerifier();
+        await Auth.instance.fetchOpenIdConfiguration();
+        const codeVerifier = randomBytes(32).toString("base64url");
         Auth.instance.codeVerifier = codeVerifier;
-        const codeChallenge = await Auth.generateCodeChallengeFromVerifier(codeVerifier);
-        const state = Auth.generateState();
-        Auth.instance.state = state;
-        const codeChallengeMethod = "S256";
-
-        const redirectUri = Auth.instance.GetVsCodeUri();
-        const responseType = "code";
-        const scope = Auth.instance.scope;
-        const authorizationUrl = Auth.instance.authorization_endpoint;
-        const clientId = Auth.instance.client_id;
-        const url = `${authorizationUrl}?client_id=${clientId}&response_type=${responseType}&scope=${scope}&redirect_uri=${redirectUri}&state=${state}&code_challenge=${codeChallenge}&code_challenge_method=${codeChallengeMethod}`;
-        console.log(url);
-        return url;
-    }
-
-
-    private static generateState(): string {
-        return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    }
-
-
-    // GENERATING CODE VERIFIER
-    private static dec2hex(dec: number) {
-        return ("0" + dec.toString(16)).substr(-2);
-    }
-
-    private static generateCodeVerifier() {
-        var array = new Uint32Array(56 / 2);
-        getRandomValues(array);
-        return Array.from(array, this.dec2hex).join("");
-    }
-    private static sha256(plain: string) {
-        // returns promise ArrayBuffer
-        const encoder = new TextEncoder();
-        const data = encoder.encode(plain);
-        return subtle.digest("SHA-256", data);
-    }
-
-    private static base64urlencode(a: ArrayBuffer) {
-        var str = "";
-        var bytes = new Uint8Array(a);
-        var len = bytes.byteLength;
-        for (var i = 0; i < len; i++) {
-            str += String.fromCharCode(bytes[i]);
-        }
-        return btoa(str)
-            .replace(/\+/g, "-")
-            .replace(/\//g, "_")
-            .replace(/=+$/, "");
-    }
-
-    private static async generateCodeChallengeFromVerifier(v: string) {
-        var hashed = await this.sha256(v);
-        var base64encoded = this.base64urlencode(hashed);
-        return base64encoded;
+        Auth.instance.state = randomBytes(24).toString("base64url");
+        const url = new URL(Auth.instance.authorization_endpoint!);
+        const parameters = {
+            client_id: Auth.instance.client_id, response_type: "code", scope: Auth.instance.scope,
+            redirect_uri: Auth.instance.GetVsCodeUri(), state: Auth.instance.state,
+            code_challenge: createHash("sha256").update(codeVerifier).digest("base64url"),
+            code_challenge_method: "S256"
+        };
+        for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
+        return url.toString();
     }
 }

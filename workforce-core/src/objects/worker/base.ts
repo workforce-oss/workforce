@@ -484,7 +484,7 @@ export abstract class Worker extends BaseObject<WorkerConfig> {
     }
 
     public async queueWork(workRequest: WorkRequest): Promise<void> {
-        const available = await QueueService.workerIsAvailable(workRequest.workerId, this.config.wipLimit ?? 0);
+        const available = await QueueService.workerIsAvailable(workRequest.workerId, this.config.wipLimit ?? 1);
         if (available) {
             await this.work(workRequest);
         } else {

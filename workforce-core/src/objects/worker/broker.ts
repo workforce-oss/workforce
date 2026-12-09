@@ -92,7 +92,7 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		if (!this.orgWorkers.has(worker.config.orgId)) {
 			this.orgWorkers.set(worker.config.orgId, []);
 		}
-		this.logger.debug(`register() Registering worker ${worker.config.id} with config: ${jsonStringify(worker.config)}`);
+		this.logger.debug(`register() Registering worker ${worker.config.id}`);
 		this.orgWorkers.set(worker.config.orgId, [...this.orgWorkers.get(worker.config.orgId)!, worker]);
 
 		// Resume any in-progress work requests
@@ -161,6 +161,17 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		}
 	}
 
+    private async channelToken(worker: Worker, type: ChannelType): Promise<string> {
+        // Native chat authenticates the client at its socket and joins local workers by ID.
+        if (type === "native-channel") return "";
+        const credentialId = worker.config.channelUserConfig?.[type];
+        const credential = credentialId && await CredentialHelper.instance.getSecret(credentialId);
+        if (!credential || typeof credential.token !== "string" || !credential.token) {
+            throw new Error(`Worker ${worker.config.id} needs a channel token for ${type}.`);
+        }
+        return credential.token.replace(/\|/g, "");
+    }
+
 	async updateChatSessionChannel(workerId: string, channelId: string, taskExecutionId: string): Promise<void> {
 		this.logger.debug(`updateChatSessionChannel() Updating chat session channel for worker ${workerId} and taskExecutionId ${taskExecutionId}`);
 		const worker = this.objects.get(workerId);
@@ -190,27 +201,8 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 
 			const channelType = BrokerManager.channelBroker.getObject(channelId)?.config.type;
 
-			const workerTokenCredentialId = worker.config.channelUserConfig?.[channelType!];
-			if (!workerTokenCredentialId) {
-				this.logger.error(`updateChatSessionChannel() Worker ${workerId} does not have a channel credential for channel ${channelId} of type ${channelType}`);
-				throw new Error(`Worker ${workerId} does not have a token for channel ${channelId} of type ${channelType}`);
-			}
-
-			const workerTokenCredential = await CredentialHelper.instance.getSecret(workerTokenCredentialId).catch((error: Error) => {
-				this.logger.error(`updateChatSessionChannel() Error getting worker token for worker ${worker.config.id} and channel ${channelId} of type ${channelType}`, error);
-				throw error;
-			});
-
-			if (!workerTokenCredential?.token) {
-				this.logger.error(`updateChatSessionChannel() Worker ${worker.config.id} does not have a token for channel ${channelId} of type ${channelType}`);
-				this.logger.debug(`${jsonStringify(workerTokenCredential)}`);
-				throw new Error(`Worker ${worker.config.id} does not have a token for channel ${channelId} of type ${channelType}`);
-			}
-
-			let workerToken = workerTokenCredential.token as string;
-
-			// replace any pipes
-			workerToken = workerToken.replace(/\|/g, "");
+            if (!channelType) throw new Error(`Channel ${channelId} not found.`);
+            const workerToken = await this.channelToken(worker, channelType);
 
 			await chatSession.save().catch((error: Error) => {
 				this.logger.error(`updateChatSessionChannel() Error saving chat session for taskExecutionId ${taskExecutionId}`, error);
@@ -240,70 +232,40 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 				try {
 					const channel = BrokerManager.channelBroker.getObject(request.channelId);
 					if (channel) {
-						const workerTokenCredentialId = worker.config.channelUserConfig?.[channel.config.type];
+                        const workerToken = await this.channelToken(worker, channel.config.type);
+						const channelMessageData: Record<string, string> = {};
+						if (request.input[ChannelMessageDataKey]) {
 
-						if (workerTokenCredentialId) {
-							const workerTokenCredential = await CredentialHelper.instance.getSecret(workerTokenCredentialId).catch((error: Error) => {
-								this.logger.error(
-									`handleRequest() Error getting worker token for worker ${worker.config.id} and channel ${channel.config.id} of type ${channel.config.type}`,
-									error
-								);
-								throw error;
-							});
-							if (!workerTokenCredential?.token) {
-								this.logger.error(
-									`handleRequest() Worker ${worker.config.id} does not have a token for channel ${channel.config.id} of type ${channel.config.type}`
-								);
-								this.logger.debug(`${jsonStringify(workerTokenCredential)}`);
-								throw new Error(
-									`Worker ${worker.config.id} does not have a token for channel ${channel.config.id} of type ${channel.config.type}`
-								);
+							const parsed = jsonParse<Record<string, string>>(request.input[ChannelMessageDataKey] as string);
+							if (parsed) {
+								Object.assign(channelMessageData, parsed)
 							}
-							let workerToken = workerTokenCredential.token as string;
-							// remove any pipes
-							workerToken = workerToken.replace(/\|/g, "");
-
-							const channelMessageData: Record<string, string> = {};
-							if (request.input[ChannelMessageDataKey]) {
-
-								const parsed = jsonParse<Record<string, string>>(request.input[ChannelMessageDataKey] as string);
-								if (parsed) {
-									Object.assign(channelMessageData, parsed)
-								}
-							}
-
-							const realtimeSessionData = await worker.startRealtimeSession(request);
-
-							Object.assign(channelMessageData, {
-								...realtimeSessionData,
-								...channelMessageData
-							});
-
-
-							await BrokerManager.channelBroker
-								.establishSession(channel.config.id!, request.taskExecutionId, channelMessageData)
-								.catch((error: Error) => {
-									this.logger.error(
-										`handleRequest() Error establishing session for channel ${channel.config.id} and taskExecutionId ${request.taskExecutionId}`,
-										error
-									);
-									throw error;
-								});
-							await BrokerManager.channelBroker.join(channel.config.id!, worker.config.id!, workerToken, worker.config.name, request.taskExecutionId).catch((error: Error) => {
-								this.logger.error(
-									`handleRequest() Error joining channel ${channel.config.id} and worker ${worker.config.id}`,
-									error
-								);
-								throw error;
-							});
-						} else {
-							this.logger.error(
-								`handleRequest() Worker ${worker.config.id} does not have a token for channel ${channel.config.id} of type ${channel.config.type}`
-							);
-							throw new Error(
-								`Worker ${worker.config.id} does not have a token for channel ${channel.config.id} of type ${channel.config.type}`
-							);
 						}
+
+						const realtimeSessionData = await worker.startRealtimeSession(request);
+
+						Object.assign(channelMessageData, {
+							...realtimeSessionData,
+							...channelMessageData
+						});
+
+
+						await BrokerManager.channelBroker
+							.establishSession(channel.config.id!, request.taskExecutionId, channelMessageData)
+							.catch((error: Error) => {
+								this.logger.error(
+									`handleRequest() Error establishing session for channel ${channel.config.id} and taskExecutionId ${request.taskExecutionId}`,
+									error
+								);
+								throw error;
+							});
+						await BrokerManager.channelBroker.join(channel.config.id!, worker.config.id!, workerToken, worker.config.name, request.taskExecutionId).catch((error: Error) => {
+							this.logger.error(
+								`handleRequest() Error joining channel ${channel.config.id} and worker ${worker.config.id}`,
+								error
+							);
+							throw error;
+						});
 					} else {
 						this.logger.error(`handleRequest() Channel ${request.channelId} not found`);
 					}
@@ -538,28 +500,15 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		this.logger.debug(
 			`getWorkerWithSkills() Getting worker with skills ${JSON.stringify(skills)} and channelType ${channelType}`
 		);
-		let workers = this.orgWorkers.get(orgId)?.filter((worker: Worker) => {
-			this.logger.debug(`getWorkerWithSkills() Checking worker ${worker.config.id}`);
-			if (worker.config.skills) {
-				this.logger.debug(
-					`getWorkerWithSkills() Worker ${worker.config.id} has skills ${jsonStringify(worker.config.skills)}`
-				);
-				for (const skill of skills) {
-					if (!worker.config.skills.includes(skill)) {
-						this.logger.debug(
-							`getWorkerWithSkills() Worker ${worker.config.id} does not have skill ${skill}`
-						);
-						return false;
-					}
-				}
-			}
-			return true;
-		});
+        let workers = this.orgWorkers.get(orgId)?.filter(worker =>
+            (!process.env.WORKFORCE_PERSONAL_WORKER_ID || worker.config.id === process.env.WORKFORCE_PERSONAL_WORKER_ID) &&
+            skills.every(skill => worker.config.skills?.includes(skill)));
+
 		if (!workers || workers.length === 0) {
 			this.logger.debug(`getWorkerWithSkills() No workers found with skills ${JSON.stringify(skills)}`);
 			return undefined;
 		}
-		if (channelType) {
+		if (channelType && channelType !== "native-channel") {
 			workers = workers.filter((worker: Worker) => {
 				if (worker.config.channelUserConfig?.[channelType]) {
 					return true;
@@ -589,8 +538,8 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		let bestWorkerAvailability = 0;
 		for (const worker of workers) {
 			const currentWorker = this.objects.get(worker.config.id!);
-			if (currentWorker?.config.wipLimit && currentWorker.config.wipLimit > 0) {
-				const currentWorkerAvailability = await this.getWorkerAvailabilityMetric(currentWorker.config.id!, currentWorker.config.wipLimit);
+			if (currentWorker && (currentWorker.config.wipLimit ?? 1) > 0) {
+				const currentWorkerAvailability = await this.getWorkerAvailabilityMetric(currentWorker.config.id!, currentWorker.config.wipLimit ?? 1);
 				if (!bestWorker) {
 					bestWorker = currentWorker;
 					bestWorkerAvailability = currentWorkerAvailability;

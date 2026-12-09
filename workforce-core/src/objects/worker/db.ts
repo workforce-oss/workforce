@@ -65,7 +65,7 @@ export class WorkerDb extends BaseModel {
             model.skills = this.skills;
             model.skills.sort();
         }
-        if (this.maxConcurrentTasks) {
+        if (this.maxConcurrentTasks != null) {
             model.wipLimit = this.maxConcurrentTasks;
         }
         return model;

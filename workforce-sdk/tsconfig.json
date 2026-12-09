@@ -11,8 +11,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "types": [
-      "node",
-      "mocha"
+      "node"
     ],
     "skipLibCheck": true,
     "resolveJsonModule": true,

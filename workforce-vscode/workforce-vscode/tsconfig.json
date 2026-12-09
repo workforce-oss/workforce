@@ -6,6 +6,8 @@
 			"ES2022"
 		],
 		"sourceMap": true,
+		"types": ["node", "vscode", "mocha"],
+		"skipLibCheck": true,
 		"rootDir": "src",
 		"strict": true   /* enable all strict type-checking options */
 		/* Additional Checks */

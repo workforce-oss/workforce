@@ -10,13 +10,22 @@
     "docker:local:rebuild": "_build/build.sh all build && _deploy/docker/local/deploy.sh",
     "docker:push": "_build/build.sh all push",
     "docker:push:backend": "_build/build.sh backend push",
-    "generate:schema": "workforce-core/test.sh schema/generate_schema.ts"
+    "generate:schema": "workforce-core/test.sh schema/generate_schema.ts",
+    "build": "npm run build -w workforce-core -w workforce-api-client -w workforce-sdk -w workforce-ui-openai-webrtc -w workforce-ui-core -w workforce-cli -w workforce-server -w workforce-storage-api -w workforce-ui -w workforce-ui-embedded-chat -w excelsior",
+    "test": "npm test -w workforce-agent -w workforce-mcp -w workforce-core -w workforce-api-client -w workforce-sdk -w workforce-ui-core -w workforce-ui-openai-webrtc -w workforce-storage-api -w workforce-cli && npm test -w workforce-ui -w workforce-ui-embedded-chat -w excelsior -- --watchAll=false --runInBand",
+    "test:e2e": "npm run test:e2e -w workforce-server",
+    "pretest": "npm run build -w workforce-core",
+    "test:editor": "npm test --prefix workforce-vscode/lib && npm test --prefix workforce-vscode/server && npm test --prefix workforce-vscode/vscode-host/browser-controller && npm test --prefix workforce-vscode/workforce-vscode",
+    "test:operator": "make -C workforce-vscode/vscode-host/operator test && make -C workforce-vscode/vscode-host/operator test-e2e",
+    "test:all": "npm test && npm run test:e2e && npm run test:editor && npm run test:operator"
   },
   "workspaces": [
     "excelsior",
+    "workforce-agent",
     "workforce-api-client",
     "workforce-cli",
     "workforce-core",
+    "workforce-mcp",
     "workforce-sdk",
     "workforce-server",
     "workforce-storage-api",

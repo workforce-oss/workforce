@@ -1,11 +1,46 @@
 import { Excalidraw, convertToExcalidrawElements, exportToBlob } from "@excalidraw/excalidraw";
-import { ExcalidrawElementSkeleton, ValidLinearElement } from "@excalidraw/excalidraw/types/data/transform";
-import { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/types/element/types";
-import { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types/types";
+import "@excalidraw/excalidraw/index.css";
 import { useEffect, useRef, useState } from "react";
 import { NativeChatSocketAPI } from "workforce-api-client";
 import { Auth, ChatBoxState, ToolState, chatStore, toolStore, uuidv4 } from "workforce-ui-core";
 import { shallow } from "zustand/shallow";
+
+type ExcalidrawElementSkeleton = Record<string, any> & {
+    id: string;
+    type: string;
+    x: number;
+    y: number;
+    width?: number;
+    height?: number;
+};
+
+type ValidLinearElement = ExcalidrawElementSkeleton & {
+    end?: {
+        id: string;
+    };
+};
+
+type ExcalidrawElement = Record<string, any> & {
+    id: string;
+    type: string;
+    x: number;
+    y: number;
+    width?: number;
+    height?: number;
+    isDeleted?: boolean;
+};
+
+type ExcalidrawTextElement = ExcalidrawElement & {
+    text: string;
+};
+
+type ExcalidrawImperativeAPI = {
+    getAppState: () => any;
+    getFiles: () => any;
+    getSceneElements: () => readonly ExcalidrawElement[];
+    scrollToContent: (elements: ExcalidrawElement[], options?: { animate?: boolean }) => void;
+    updateScene: (scene: { elements: ExcalidrawElement[] }) => void;
+};
 
 
 const chatSelector = (state: ChatBoxState) => {
@@ -28,22 +63,20 @@ export const ExcalidrawToolComponent = (props: {
     chatSocketAPI: NativeChatSocketAPI,
 }) => {
     const { chatSocketAPI } = props;
-    const [excalidrawApi, setExcalidrawApi] = useState<ExcalidrawImperativeAPI | null>(null);
+    const [excalidrawApi, setExcalidrawApi] = useState<any>(null);
     const [ apiReady, setApiReady ] = useState(false);
     const { selectedToolSessionId, selectedToolCalls, selectedMachineState, updateMachineState, addToolCalls } = toolStore(selector, shallow);
     const { selectedSession } = chatStore(chatSelector, shallow);
-    const localState = useRef(selectedMachineState ?? []);
-    
-    
-    const loaded = useRef(false);
-    loaded.current = false;
-
+    const localState = useRef<ExcalidrawElementSkeleton[]>(cloneMachineState(selectedMachineState));
+    const hasAppliedInitialScene = useRef(false);
+    const isApplyingScene = useRef(false);
+    const scrollTimeoutRef = useRef<number | undefined>(undefined);
 
     const onChange = (elements, state, files) => {
-        if (!loaded.current) {
-            loaded.current = true;
+        if (!hasAppliedInitialScene.current || isApplyingScene.current) {
             return;
         }
+        const currentStateById = new Map(localState.current.map((element) => [element.id, element]));
         const labelIds = [];
         const stateElements = elements.filter((element: ExcalidrawElement) => element && element.isDeleted !== true).map((element: ExcalidrawElement) => {
             const transformedElement: Record<string, any> = {
@@ -99,6 +132,17 @@ export const ExcalidrawToolComponent = (props: {
                     transformedElement.fontSize = element.fontSize;
                 }
             }
+            if (element.type === "frame" || element.type === "magicframe") {
+                const childIds = elements
+                    .filter((candidate) => candidate && candidate.isDeleted !== true && candidate.frameId === element.id)
+                    .map((candidate) => candidate.id);
+                transformedElement.name = element.name ?? currentStateById.get(element.id)?.name ?? null;
+                transformedElement.children = childIds.length > 0
+                    ? childIds
+                    : Array.isArray(currentStateById.get(element.id)?.children)
+                        ? [...currentStateById.get(element.id).children]
+                        : [];
+            }
             if (element.type === "arrow" || element.type === "line") {
                 if (element.startBinding) {
                     const startElement = elements.find((e) => e.id === element.startBinding.elementId);
@@ -124,8 +168,41 @@ export const ExcalidrawToolComponent = (props: {
         });
         const stateElementsFiltered = stateElements.filter((element) => !labelIds.includes(element.id));
         localState.current = stateElementsFiltered;
-        // updateMachineState(selectedToolSessionId, stateElementsFiltered);
     }
+
+    useEffect(() => {
+        localState.current = cloneMachineState(selectedMachineState);
+        hasAppliedInitialScene.current = false;
+    }, [selectedToolSessionId, selectedMachineState]);
+
+    useEffect(() => {
+        if (!apiReady || !excalidrawApi) {
+            return;
+        }
+
+        const elements = convertElements(localState.current);
+        isApplyingScene.current = true;
+        excalidrawApi.updateScene({
+            elements,
+        });
+        if (scrollTimeoutRef.current) {
+            window.clearTimeout(scrollTimeoutRef.current);
+        }
+        scrollTimeoutRef.current = window.setTimeout(() => {
+            excalidrawApi.scrollToContent(elements, {
+                animate: false,
+            });
+            isApplyingScene.current = false;
+            hasAppliedInitialScene.current = true;
+        }, 0);
+
+        return () => {
+            if (scrollTimeoutRef.current) {
+                window.clearTimeout(scrollTimeoutRef.current);
+                scrollTimeoutRef.current = undefined;
+            }
+        };
+    }, [apiReady, excalidrawApi, selectedToolSessionId, selectedMachineState]);
 
     useEffect(() => {
         if (!apiReady) {
@@ -156,10 +233,7 @@ export const ExcalidrawToolComponent = (props: {
 
         toolCallsToProcess.sort((a, b) => a.timestamp - b.timestamp);
 
-        let machineState = localState.current;
-        if (!machineState || !Array.isArray(machineState)) {
-            machineState = [];
-        }
+        let machineState = cloneMachineState(localState.current);
 
         for (const toolCall of toolCallsToProcess) {
             console.log("processing tool call", toolCall);
@@ -220,7 +294,7 @@ export const ExcalidrawToolComponent = (props: {
                         }
                     }
                     if (!toolCall.result) {
-                        machineState.push(element);
+                        machineState = [...machineState, cloneElement(element)];
                         toolCall.result = JSON.stringify({
                             status: "success",
                             machineState: machineState,
@@ -233,9 +307,9 @@ export const ExcalidrawToolComponent = (props: {
                     for (const element of elements) {
                         const index = machineState.findIndex((e) => e.id === element.id);
                         if (index > -1) {
-                            machineState[index] = element;
+                            machineState[index] = cloneElement(element);
                         } else {
-                            machineState.push(element);
+                            machineState = [...machineState, cloneElement(element)];
                         }
                     }
                     toolCall.result = JSON.stringify({
@@ -248,9 +322,9 @@ export const ExcalidrawToolComponent = (props: {
                     const element = toolCall.arguments.element as ExcalidrawElementSkeleton;
                     const index = machineState.findIndex((e) => e.id === toolCall.arguments.id);
                     if (index > -1) {
-                        machineState[index] = element;
+                        machineState[index] = cloneElement(element);
                     } else {
-                        machineState.push(element);
+                        machineState = [...machineState, cloneElement(element)];
                     }
                     toolCall.result = JSON.stringify({
                         status: "success",
@@ -268,17 +342,9 @@ export const ExcalidrawToolComponent = (props: {
             }
         }
 
+        localState.current = cloneMachineState(machineState);
         updateMachineState(selectedToolSessionId, machineState);
         addToolCalls(toolCallsToProcess);
-        const elements = convertElements(machineState);
-        excalidrawApi.updateScene({
-            elements,
-        });
-        setTimeout(() => {
-            excalidrawApi.scrollToContent(elements, {
-                animate: true,
-            })
-        }, 100);
         console.log("sending chat message", Date.now().toLocaleString(), toolCallsToProcess);
         chatSocketAPI.sendChatMessage({
             messageId: uuidv4(),
@@ -302,7 +368,7 @@ export const ExcalidrawToolComponent = (props: {
                 <Excalidraw
                     excalidrawAPI={(api) => setExcalidrawApi(api)}
                     initialData={{
-                        elements: convertElements(localState.current ? Array.isArray(localState.current) ? localState.current : [] : []),
+                        elements: convertElements(localState.current ? Array.isArray(localState.current) ? localState.current : [] : []) as any,
                     }}
                     onChange={onChange}
                 />
@@ -313,17 +379,18 @@ export const ExcalidrawToolComponent = (props: {
 }
 
 function convertElements(elements: ExcalidrawElementSkeleton[]) {
-    for (const element of elements) {
+    const normalizedElements = normalizeMachineState(elements);
+    for (const element of normalizedElements) {
         if (!element) {
             continue;
         }
         if (element.type === "line" || element.type === "arrow") {
             const endId = (element as ValidLinearElement).end?.id;
-            if (endId) {
-                const endElement = elements.find((e) => e.id === endId);
+            if (endId && typeof element.width === "number" && typeof element.height === "number") {
+                const endElement = normalizedElements.find((e) => e.id === endId);
                 if (endElement) {
-                    const x = endElement.x + endElement.width / 2;
-                    const y = endElement.y + endElement.height / 2;
+                    const x = endElement.x + ((endElement.width ?? 0) / 2);
+                    const y = endElement.y + ((endElement.height ?? 0) / 2);
                     if (element.x > x) {
                         (element as any).width = -1 * Math.abs(element.width);
                     }
@@ -334,38 +401,63 @@ function convertElements(elements: ExcalidrawElementSkeleton[]) {
             }
         }
     }
-    const excalidrawElements = convertToExcalidrawElements(elements, {
+    const excalidrawElements = convertToExcalidrawElements(normalizedElements as any, {
         regenerateIds: false,
-    });
+    }) as ExcalidrawElement[];
     return excalidrawElements;
 }
 
-function fixLinearElements(elements: ExcalidrawElement[]) {
-    // for each element, check if it is a line or arrow
-    // if so, get points[1], which is the end of the line
-    // get the elementId of endBinding
-    // get the element with that elementId
-    // if x of the line is greater than the midpoint of the element, set points[1][0] to a negative value
-    // if y of the line is greater than the midpoint of the element, set points[1][1] to a negative value
-    console.log("fixLinearElements", elements);
+function cloneMachineState(machineState?: ExcalidrawElementSkeleton[]) {
+    if (!Array.isArray(machineState)) {
+        return [];
+    }
+    return machineState.map((element) => cloneElement(element));
+}
 
-    for (const element of elements) {
-        if (element.type === "line" || element.type === "arrow") {
-            const end = element.points[1];
-            const endElement = elements.find((e) => e && e.id === element.endBinding?.elementId);
-            if (endElement) {
-                const midpointX = endElement.x + endElement.width / 2;
-                const midpointY = endElement.y + endElement.height / 2;
-                if (end[0] > midpointX) {
-                    end[0] = -1 * Math.abs(end[0]);
-                }
-                if (end[1] > midpointY) {
-                    end[1] = -1 * Math.abs(end[1]);
-                }
-            }
-            (element as any).width = Math.abs(end[0] - element.points[0][0]);
-            (element as any).height = Math.abs(end[1] - element.points[0][1]);
+function normalizeMachineState(machineState?: ExcalidrawElementSkeleton[]) {
+    const normalizedElements = cloneMachineState(machineState);
+    const frameChildren = new Map<string, Set<string>>();
+
+    for (const element of normalizedElements) {
+        if (!element || !element.id) {
+            continue;
+        }
+        if (element.type === "frame" || element.type === "magicframe") {
+            const existingChildren = Array.isArray(element.children) ? element.children : [];
+            frameChildren.set(element.id, new Set(existingChildren));
+            element.children = existingChildren;
+            element.name = element.name ?? null;
         }
     }
 
+    for (const element of normalizedElements) {
+        if (!element || !element.frameId) {
+            continue;
+        }
+        const frameId = element.frameId;
+        if (!frameChildren.has(frameId)) {
+            frameChildren.set(frameId, new Set());
+        }
+        frameChildren.get(frameId)?.add(element.id);
+    }
+
+    for (const element of normalizedElements) {
+        if (!element || (element.type !== "frame" && element.type !== "magicframe")) {
+            continue;
+        }
+        element.children = Array.from(frameChildren.get(element.id) ?? []);
+        element.name = element.name ?? null;
+    }
+
+    return normalizedElements;
+}
+
+function cloneElement<T>(element: T): T {
+    if (!element) {
+        return element;
+    }
+    if (typeof structuredClone === "function") {
+        return structuredClone(element);
+    }
+    return JSON.parse(JSON.stringify(element));
 }

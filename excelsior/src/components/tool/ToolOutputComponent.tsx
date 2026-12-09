@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { PythonToolComponent } from "./tools/PythonTool";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import testCode from "./tools/pythonTest";
 import { ToolOutputHeaderComponent } from "./ToolOutputHeaderComponent";
 import { ToolOutputFooterComponent } from "./ToolOutputFooter";
 import { IframeToolComponent } from "./tools/IframeTool";
-import { ExcalidrawToolComponent } from "./tools/ExcalidrawTool";
 import { ToolState, toolStore } from "workforce-ui-core";
 import { NativeChatSocketAPI } from "workforce-api-client";
-import shallow from "zustand/shallow";
+const PythonToolComponent = lazy(() => import("./tools/PythonTool").then(module => ({ default: module.PythonToolComponent })));
+const ExcalidrawToolComponent = lazy(() => import("./tools/ExcalidrawTool").then(module => ({ default: module.ExcalidrawToolComponent })));
 
 export interface ToolCall {
     name?: string;
@@ -38,9 +37,9 @@ export const ToolOutputComponent = (props: {
 
     const { selectedToolCalls } = toolStore(toolStateSelector);
 
-    if (outputsRef.current) {
-        outputsRef.current.scrollTop = 0;
-    }
+    useEffect(() => {
+        if (outputsRef.current) outputsRef.current.scrollTop = 0;
+    }, [selectedToolCalls]);
     const hasContent = selectedToolCalls.length > 0;
     let outputClasses = "opacity-0 translate-x-1/2 w-0 h-[4.5rem]";
     let innerOutputClasses = "opacity-0 translate-x-1/2 w-0 h-0";
@@ -116,8 +115,7 @@ export const ToolOutputComponent = (props: {
                                 outputName={selectedToolCall?.humanState?.name ?? ""}
                             />
                             <div className="relative h-full w-full border-none bg-bg-300">
-                                {
-                                    getToolComponent({toolCall: {
+                                <Suspense fallback={<p role="status">Loading tool…</p>}>{getToolComponent({toolCall: {
                                         sessionId: selectedToolCall.sessionId,
                                         humanState: {
                                             name: selectedToolCall.humanState?.name ?? "Document",
@@ -125,8 +123,7 @@ export const ToolOutputComponent = (props: {
                                             embed: selectedToolCall.humanState?.embed,
                                             directUrl: selectedToolCall.humanState?.directUrl,
                                         }
-                                    }, chatSocketApi})
-                                }
+                                    }, chatSocketApi})}</Suspense>
                             </div>
                             <ToolOutputFooterComponent
                                 hidden={hidden}
@@ -145,6 +142,11 @@ export const ToolOutputComponent = (props: {
 function getToolComponent(args: {toolCall?: ToolCall, chatSocketApi: NativeChatSocketAPI}) {
     const { toolCall, chatSocketApi } = args;
     switch (toolCall?.humanState?.type) {
+        case "workforce-card": {
+            const link = new URL(toolCall.humanState.directUrl || "/excelsior/", window.location.origin);
+            if (link.origin !== window.location.origin || link.pathname !== "/excelsior/") return null;
+            return <a className="block p-4 underline" href={link.href}>Open {toolCall.humanState.name || "card"} in the channel inbox</a>;
+        }
         case "interpreter":
             return <PythonToolComponent codeText={testCode} index={0} />;
         case "excalidraw":

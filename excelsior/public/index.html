@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="en" class="# bg-bg-200">
   <head>
-    <script src="/mini-coi.js" scope="./"></script> 
+    <script>
+      window.EXCALIDRAW_ASSET_PATH = "%PUBLIC_URL%/excalidraw-assets/";
+    </script>
     <meta charset="utf-8" />
     <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -25,19 +27,6 @@
       work correctly both with client-side routing and a non-root public URL.
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
-        <!-- PyScript CSS -->
-        <link rel="stylesheet" href="https://pyscript.net/releases/2024.7.1/core.css">
-        <script type="module" src="https://pyscript.net/releases/2024.7.1/core.js"></script>
-          <py-config>
-            {
-              "packages": ["matplotlib", "numpy"],
-              "sync_main_only": true,
-              "plugins": ["https://pyscript.net/latest/plugins/python/py_tutor.py"],
-              "splashscreen": {
-                  "enabled": false
-              }
-            }
-        </py-config>
     <title>Excelsior</title>
   </head>
   <body class="from-bg-200 to-bg-100 text-text-100 font-styrene min-h-screen bg-gradient-to-b bg-fixed tracking-tight">

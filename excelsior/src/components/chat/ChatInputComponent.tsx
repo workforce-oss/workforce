@@ -38,10 +38,11 @@ export const ChatInputComponent = (props: {
                                     setMessage(e.target.value);
                                 }}
                                 onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        onMessageInput(message);
-                                        setMessage("");
+                                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                                         e.preventDefault();
+                                        if (!message.trim()) return;
+                                        onMessageInput(message.trim());
+                                        setMessage("");
                                     }
                                 }}
                             />

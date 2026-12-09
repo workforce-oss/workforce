@@ -4,6 +4,136 @@
 
 
 
+## Excelsior channel inbox
+
+Open `/excelsior/` to select a Workforce organization and channel. With local authentication, Excelsior shows its sign-in page at `/excelsior/login` and returns you to the view you opened. For local development after the root build, start the UI with `npm start -w excelsior` on port 3002. The inbox uses the existing channel-history roles (organization admin or maintainer) and checks the configured native or custom channel's identity requirements. The provider connection acts as the channel integration. A Workforce user does not need to sign in to Slack or Discord individually. Grant inbox access only to people who should see that integration’s conversations.
+
+Use **Send** to start a conversation and **Reply in thread** to continue one. Active workflows accept sends even when the REST API and engine run in separate processes. The timeline shows queued, sent and unconfirmed delivery. A send interrupted after external dispatch can be unconfirmed. Check the provider before resending. Native and custom WebSocket delivery indicates publication to the channel transport. Offline clients can read the Workforce timeline. The composer sends text. Attachment-only messages can display filenames or image placeholders. Provider edits, deletions and file contents are outside the current sync.
+
+| Channel | Connection and history |
+| --- | --- |
+| Native | The inbox captures incoming chat and displays existing stored channel messages. **Native workspace** opens the original chat, task and tool panels. |
+| Slack | Configure the Socket Mode app token, channel ID and a bot token with permission to post to that channel. **Load provider history** and **Load thread history** use the read scopes supported by the installation. An optional `history_token` supplies a separate read identity. [Slack history](https://docs.slack.dev/reference/methods/conversations.history/) · [Thread replies](https://docs.slack.dev/reference/methods/conversations.replies/) |
+| Discord | Configure a guild text channel and its bot token. The bot needs access to read messages, send messages, create threads and reply in threads. Provider history pages include earlier messages accessible to the bot. [Discord message API](https://docs.discord.com/developers/resources/message) |
+| Custom and mock | Custom channels publish through their existing WebSocket event interface. New conversations are published channel-wide and replies target the selected thread. Mock channels run locally for development. |
+
+**Build a workflow** opens the shared builder in Excelsior. Download the workflow as YAML or use **Save draft** to create an inactive workflow in the selected organization. **Share a workflow** adds its task and channel connections to a conversation. Workflow cards show a snapshot from the moment of sharing. Existing designer URLs continue to work.
+
+### Run Claude Code or Codex on a registered machine
+
+Open **Coding sessions → Register machine** in Excelsior. Name the machine and follow the install and pairing commands. The Workforce server serves the installable npm package. On the coding machine, install Node.js 20.17 or later and sign in to `claude` or `codex`. Register from the project directory and keep `workforce-agent start` running. You can select the machine and provider, approve native CLI prompts, and reattach to a running terminal from Excelsior. [Agent installation and session management](workforce-agent/README.md)
+
+For a workflow, add a **Workforce Agent** tool (`workforce-agent-tool`) to a task with a channel. Its `request_coding_task` function takes a `prompt`. Open the resulting coding task card, review the prompt, select a machine and start the session. Return to the card to share the result with the originating task. Workers can retrieve that result with `read_coding_task`. Direct coding sessions also work without a flow or channel. Machine access is private to the registering user. Coding sessions support organization developers, maintainers and admins. Workflow cards use the channel inbox's existing access rules.
+
+### Request data entry during a workflow
+
+Add a tool of type `workforce-collaboration-tool` to the workflow and select it on a conversational task with a channel. It provides `show_workflow`, `request_form` and `read_form`. A form takes a title and fields with a unique key, label, type, optional required flag, and options for a select field. Supported types are `text`, `number`, `select` and `secret`. A worker can ask the human to complete the card, then use the public answers in the conversation.
+
+The browser submits field values directly to the authenticated form endpoint. Fields declared secret are always private. A human can also mark an ordinary answer private. Public answers and a receipt naming the private fields are available to chat and MCP. A task-created form also sends that receipt to its task session. Private values are encrypted with a per-submission AES-GCM key wrapped with the Workforce API public key. Only trusted backend code with the corresponding private key can consume them using `readPrivateFormValues(orgId, formId)`. Persist the API encryption key across restarts. Use HTTPS for remote deployments.
+
+### Connect an MCP client
+
+From the repository root, run `yarn install --frozen-lockfile` and `npm run build -w workforce-core`, then configure a local stdio MCP server in your client. Use the absolute path to this checkout and supply a Workforce access token for the organization. `WORKFORCE_TOKEN_FILE` names a private file containing the token alone. The server rereads it on each call, so a renewed token takes effect immediately. `WORKFORCE_ACCESS_TOKEN` is also supported.
+
+```json
+{
+  "mcpServers": {
+    "workforce": {
+      "command": "node",
+      "args": ["/absolute/path/to/workforce/workforce-mcp/server.mjs"],
+      "env": {
+        "WORKFORCE_API_URL": "http://localhost:8084/workforce-api",
+        "WORKFORCE_ORG_ID": "<organization UUID>",
+        "WORKFORCE_TOKEN_FILE": "/absolute/path/to/private/workforce-token"
+      }
+    }
+  }
+}
+```
+
+The tools list channels and workflows, create inactive workflow drafts from ordered steps, inspect workflow connections, read timelines and provider history, send messages, share a workflow, open a form and read a card. Form requests return an Excelsior link where the human enters values outside the MCP client. Set `WORKFORCE_EXCELSIOR_URL` if Excelsior runs on a different origin from the API. Use `REACT_APP_WORKFORCE_API_URL` and `REACT_APP_WORKFORCE_AUTH_URL` at UI build time for a separate API or issuer. [MCP guidance for sensitive input](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)
+
+## Build and run a workflow
+
+From the repository root, install the workspaces with Yarn Classic and build them in dependency order. The build and test suites have been verified with Node 22 LTS. The provider CLI you install must also support your Node version.
+
+```sh
+yarn install --frozen-lockfile
+npm run build
+npm run dev -w workforce-ui
+```
+
+Open `/workforce-ui/build` on the UI development server. Enter a goal and the instructions for each step, arrange the steps, and download the YAML. The builder works without signing in. In the signed-in designer, **Build workflow** opens the same form and places the result directly on the canvas. Drafts start inactive and include a native chat channel, a coordinator, and one task per step. Review the draft before activating it.
+
+### Use your AI subscription
+
+Install the current provider CLI on the computer that runs the workflow. Sign in interactively as the same OS user that will run Workforce. Account selection, quota, and any optional overage billing are managed by the provider.
+
+| Provider option | Personal sign-in |
+| --- | --- |
+| `openai` | Run `codex login`, choose **Sign in with ChatGPT**, and confirm with `codex login status`. [Codex authentication](https://developers.openai.com/codex/auth/) |
+| `anthropic` | Run `claude auth login`, choose your Claude subscription, and check `claude auth status`. Signed-in headless Claude Code draws from the plan's limits. [Claude plan usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) |
+| `google` | Install Antigravity CLI (`agy`), launch it, and select the personal Google account with your plan. Run `agy usage` to check your account quota. A Cloud project selected for pay-as-you-go has its own billing. [Installation](https://antigravity.google/docs/getting-started/) · [Account selection](https://antigravity.google/docs/install/) |
+
+Design a workflow from a goal, or start with a file downloaded from the builder. You can design with one provider and run with another.
+
+```sh
+./cli.sh workflow design 'Turn meeting notes into decisions and action items' \
+  --provider openai --output meeting.yaml
+./cli.sh workflow run meeting.yaml --provider openai \
+  --input 'We approved the June launch. Sam will send the announcement on Friday.'
+```
+
+The local runner executes text steps in the listed order and passes the original request and the preceding result to each step. The final result goes to standard output. For nested workflows, connected resources, tools, or trackers, import the file into the designer and run it on the engine.
+
+### Use a subscription in the engine
+
+#### Run a personal development instance with ChatGPT
+
+From the repository root, install the workspaces and run the following commands. The personal server runs on this computer so it can use the signed-in Codex CLI. It serves both the Workforce engine and Excelsior on loopback port 8085.
+
+```sh
+npm run build -w workforce-core
+npm run build -w workforce-server
+PUBLIC_URL=/excelsior npm run build -w excelsior
+npm install --global --prefix "$HOME/.workforce/personal/agent" @openai/codex ./workforce-server/dist/workforce-agent.tgz
+export PATH="$HOME/.workforce/personal/agent/bin:$PATH"
+codex login status
+npm run start:personal -w workforce-server
+```
+
+If Codex asks for authentication, run `codex login` and choose **Sign in with ChatGPT**. Open [personal Excelsior](http://127.0.0.1:8085/excelsior/) and sign in as `developer` with the generated password in `~/.workforce/personal/login-password`. The **Workforce Development** channel uses a `subscription-openai` coordinator. Its SQLite database, keys and sign-in persist in `~/.workforce/personal`.
+
+To connect a coding checkout, create a pairing code under **Coding sessions → Register machine**. In another terminal run the following, replacing the checkout path with the directory where Codex should work.
+
+```sh
+export PATH="$HOME/.workforce/personal/agent/bin:$PATH"
+workforce-agent register --server http://127.0.0.1:8085/workforce-api --workspace /path/to/checkout --config "$HOME/.workforce/personal/agent.json"
+workforce-agent start --config "$HOME/.workforce/personal/agent.json"
+```
+
+Keep the server and agent running. Ask for a repository change in **Workforce Development**, open the coding task card, choose **Codex**, and start the session. Share the result from the card when the work is ready.
+
+#### Configure an existing engine
+
+Use a private, single-user Workforce installation for this mode. Configure an AI worker with model `subscription-google`, `subscription-openai`, or `subscription-anthropic`. Set the worker’s concurrent task limit to at least two for a coordinator with sequential child tasks. Save the worker, then set both environment variables on the engine and restart it.
+
+```sh
+export WORKFORCE_PERSONAL_WORKER_ID='<saved worker UUID>'
+export WORKFORCE_PERSONAL_USER_ID='<your Workforce user UUID>'
+```
+
+The engine process needs the signed-in provider CLI on its own PATH and access to its login session. A container has its own filesystem and user environment. Keep the organization and message broker private. Start each workflow in authenticated native chat. The engine verifies the owner, the selected worker, the organization membership and the task participants. The subscription workers support text replies and task-defined function calls. Vision and realtime audio use the existing API workers. Use API-key workers for shared deployments.
+
+### Verify the installation
+
+```sh
+npm test
+npm run test:e2e
+```
+
+The root suite covers core, CLI, SDK, API client, storage, Realtime, workflow state and all three web apps. The server integration suite starts temporary PostgreSQL, Redis and Weaviate containers with dummy credentials and requires Docker. For the full suite, also install the Yarn workspaces in `workforce-vscode/` and provide Go, make, Docker, kind and kubectl. From the root, `npm run test:all` adds the VS Code extension, editor services, and Kubernetes operator tests. The operator suite creates its own cluster.
+
 ## Join the Community
 
 ![Discord](https://discord.com/api/guilds/1295137238933442622/widget.png?style=banner2)

@@ -57,7 +57,8 @@ export class NativeChatSocketAPI extends WebsocketAPI {
             this.unAuthorizedCallBack?.();
             return;
         }
-        super.handleMessages(data);
+        await super.handleMessages(data);
+        if (data.type === "webrtc-session-response") return;
         this.eventSubject?.next(data);
     }
 }

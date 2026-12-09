@@ -44,10 +44,11 @@ export class AnthropicAIService implements AIService {
 
         const desiredMaxTokens = this.config.variables?.max_tokens ? +this.config.variables?.max_tokens : 4096;
         const maxTokens = Math.min(desiredMaxTokens, 4096);
-
-
-        const stream = this.anthropic.beta.promptCaching.messages.stream({
-            model: modelOverride ?? this.config.variables!.model as string,
+        const model = modelOverride ?? this.config.variables!.model as string;
+        const configuredTemperature = this.config.variables?.temperature;
+        const configuredTopP = this.config.variables?.top_p;
+        const requestOptions: Anthropic.MessageStreamParams = {
+            model,
             system: systemMessage?.text ? [
                 {
                     text: systemMessage.text,
@@ -57,11 +58,19 @@ export class AnthropicAIService implements AIService {
             ] : undefined,
             messages: messages.filter(m => m !== undefined),
             tools: tools,
-            temperature: this.config.variables!.temperature ? +this.config.variables!.temperature : 0,
             max_tokens: maxTokens,
-            top_p: this.config.variables!.top_p ? +this.config.variables!.top_p : 1,
-            stream: true,
-        }, {
+        };
+
+        if (configuredTemperature !== undefined && configuredTemperature !== null && configuredTemperature !== "") {
+            requestOptions.temperature = +configuredTemperature;
+            if (configuredTopP !== undefined && configuredTopP !== null && configuredTopP !== "") {
+                this.logger.warn(`inference() both temperature and top_p configured for ${model}; sending temperature only`);
+            }
+        } else if (configuredTopP !== undefined && configuredTopP !== null && configuredTopP !== "") {
+            requestOptions.top_p = +configuredTopP;
+        }
+
+        const stream = this.anthropic.messages.stream(requestOptions, {
             signal: abortController.signal,
             timeout: 60000 * 5,
         });
@@ -115,7 +124,7 @@ export class AnthropicAIService implements AIService {
             this.logger.debug(`inference() stream connected`);
         });
 
-        stream.on("error", (error) => {
+        stream.on("error", (error: unknown) => {
             this.logger.error(`inference() stream error ${JSON.stringify(error)}`);
             if (!cancelled) {
                 cancelled = true;
@@ -207,7 +216,7 @@ export class AnthropicAIService implements AIService {
     }
 
     private handleCompletion(args: {
-        data: Anthropic.Beta.PromptCaching.Messages.RawPromptCachingBetaMessageStreamEvent,
+        data: Anthropic.RawMessageStreamEvent,
         chatSession: ChatSession,
         state: InferenceState,
         cancelled: boolean,
@@ -268,12 +277,13 @@ export class AnthropicAIService implements AIService {
                 appendToSentence(state, data.content_block.text);
             } else if (data.content_block.type === "tool_use") {
                 this.logger.debug(`inference() tool use`);
-                state.currentToolCallId = data.content_block.id;
-                this.logger.debug(`inference() tool call id: ${state.currentToolCallId}`);
+                const toolCallId = data.content_block.id;
+                state.currentToolCallId = toolCallId;
+                this.logger.debug(`inference() tool call id: ${toolCallId}`);
                 this.logger.debug(`inference() tool call name: ${data.content_block.name}`);
 
-                if (!state.toolCalls[state.currentToolCallId]) {
-                    state.toolCalls[state.currentToolCallId] = {
+                if (!state.toolCalls[toolCallId]) {
+                    state.toolCalls[toolCallId] = {
                         call_id: data.content_block.id,
                         name: data.content_block.name,
                         arguments: {},
@@ -333,7 +343,7 @@ export class AnthropicAIService implements AIService {
 
     }
 
-    private createMessages(chatSession: ChatSession): (Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaMessageParam | undefined)[] {
+    private createMessages(chatSession: ChatSession): Anthropic.MessageParam[] {
         // We want to make sure empty(falsey) messages are also filtered out, which is why we use the || operator
         // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
         const messages = chatSession.messages.filter(m => m.text || m.toolCalls).flatMap((message) => {
@@ -341,7 +351,7 @@ export class AnthropicAIService implements AIService {
             if (role === "system") {
                 return undefined;
             } else if (role === "user") {
-                const content: (Anthropic.Beta.PromptCaching.PromptCachingBetaTextBlockParam | Anthropic.Beta.PromptCaching.PromptCachingBetaImageBlockParam)[] = [];
+                const content: (Anthropic.TextBlockParam | Anthropic.ImageBlockParam)[] = [];
                 if (message.text) {
                     content.push({
                         type: "text",
@@ -361,7 +371,7 @@ export class AnthropicAIService implements AIService {
                 return {
                     role: role,
                     content: content,
-                } as Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaMessageParam;
+                } as Anthropic.MessageParam;
             } else if (role === "assistant") {
                 const content = [];
                 if (message.text) {
@@ -386,7 +396,7 @@ export class AnthropicAIService implements AIService {
                 return {
                     role: role,
                     content: content,
-                } as Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaMessageParam;
+                } as Anthropic.MessageParam;
 
             } else if (role === "tool") {
                 const messages = message.toolCalls?.map((tc) => {
@@ -411,13 +421,13 @@ export class AnthropicAIService implements AIService {
                         tool_use_id: tc.call_id,
                         type: "tool_result",
                         content: content,
-                    } as (Anthropic.Beta.PromptCaching.PromptCachingBetaToolResultBlockParam);
+                    } as Anthropic.ToolResultBlockParam;
                 }) ?? [];
                 return {
                     role: "user",
                     content: messages,
 
-                } as Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaMessageParam;
+                } as Anthropic.MessageParam;
             }
         }).filter(m => m !== undefined);
 
@@ -437,7 +447,7 @@ export class AnthropicAIService implements AIService {
                     if (userMessageCount === 2 || userMessageCount === 3) {
                         const userMessage = messages[i];
                         if (userMessage.content && userMessage.content.length >= 1) {
-                            const last = userMessage.content[userMessage.content.length - 1] as Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaTextBlockParam | Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaImageBlockParam | Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaToolUseBlockParam | Anthropic.Beta.PromptCaching.Messages.PromptCachingBetaToolResultBlockParam;
+                            const last = userMessage.content[userMessage.content.length - 1] as Anthropic.TextBlockParam | Anthropic.ImageBlockParam | Anthropic.ToolUseBlockParam | Anthropic.ToolResultBlockParam;
                             last.cache_control = { type: "ephemeral" };
                         }
                     }
@@ -515,7 +525,7 @@ export class AnthropicAIService implements AIService {
 
     private createChatCompletionRequestMessageToolCall(
         functionCall?: ToolCall
-    ): Anthropic.ToolUseBlock | undefined {
+    ): Anthropic.ToolUseBlockParam | undefined {
         if (functionCall) {
             return {
                 type: "tool_use",
@@ -528,14 +538,14 @@ export class AnthropicAIService implements AIService {
 
     private getChatTools(
         functions?: FunctionDocument[]
-    ): Anthropic.Beta.PromptCaching.PromptCachingBetaTool[] | undefined {
+    ): Anthropic.Tool[] | undefined {
         if (functions) {
-            const completionFunctions: Anthropic.Beta.PromptCaching.PromptCachingBetaTool[] = [];
+            const completionFunctions: Anthropic.Tool[] = [];
             for (const f of functions) {
                 completionFunctions.push({
                     name: f.name,
                     description: f.description,
-                    input_schema: f.parameters as Anthropic.Beta.PromptCaching.PromptCachingBetaTool.InputSchema
+                    input_schema: f.parameters as Anthropic.Tool.InputSchema
                 });
             }
             if (completionFunctions.length > 0) {
@@ -576,34 +586,74 @@ export class AnthropicAIService implements AIService {
         cacheWriteTokenPrice: number,
         cacheHitTokenPrice: number
     } {
-        const modelTokens: Record<string, {
-            inputTokenPrice: number,
-            outputTokenPrice: number,
-            cacheWriteTokenPrice: number,
-            cacheHitTokenPrice: number
-        }> = {
-            "claude-3-5-sonnet-20240620": {
+        if (
+            model === "claude-opus-4-7"
+            || model === "claude-opus-4-6"
+            || model === "claude-opus-4-6-20260115"
+            || model === "claude-opus-4-5"
+            || model === "claude-opus-4-5-20251015"
+        ) {
+            return {
+                inputTokenPrice: 5 / 1000000,
+                outputTokenPrice: 25 / 1000000,
+                cacheWriteTokenPrice: 6.25 / 1000000,
+                cacheHitTokenPrice: 0.5 / 1000000,
+            };
+        }
+
+        if (model === "claude-opus-4-20250514" || model === "claude-3-opus-20240229") {
+            return {
+                inputTokenPrice: 15 / 1000000,
+                outputTokenPrice: 75 / 1000000,
+                cacheWriteTokenPrice: 18.75 / 1000000,
+                cacheHitTokenPrice: 1.5 / 1000000,
+            };
+        }
+
+        if (
+            model === "claude-sonnet-4-6"
+            || model === "claude-sonnet-4-6-20260115"
+            || model === "claude-sonnet-4-5"
+            || model === "claude-sonnet-4-5-20250929"
+            || model === "claude-sonnet-4-20250514"
+            || model === "claude-3-7-sonnet-latest"
+            || model === "claude-3-5-sonnet-20240620"
+        ) {
+            return {
                 inputTokenPrice: 3 / 1000000,
                 outputTokenPrice: 15 / 1000000,
                 cacheWriteTokenPrice: 3.75 / 1000000,
                 cacheHitTokenPrice: 0.3 / 1000000,
-            },
-            "claude-3-opus-20240229": {
-                inputTokenPrice: 15 / 1000000,
-                outputTokenPrice: 75 / 1000000,
-                cacheWriteTokenPrice: 15 / 1000000,
-                cacheHitTokenPrice: 75 / 1000000,
-            },
-            "claude-3-haiku-20240307": {
+            };
+        }
+
+        if (model === "claude-haiku-4-5" || model === "claude-haiku-4-5-20251001") {
+            return {
+                inputTokenPrice: 1 / 1000000,
+                outputTokenPrice: 5 / 1000000,
+                cacheWriteTokenPrice: 1.25 / 1000000,
+                cacheHitTokenPrice: 0.1 / 1000000,
+            };
+        }
+
+        if (model === "claude-3-5-haiku-latest") {
+            return {
+                inputTokenPrice: 0.8 / 1000000,
+                outputTokenPrice: 4 / 1000000,
+                cacheWriteTokenPrice: 1 / 1000000,
+                cacheHitTokenPrice: 0.08 / 1000000,
+            };
+        }
+
+        if (model === "claude-3-haiku-20240307") {
+            return {
                 inputTokenPrice: 0.25 / 1000000,
                 outputTokenPrice: 1.25 / 1000000,
-                cacheWriteTokenPrice: 0.25 / 1000000,
-                cacheHitTokenPrice: 1.25 / 1000000,
-            },
+                cacheWriteTokenPrice: 0.3 / 1000000,
+                cacheHitTokenPrice: 0.03 / 1000000,
+            };
         }
-        if (modelTokens[model]) {
-            return modelTokens[model];
-        }
+
         return { inputTokenPrice: 0, outputTokenPrice: 0, cacheWriteTokenPrice: 0, cacheHitTokenPrice: 0 };
     }
 }

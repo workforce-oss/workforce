@@ -107,7 +107,17 @@ export class OAuth2Server {
 
 
     validateRedirectUri = (req: express.Request, redirect_uri: string) => {
-        return redirect_uri.startsWith(`${req.protocol}//${req.hostname}/`) || redirect_uri.startsWith(`${req.protocol}//${req.hostname}:`) || redirect_uri === `${req.protocol}//${req.hostname}` || redirect_uri.startsWith(`http://localhost`) || redirect_uri.startsWith(`vscode://`);
+        try {
+            const callback = new URL(redirect_uri);
+            if (callback.username || callback.password) return false;
+            if (callback.protocol === "vscode:") return true;
+            if (!["http:", "https:"].includes(callback.protocol)) return false;
+            if (["localhost", "127.0.0.1", "[::1]"].includes(callback.hostname)) return true;
+            const issuer = new URL(Configuration.OAuth2IssuerUri || this.createIssuerUri(req));
+            return callback.origin === issuer.origin || callback.origin === new URL(Configuration.LocalAuthLoginUrl, issuer).origin;
+        } catch {
+            return false;
+        }
     }
 
     validateParams = ({ client_id, redirect_uri, response_type, scope, }: { client_id: string, redirect_uri: string, response_type: string, scope: string, state: string, code_challenge: string, code_challenge_method: string }) => {
@@ -154,11 +164,13 @@ export class OAuth2Server {
     base64url = (base64: string) => base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 
     createIssuerUri = (req: express.Request) => {
-        let host = req.headers.host;
-        if (!host) {
-            host = req.headers.Host as string;
-        }
-        return `${req.protocol}://${host}${req.baseUrl}`;
+        return Configuration.OAuth2IssuerUri || `${req.protocol}://${req.get("host")}${req.baseUrl}`;
+    }
+
+    private loginPage(req: express.Request, state: string) {
+        const page = new URL(Configuration.LocalAuthLoginUrl, this.createIssuerUri(req));
+        page.searchParams.set("state", state);
+        return page;
     }
 
     bcryptHash = async (data: string) => {
@@ -243,7 +255,9 @@ export class OAuth2Server {
 
                 this.logger.debug(`set data for state ${state}: ${JSON.stringify({ client_id, redirect_uri, scope, code_challenge, code_challenge_method })}`);
 
-                res.status(302).redirect(`${Configuration.LocalAuthLoginUrl}?state=${state}&redirect_uri=${redirect_uri}`);
+                const page = this.loginPage(req, state);
+                page.searchParams.set("redirect_uri", redirect_uri);
+                res.redirect(302, page.href);
             }
         ],
         login: [
@@ -251,13 +265,28 @@ export class OAuth2Server {
             async (req: express.Request, res: express.Response) => {
                 const { username, password, state } = req.body as Record<string, string>;
 
+                const rejectLogin = (error: "credentials" | "expired") => {
+                    if (req.body.login_view === "excelsior") {
+                        const page = this.loginPage(req, state || "");
+                        page.searchParams.set("error", error);
+                        res.redirect(303, page.href);
+                    } else {
+                        res.status(400).json({ error: "invalid_request" });
+                    }
+                };
+                const currentState = state && await this.dataCache.get(state);
+                if (!currentState || !currentState.redirect_uri || currentState.code) {
+                    rejectLogin("expired");
+                    return;
+                }
+
                 const identity = await LocalIdentityDb.findOne({ where: { username } }).catch((e) => {
                     this.logger.error(`Error getting local identity: ${e}`);
                     return undefined;
                 });
                 if (!identity) {
                     this.logger.debug(`Identity not found: ${username}`);
-                    res.status(400).send({ error: 'invalid_request' });
+                    rejectLogin("credentials");
                     return;
                 }
 
@@ -268,7 +297,7 @@ export class OAuth2Server {
 
                 if (!user) {
                     this.logger.debug(`User not found: ${identity.username}`);
-                    res.status(400).send({ error: 'invalid_request' });
+                    rejectLogin("credentials");
                     return;
                 }
 
@@ -276,17 +305,11 @@ export class OAuth2Server {
 
                 if (!passwordValid) {
                     this.logger.debug(`Password invalid: ${username}`);
-                    res.status(400).send({ error: 'invalid_request' });
+                    rejectLogin("credentials");
                     return;
                 }
 
                 const code = this.generateAuthorizationCode();
-                const currentState = await this.dataCache.get(state);
-                if (!currentState) {
-                    this.logger.debug(`State not found: ${state}`);
-                    res.status(400).send({ error: 'invalid_request' });
-                    return;
-                }
                 await this.dataCache.set(code, {
                     ...currentState,
                     userId: user.id,
@@ -295,8 +318,10 @@ export class OAuth2Server {
                 });
                 this.logger.debug(`set data for state ${state}: ${JSON.stringify({ ...currentState, userId: user.id, code })}`);
 
-                const queryChar = currentState.redirect_uri.includes('?') ? '&' : '?';
-                res.status(302).redirect(`${currentState.redirect_uri}${queryChar}code=${code}&state=${state}`);
+                const callback = new URL(currentState.redirect_uri);
+                callback.searchParams.set("code", code);
+                callback.searchParams.set("state", state);
+                res.redirect(302, callback.href);
             }
         ],
         discovery: [

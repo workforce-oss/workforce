@@ -11,7 +11,7 @@ export class OpenAIVoiceInterface {
 
     constructor(api: NativeChatSocketAPI, metadata: OpenAIServiceMetadata) {
         this.metadata = metadata;
-        WebRtcService.init(api).then((data) => {
+        WebRtcService.init(api, metadata).then((data) => {
             if (!WebRtcService.dc) {
                 console.error("WebRTC Datachannel not present")
                 return
@@ -19,6 +19,7 @@ export class OpenAIVoiceInterface {
             this.openAIService = new OpenAIService(api, WebRtcService.dc, metadata);
             WebRtcService.addHandler(this.openAIService.handleEvent.bind(this.openAIService))
             this.metadata.workerId = data.workerId;
+            this.metadata.taskExecutionId = data.sessionId;
             this.outputStream = WebRtcService.outputStream;
             this.inputStream = WebRtcService.inputStream;
         }).catch(e => {
@@ -39,13 +40,13 @@ export class OpenAIVoiceInterface {
     }
 
     public muteOutput() {
-        if (this.outputStream?.getAudioTracks().length > 1) {
+        if (this.outputStream?.getAudioTracks().length > 0) {
             this.outputStream.getAudioTracks()[0].enabled = false;
         }
     }
 
     public unMuteOutput() {
-        if (this.outputStream?.getAudioTracks().length > 1) {
+        if (this.outputStream?.getAudioTracks().length > 0) {
             this.outputStream.getAudioTracks()[0].enabled = true;
         }
     }

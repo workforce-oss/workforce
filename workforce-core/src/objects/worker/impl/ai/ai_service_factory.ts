@@ -1,5 +1,5 @@
 import { WorkerConfig } from "../../model.js";
-import { anthropicModels, googleModels, mockModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
+import { anthropicModels, googleModels, groqModels, subscriptionModels, mockModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
 import { AIService } from "./ai_service.js";
 import { AnthropicAIService } from "./anthropic_service.js";
 import { GoogleAIService } from "./google_service.js";
@@ -7,8 +7,17 @@ import { MockAIService } from "./mockai_service.js";
 import { OpenAIRealtimeService } from "./openai_realtime_service.js";
 import { OpenAIService } from "./openai_service.js";
 
+import { SubscriptionService } from "./subscription_service.js";
+
 export class AIServiceFactory {
     static create(config: WorkerConfig): AIService {
+        const model = config.variables?.model;
+        if (typeof model === "string" && Object.hasOwn(subscriptionModels, model)) {
+            return new SubscriptionService(config, subscriptionModels[model as keyof typeof subscriptionModels]);
+        }
+        if (groqModels.includes(model as string)) {
+            return new OpenAIService(config, "https://api.groq.com/openai/v1");
+        }
         if (config.variables?.model && openAIModels.includes(config.variables.model as string)) {
             return new OpenAIService(config);
         } else if (config.variables?.model && openAIRealtimeModels.includes(config.variables.model as string)) {
@@ -20,7 +29,7 @@ export class AIServiceFactory {
         } else if (config.variables?.model && mockModels.includes(config.variables.model as string)) {
             return new MockAIService();
         } else {
-            throw new Error(`Unknown AI service type: ${config.type}`);
+            throw new Error(`Unknown AI worker model: ${String(model)}`);
         }
     }
 }

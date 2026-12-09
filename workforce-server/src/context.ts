@@ -11,6 +11,7 @@ import { BaseComponent } from "./components/base.js";
 import { ComponentFactory } from "./components/factory.js";
 import { WorkforceComponent, workforceComponentTypes } from "./components/model.js";
 import bcrypt from "bcryptjs";
+import { join } from "node:path";
 
 export class ServerContext {
     __dirname: string;
@@ -102,7 +103,7 @@ export class ServerContext {
         });
     }
 
-    async init(): Promise<void> {
+    async init(personalUiDirectory?: string): Promise<void> {
         if (Configuration.EnvName === "e2e") {
             await this.sequelize.sync({ force: true });
         } else {
@@ -125,6 +126,16 @@ export class ServerContext {
 
         const app = expressWs(express() as unknown as expressWs.Application).app as unknown as Application & expressWs.WithWebsocketMethod;
 
+        if (personalUiDirectory) {
+            // Mirror the local reverse proxy's public paths, including WebSocket upgrades.
+            app.use((req, _res, next) => {
+                if (req.url.startsWith("/workforce-api/")) req.url = req.url.slice("/workforce-api".length);
+                next();
+            });
+            app.use("/excelsior", express.static(personalUiDirectory));
+            app.get("/excelsior/login", (_req, res) => res.sendFile(join(personalUiDirectory, "index.html")));
+            app.get("/", (_req, res) => res.redirect("/excelsior/"));
+        }
 
         for (const [key, value] of Object.entries(this.httpRoutes)) {
             this.logger.info(`Adding route: ${key}`);
@@ -160,7 +171,7 @@ export class ServerContext {
             process.exit(0);
         });
 
-        app.listen(Configuration.Port, () => {
+        app.listen({ port: Configuration.Port, host: personalUiDirectory ? "127.0.0.1" : undefined }, () => {
             Logger.getInstance("WorkforceServer").info(`Workforce Server listening on port ${Configuration.Port}`);
         });
 

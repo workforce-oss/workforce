@@ -10,12 +10,15 @@
     "node": ">=20.11.0"
   },
   "scripts": {
+    "start:personal": "node scripts/personal.mjs",
     "start": "node index.js",
-    "start:local": "tsc && NODE_ENV=local node dist/index.js",
-    "build": "tsc",
+    "start:local": "npm run build && NODE_ENV=local node dist/index.js",
+    "build": "tsc && node scripts/pack-agent.mjs",
+    "prepackage": "node scripts/pack-agent.mjs",
+    "pretest:e2e": "node scripts/pack-agent.mjs",
     "package": "esbuild --bundle src/index.ts --outfile=dist/index.mjs --format=esm --platform=node --target=node18 --external:aws-sdk --external:nock --external:mock-aws-s3 --loader:.html=text --banner:js='import { createRequire as topLevelCreateRequire } from \"module\";\n const require = topLevelCreateRequire(import.meta.url);'",
     "test:e2e": "tests/e2e.sh",
-    "test": "env TS_NODE_COMPILER_OPTIONS='{\"module\": \"commonjs\" }' mocha -r ts-node/register 'tests/**/*.ts'"
+    "test": "npm run test:e2e"
   },
   "nyc": {
     "extends": "@istanbuljs/nyc-config-typescript",

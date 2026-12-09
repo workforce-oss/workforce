@@ -1,46 +1,25 @@
-const puppeteer = require('puppeteer');
+const { setTimeout: delay } = require('node:timers/promises');
 
-(async () => {
-    // get args from command line
-    const args = process.argv.slice(2);
-    console.log(args);
-    let serverBasePath = '';
-    // if "--server-base-path" is provided, set the server base path
-    if (args[0] === '--server-base-path') {
-        serverBasePath = args[1];
-    }
-    const browser = await puppeteer.launch({args: ['--no-sandbox']});
+async function openWorkspace(browser, basePath = '') {
     const page = await browser.newPage();
-
-    await page.goto('http://localhost:3000' + serverBasePath);
-
+    const url = new URL('http://localhost:3000');
+    url.pathname = basePath;
     await page.setViewport({ width: 1080, height: 1024 });
+    await page.goto(url.href, { waitUntil: 'domcontentloaded' });
+    return page;
+}
 
-    // //wait for an anchor with the text Yes inside of a div with class dialog-buttons
-    // try {
-    // const div = await page.waitForSelector("//div[@class='dialog-buttons']/a[contains(text(), 'Yes')]", {timeout: 30000});
-    // const anchor = await page.waitForSelector("::-p-text('Yes')", {timeout: 30000});
-
-    // // //click the anchor
-
-    // await anchor.click();
-    // } catch (error) {
-    //     console.log('Timeout Error: no workspace trust dialog button found in 30 seconds');
-    // }
-    // wait for 10 seconds
+async function main() {
+    const args = process.argv.slice(2);
+    const index = args.indexOf('--server-base-path');
+    const browser = await require('puppeteer').launch({ args: ['--no-sandbox'] });
     try {
-        await page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 60000 });
-    } catch (error) {
-        console.log('Timeout Error: Networkidle2 not reached in 60 seconds');
+        await openWorkspace(browser, index < 0 ? '' : args[index + 1]);
+        await delay(60 * 60 * 1000);
+    } finally {
+        await browser.close();
     }
+}
 
-    console.log('Page loaded');
-
-    // while (true) {
-    //     const a = await page.waitForSelector("::-p-text('Yes')", {time});
-    //     await a.click();
-    // }
-    
-    const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-    await wait(1000*60*60) // wait for an hour
-})();
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
+module.exports = { openWorkspace };

@@ -173,6 +173,14 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 		parentTaskExecutionId?: string
 	}): Promise<void> {
 		const { taskId, users, taskExecutionId, inputs, channelId, parentTaskExecutionId } = args;
+        if (process.env.WORKFORCE_PERSONAL_WORKER_ID && !parentTaskExecutionId) {
+            const channel = channelId && BrokerManager.channelBroker.getObject(channelId);
+            if (!channel || channel.config.type !== "native-channel" || users.length !== 1 ||
+                users[0] !== process.env.WORKFORCE_PERSONAL_USER_ID) {
+                throw new Error("Start personal workflows through the owner's authenticated native chat.");
+            }
+        }
+
 		this.logger.debug(
 			`Executing task ${taskId} with execution id ${taskExecutionId} and inputs ${JSON.stringify(inputs)}`
 		);

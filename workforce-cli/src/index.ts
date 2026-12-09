@@ -1,6 +1,7 @@
 import { Command } from "commander";
 import pkg from "figlet";
-import { resourceTypes } from "workforce-core/model";
+import { resourceTypes } from "./commands/base.js";
+import { registerWorkflowCommands } from "./workflow/commands.js";
 import { deleteResource, getResource, listResources } from "./commands/api.js";
 import { config, configKeys } from "./commands/config.js";
 import { login } from "./commands/login.js";
@@ -8,7 +9,7 @@ import { push } from "./commands/push.js";
 import { excelsiorLinks } from "./commands/excelsior.js";
 
 const { textSync } = pkg;
-console.log(textSync('Workforce'));
+if (process.stdout.isTTY) console.error(textSync('Workforce'));
 
 const cli = new Command();
 
@@ -42,7 +43,7 @@ const listCommands = cli
 .argument("<type>", typeString)
 .option("-a, --api [url]", apiString, process.env.WORKFORCE_API_URL)
 .option("-o, --org [org]", orgString, process.env.WORKFORCE_ORG_ID)
-.option("-f, --flow [flow]", "Flow ID, required for some resource types")
+.option("-f, --flow [flow]", "Flow id or name, required for some resource types")
 
 listCommands.action(listResources);
 
@@ -50,9 +51,10 @@ const getCommands = cli
 .command("get")
 .description("Get a resource")
 .argument("<type>", typeString)
-.argument("<id>", "ID of the resource to get")
+.argument("<id>", "ID or name of the resource to get")
 .option("-a, --api [url]", apiString, process.env.WORKFORCE_API_URL)
 .option("-o, --org [org]", orgString, process.env.WORKFORCE_ORG_ID)
+.option("-f, --flow [flow]", "Flow id or name, required for some nested resource types")
 
 getCommands.action(getResource);
 
@@ -60,9 +62,10 @@ const deleteCommands = cli
 .command("delete")
 .description("Delete a resource")
 .argument("<type>", typeString)
-.argument("<id>", "ID of the resource to delete")
+.argument("<id>", "ID or name of the resource to delete")
 .option("-a, --api [url]", apiString, process.env.WORKFORCE_API_URL)
 .option("-o, --org [org]", orgString, process.env.WORKFORCE_ORG_ID)
+.option("-f, --flow [flow]", "Flow id or name, required for some nested resource types")
 
 deleteCommands.action(deleteResource);
 
@@ -81,10 +84,14 @@ const excelsiorCommand = cli
 .command("excelsior")
 .alias("exl")
 .description("Generate Excelsior links for channels")
-.option("-f, --flow <flow>", "Flow ID")
+.option("-f, --flow <flow>", "Flow id or name")
 .option("-a, --api [url]", apiString, process.env.WORKFORCE_API_URL)
 .option("-o, --org [org]", orgString, process.env.WORKFORCE_ORG_ID)
 
 excelsiorCommand.action(excelsiorLinks);
 
-cli.parse();
+registerWorkflowCommands(cli);
+cli.parseAsync().catch((error: Error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+});

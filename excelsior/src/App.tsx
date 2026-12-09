@@ -32,13 +32,13 @@ const taskExecutionSelector = (state: TaskExecutionDataState) => {
     };
 }
 
-const sessionId = uuidv4();
+const sessionId = new URLSearchParams(window.location.search).get("threadId") || uuidv4();
 let orgId = '5104753b-89e5-42c6-9f63-23140029aa50';
 let channelId = 'f45dacdc-76fc-4fb1-88ed-71d8895e4c52';
 let anonymous = 'false';
-const workforceUrl = 'http://localhost:8084';
-const workforceSocketUrl = 'ws://localhost:8084';
-const workforceAuthUrl = 'http://localhost:8084/insecure';
+const workforceUrl = new URL(process.env.REACT_APP_WORKFORCE_API_URL || (process.env.NODE_ENV === "development" ? "http://localhost:8084/workforce-api" : "/workforce-api"), window.location.origin).origin;
+const workforceSocketUrl = workforceUrl.replace(/^http/, "ws");
+const workforceAuthUrl = process.env.REACT_APP_WORKFORCE_AUTH_URL || workforceUrl + "/insecure";
 
 const App = () => {
 
@@ -253,7 +253,7 @@ const App = () => {
 
     return (
         <div className="flex flex-col h-screen max-h-screen w-full text-text-100">
-            <nav className="z-20 h-screen max-md:pointer-events-auto max-md:fixed disable:pointer-events" />
+            <nav><a className="px-4 py-2 underline" href={`?view=coding&orgId=${orgId}`}>Coding sessions</a><a className="px-4 py-2 underline" href={`?orgId=${orgId}&channelId=${channelId}`}>Channel inbox</a></nav>
             <div className="min-h-full w-full min-w-0 flex-1">
                 <div className="flex h-screen w-full flex-col overflow-hidden">
                     <div className={`sticky top-0 flex h-14 items-center gap-3 bg-bg-100 transition-[margin,height,width] ease-in-out duration-1000 ${cleanHeaderClasses}`}>

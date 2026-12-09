@@ -29,7 +29,7 @@ export class OpenAIService {
     // Server Messages
 
     handleEvent(event: any) {
-        if (event.type === "conversation.item.input_audio.transcript.completed") {
+        if (event.type === "conversation.item.input_audio_transcription.completed" || event.type === "conversation.item.input_audio.transcript.completed") {
             this.handleUserMessage(event);
             return;
         }
@@ -65,7 +65,7 @@ export class OpenAIService {
 
         for (const item of event.response.output) {
             if (item.type === "message" && item.content?.length > 0) {
-                message.text = item.content[0].text ?? item.content[0].transcript;
+                message.text += item.content.map(part => part.text ?? part.transcript ?? "").join("");
             }
             if (item.type === "function_call") {
                 if (!message.toolCalls) {
@@ -95,7 +95,7 @@ export class OpenAIService {
 
     updateSession(session: Session) {
         const event: UpdateSession = {
-            event_id: Date.now().toString(),
+            event_id: uuidv4(),
             type: "session.update",
             session
         }
@@ -125,7 +125,7 @@ export class OpenAIService {
             }
             for (const tc of message.toolCalls) {
                 const item: ConversationItem = {
-                    id: Date.now().toString(),
+                    id: uuidv4(),
                     type,
                     call_id: tc.call_id,
                 }
@@ -142,11 +142,11 @@ export class OpenAIService {
 
         if (message.text) {
             const item: ConversationItem = {
-                id: Date.now().toString(),
+                id: uuidv4(),
                 type: "message",
                 role: "user",
                 content: [{
-                    type: "text",
+                    type: "input_text",
                     text: message.text
                 }]                
             }
@@ -156,7 +156,7 @@ export class OpenAIService {
 
         for (const item of items) {
             const event: CreateConversationItem = {
-                event_id: Date.now().toString(),
+                event_id: uuidv4(),
                 item,
                 type: "conversation.item.create",
             }
@@ -170,7 +170,7 @@ export class OpenAIService {
 
     private runInference() {
         const event: CreateResponse = {
-            event_id: Date.now().toString(),
+            event_id: uuidv4(),
             type: "response.create"
         }
 

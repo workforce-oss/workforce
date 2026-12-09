@@ -11,6 +11,9 @@ export class WorkforceSocketService {
     scmProvider: GitProvider;
     channel: vscode.OutputChannel;
     url: string;
+    private reconnectTimer?: ReturnType<typeof setTimeout>;
+    private isDisposed: boolean = false;
+    private isConnecting: boolean = false;
 
     constructor(url: string, codingService: CodingService, channel: vscode.OutputChannel, scmProvider: GitProvider) {
         this.channel = channel;
@@ -27,15 +30,21 @@ export class WorkforceSocketService {
     }
 
     connect(): void {
+        if (this.isDisposed || this.isConnecting) {
+            return;
+        }
+        if (this.socket && (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
         this.channel.appendLine('connect');
+        this.isConnecting = true;
         try {
             this.socket = new WebSocket(this.url);
             this.init();
         } catch (err) {
+            this.isConnecting = false;
             this.channel.appendLine('Error: ' + err);
-            setTimeout(() => {
-                this.connect();
-            }, 5000);
+            this.scheduleReconnect();
         }
     }
 
@@ -44,6 +53,7 @@ export class WorkforceSocketService {
         const authEnabled = vscode.workspace.getConfiguration('workforce-vscode').get('authEnabled') as boolean;
 
         this.socket?.on('open', () => {
+            this.isConnecting = false;
             this.channel.appendLine('Connected to server');
             if (authEnabled) {
                 Auth.session().then((session) => {
@@ -57,12 +67,13 @@ export class WorkforceSocketService {
             }
         });
         this.socket?.on('close', () => {
+            this.isConnecting = false;
+            this.socket = undefined;
             this.channel.appendLine('Disconnected from server');
-            setTimeout(() => {
-                this.connect();
-            }, 5000);
+            this.scheduleReconnect();
         });
         this.socket?.on('error', (err: Error) => {
+            this.isConnecting = false;
             this.channel.appendLine('Error: ' + err);
         });
         this.socket?.on('message', (msg: string) => {
@@ -223,5 +234,15 @@ export class WorkforceSocketService {
                 handleErrors(err);
             }
         });
+    }
+
+    private scheduleReconnect(): void {
+        if (this.isDisposed || this.reconnectTimer) {
+            return;
+        }
+        this.reconnectTimer = setTimeout(() => {
+            this.reconnectTimer = undefined;
+            this.connect();
+        }, 5000);
     }
 }

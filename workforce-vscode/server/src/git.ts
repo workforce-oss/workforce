@@ -1,89 +1,61 @@
-import { exec } from "child_process";
+import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
+import { promisify } from "node:util";
 import { Configuration } from "./config";
 
-// Our base function is commitAndPush, which should commit, create a branch, and push changes
+const execute = promisify(execFile);
+type GitCallback = (error: Error | null, stdout: string, stderr: string) => void;
 
-export function commitAndPush(args: { message: string, branchName: string, repoName: string }): Promise<string> {
-    let { message, branchName, repoName } = args;
-
-    const repoLocation = `${Configuration.WorkspaceRoot}/${repoName}`;
-    // if branchname does not already end with a timestamp, add one
-    // do this by cheecking if the last 13 characters are numbers
-    if(!/\d{13}$/.test(branchName)) {
-        branchName = `${branchName}-${new Date().getTime()}`;
+async function repository(repoName: string) {
+    const root = await realpath(Configuration.WorkspaceRoot);
+    const directory = await realpath(resolve(root, repoName));
+    const name = relative(root, directory);
+    if (!name || name === ".." || name.startsWith(".." + sep) || isAbsolute(name)) {
+        throw new Error("Select a repository in the workspace.");
     }
-    const completionPromise = new Promise<string>((resolve, reject) => {
-        try {
-            add(repoLocation, (err, stdout, stderr) => {
-                if (err) {
-                    console.error(err);
-                    reject(err);
-                }
-                commit(repoLocation, message, (err, stdout, stderr) => {
-                    console.error(err);
-                    if (err) {
-                        reject(err);
-                    }
-                    checkout(repoLocation, branchName, (err, stdout, stderr) => {
-                        console.error(err);
-                        if (err) {
-                            reject(err);
-                        }
-                        push(repoLocation, branchName, (err, stdout, stderr) => {
-                            console.error(err);
-                            if (err) {
-                                reject(err);
-                            }
-                            resolve(branchName);
-                        });
-                    });
-                });
-            });
-        } catch (err) {
-            reject(err);
-        }
-    });
-    return completionPromise;
+    const { stdout } = await execute("git", ["rev-parse", "--show-toplevel"], { cwd: directory });
+    if (await realpath(stdout.trim()) !== directory) throw new Error("Select the repository root.");
+    return directory;
 }
 
-export function add(repoLocation: string, callBack: (err: any, stdout: string, stderr: string) => void): void {
-    exec(`git add .`, { cwd: repoLocation }, callBack);
+export async function commitAndPush({ message, branchName, repoName }: { message: string; branchName: string; repoName: string }): Promise<string> {
+    const cwd = await repository(repoName);
+    const branch = /\d{13}$/.test(branchName) ? branchName : `${branchName}-${Date.now()}`;
+    await execute("git", ["check-ref-format", "--branch", branch], { cwd });
+    await execute("git", ["checkout", "-b", branch], { cwd });
+    await execute("git", ["add", "."], { cwd });
+    await execute("git", ["commit", "-m", message], { cwd });
+    await execute("git", ["push", "origin", branch], { cwd });
+    return branch;
 }
 
-export function pull(repoLocation: string, branch: string, callBack: (err: any, stdout: string, stderr: string) => void): void {
-    exec(`git pull --no-rebase origin ${branch}`, { cwd: repoLocation }, callBack);
+export async function checkoutBranch({ branchName, repoName }: { branchName: string; repoName: string }): Promise<string> {
+    const cwd = await repository(repoName);
+    await execute("git", ["check-ref-format", "--branch", branchName], { cwd });
+    await execute("git", ["fetch", "origin", branchName], { cwd });
+    const { stdout } = await execute("git", ["branch", "--list", branchName], { cwd });
+    if (stdout.trim()) {
+        await execute("git", ["checkout", branchName], { cwd });
+        await execute("git", ["merge", "--no-edit", "FETCH_HEAD"], { cwd });
+    } else {
+        await execute("git", ["checkout", "-b", branchName, "FETCH_HEAD"], { cwd });
+    }
+    return branchName;
 }
 
-export function commit(repoLocation: string, message: string, callBack: (err: any, stdout: string, stderr: string) => void): void {
-    exec(`git commit -m "${message}"`, { cwd: repoLocation }, callBack);
+export function add(cwd: string, callback: GitCallback): void {
+    execFile("git", ["add", "."], { cwd }, callback);
 }
-
-export function checkoutBranch(args: {branchName: string, repoName: string}): Promise<string> {
-    const { branchName, repoName } = args;
-    const repoLocation = `${Configuration.WorkspaceRoot}/${repoName}`;
-    return new Promise<string>((resolve, reject) => {
-        try {
-            checkout(repoLocation, branchName, (err, stdout, stderr) => {
-                if (err) {
-                    if (!err.message.includes("already exists")) {
-                        reject(err);
-                    }               
-                }
-
-                pull(repoLocation, branchName, (err, stdout, stderr) => {
-                    resolve(branchName);
-                });
-            });
-        } catch (err) {
-            reject(err);
-        }
-    });
+export function pull(cwd: string, branch: string, callback: GitCallback): void {
+    execFile("git", ["pull", "--no-rebase", "--", "origin", branch], { cwd }, callback);
 }
-
-export function checkout(repoLocation: string, branchName: string, callBack: (err: any, stdout: string, stderr: string) => void): void {
-    exec(`git checkout -b ${branchName}`, { cwd: repoLocation }, callBack);
+export function commit(cwd: string, message: string, callback: GitCallback): void {
+    execFile("git", ["commit", "-m", message], { cwd }, callback);
 }
-
-export function push(repoLocation: string, branchName: string, callBack: (err: any, stdout: string, stderr: string) => void): void {
-    exec(`git push origin ${branchName}`, { cwd: repoLocation }, callBack);
+export function checkout(cwd: string, branch: string, callback: GitCallback): void {
+    execFile("git", ["checkout", "-b", branch], { cwd }, callback);
+}
+export function push(cwd: string, branch: string, callback: GitCallback): void {
+    execFile("git", ["push", "--", "origin", branch], { cwd }, callback);
 }

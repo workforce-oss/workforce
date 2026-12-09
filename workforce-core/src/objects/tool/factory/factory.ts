@@ -1,3 +1,4 @@
+import { CollaborationTool } from "../../../collaboration/tool.js";
 import { Tool } from "../base.js";
 import { CodingTool } from "../impl/coding/coding_tool.js";
 import { ExcalidrawTool } from "../impl/excalidraw/excalidraw_tool.js";
@@ -16,6 +17,9 @@ import { ToolConfig } from "../model.js";
 export class ToolFactory {
   static create(config: ToolConfig, onFailure: (objectId: string, error: string) => void): Tool<ToolConfig> {
     switch (config.type) {
+      case "workforce-agent-tool":
+      case "workforce-collaboration-tool":
+        return new CollaborationTool(config, onFailure);
       case "mock-tool":
         return new MockTool(config, onFailure);
       case "web-service-tool":

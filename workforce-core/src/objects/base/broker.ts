@@ -2,7 +2,6 @@ import { Subscription } from "rxjs";
 import { CredentialHelper } from "../credential/helper.js";
 import { BaseConfig } from "./model.js";
 import _ from "lodash";
-import { ObjectFactory } from "./factory/object_factory.js";
 import { Logger } from "../../logging/logger.js";
 import { BaseObject } from "./base.js";
 import { FlowDb } from "../flow/db.js";
@@ -131,6 +130,7 @@ export abstract class BaseBroker<TConfig extends BaseConfig, T extends BaseObjec
 					});
 			}
 
+			const { ObjectFactory } = await import("./factory/object_factory.js");
 			const newObject = ObjectFactory.create<TConfig, T>(merged, this.objectType, this.onFailure.bind(this));
 			await this.register(newObject);
 			CustomMetrics.getInstance().setMetricObjectCount(this.objectType, config.type, getSubtypeCount(this.objects, config.type));

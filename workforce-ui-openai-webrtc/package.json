@@ -11,8 +11,9 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc",
-    "test": "env TS_NODE_COMPILER_OPTIONS='{\"module\": \"commonjs\" }' mocha -r ts-node/register 'tests/**/*.ts'",
-    "test:coverage": "nyc npm run test"
+    "test": "node --test tests/*.test.mjs",
+    "test:coverage": "nyc npm run test",
+    "pretest": "npm run build"
   },
   "nyc": {
     "extends": "@istanbuljs/nyc-config-typescript",

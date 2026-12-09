@@ -68,7 +68,7 @@ export class Configuration {
     }
 
     static get LocalAuthLoginUrl(): string {
-        return this.getProcess()?.LOCAL_AUTH_LOGIN_URL ?? "http://localhost:3000/workforce-ui/login";
+        return this.getProcess()?.LOCAL_AUTH_LOGIN_URL ?? "http://localhost:3002/login";
     }
 
     static get OAuth2IssuerUri(): string {

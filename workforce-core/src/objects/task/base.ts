@@ -13,17 +13,13 @@ export abstract class Task extends BaseObject<TaskConfig> {
 
     // variables are in the form of {{variable}}
     templateVars(template: string, inputs: Record<string, string>): string {
-        let output = template;
-        if (output === undefined || output === null || output === "") {
-            return output;
+        if (template === undefined || template === null || template === "") {
+            return template;
         }
         if (typeof template !== "string") {
             throw new Error(`Template must be a string, got ${typeof template}`);
         }
-        for (const [key, value] of Object.entries(inputs)) {
-            output = output.replace(`{{${key}}}`, value);
-        }
-        return output;
+        return template.replace(/{{([^{}]+)}}/g, (match, key: string) => Object.hasOwn(inputs, key) ? inputs[key] : match);
     }
 
 

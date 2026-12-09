@@ -7,7 +7,7 @@
         "start": "node index.js",
         "start:local": "NODE_ENV=local npx ts-node src/index.ts",
         "package": "webpack --mode production --devtool hidden-source-map",
-        "test": "env TS_NODE_COMPILER_OPTIONS='{\"module\": \"commonjs\" }' mocha -r ts-node/register 'tests/**/*.ts'"
+        "test": "node --require ts-node/register --test tests/*.test.cjs"
     },
     "dependencies": {
         "body-parser": "^1.20.2",

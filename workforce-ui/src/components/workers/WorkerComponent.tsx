@@ -72,6 +72,7 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 		setCredentialList(credentials.filter((credential) => workerTypes.includes(credential.type as WorkerType)));
 	}, [credentials]);
 
+	const usesSubscription = String(details.variables?.model).startsWith("subscription-");
 	return (
 		<Accordion expanded={expanded} onChange={() => setExpanded(!expanded)}>
 			<AccordionSummary expandIcon={<ExpandMore />}>
@@ -113,7 +114,9 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 					</Grid>
 					<Grid item xs={6}>
 						<TextField
-							label="Integration"
+							label="Provider credential"
+                            disabled={usesSubscription}
+                            helperText={usesSubscription ? "Uses the signed-in CLI on your personal engine." : undefined}
 							select
 							style={{
 								minWidth: 235,
@@ -122,11 +125,12 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							onChange={(e) => {
 								setDetails({
 									...details,
-									credential: e.target.value as string,
+									credential: e.target.value || undefined,
 								});
 							}}
 						>
-							{credentialList.map((credential) => (
+							<MenuItem value="">None</MenuItem>
+                            {credentialList.map((credential) => (
 								<MenuItem key={credential?.name} value={credential?.name}>
 									{credential?.name}
 								</MenuItem>
@@ -136,9 +140,9 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 					<Grid item xs={6}>
 						<div className="flex flex-row justify-between items-center">
 							<TextField
-								label="WIP Limit"
+								label="Concurrent task limit"
 								type="number"
-								value={details.wipLimit}
+								value={details.wipLimit ?? 1}
 								onChange={(e) => {
 									setDetails({
 										...details,
@@ -157,6 +161,7 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							onPropertyChange={(name, newValue) => {
 								setDetails({
 									...details,
+                                    ...(name === "model" && String(newValue).startsWith("subscription-") ? { credential: undefined } : {}),
 									variables: {
 										...details.variables,
 										[name]: newValue,
@@ -171,7 +176,7 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 						<b>Channel Tokens</b>
 					</Grid>
 					{channelTypes
-						.filter((channelType) => !channelType.startsWith("mock") && !channelType.startsWith("custom"))
+						.filter((channelType) => !channelType.startsWith("mock") && channelType !== "native-channel" && !channelType.startsWith("custom"))
 						.map((channelType) => (
 							<Grid item xs={12} key={channelType}>
 								<TextField

@@ -1,3 +1,5 @@
+import type { InboxItem } from "../../../../collaboration/model.js";
+import { Configuration } from "../../../../config/configuration.js";
 import { Subscription } from "rxjs";
 import { Logger } from "../../../../logging/logger.js";
 import { WebhookAuthClaimsValidation, WebhookRoute, WebhookRouteManager } from "../../../../manager/webhook_route_manager.js";
@@ -19,6 +21,17 @@ export class NativeChannel extends Channel {
     subscription?: Subscription;
     voiceInterface?: NativeChannelVoiceInterface;
     ensureRouteDaemon?: NodeJS.Timeout;
+    private readonly personalEngine = Boolean(process.env.WORKFORCE_PERSONAL_WORKER_ID);
+
+    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+        if (this.personalEngine && item.sender !== process.env.WORKFORCE_PERSONAL_USER_ID) throw new Error("Personal channel owner required.");
+        const threadId = item.threadId || item.id;
+        const manager = await WebhookRouteManager.getInstance();
+        manager.sendWebhookEvent({ orgId: this.config.orgId, objectId: this.config.id!,
+            path: this.webhookPath, clientId: threadId,
+            body: { senderId: item.sender, text: item.text, threadId, timestamp: Date.now(), messageId: item.id, final_part: true } });
+        return { threadId };
+    }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
         super(config, onFailure);
@@ -29,15 +42,18 @@ export class NativeChannel extends Channel {
             claims = jsonParse<Record<string, WebhookAuthClaimsValidation>>(config.variables?.oauth2_claims as string);
         }
 
+        if (this.personalEngine && !process.env.WORKFORCE_PERSONAL_USER_ID) {
+            throw new Error("Set WORKFORCE_PERSONAL_USER_ID for the personal engine.");
+        }
         this.webhookRoute = {
             objectId: config.id!,
             path: this.webhookPath,
             orgId: config.orgId,
             authOptions: {
-                authRequired: !config.variables?.anonymous_access,
-                issuerBaseURL: config.variables?.oauth2_issuer_uri as string | undefined,
-                audience: config.variables?.oauth2_audience as string | undefined,
-                claims
+                authRequired: this.personalEngine || !config.variables?.anonymous_access,
+                issuerBaseURL: this.personalEngine ? Configuration.OAuth2IssuerUri : (config.variables?.oauth2_issuer_uri as string || Configuration.OAuth2IssuerUri),
+                audience: this.personalEngine ? Configuration.OAuth2Audience : (config.variables?.oauth2_audience as string || Configuration.OAuth2Audience),
+                claims: this.personalEngine ? { ...claims, sub: { exact: process.env.WORKFORCE_PERSONAL_USER_ID } } : claims
             },
             client_identifier: "threadId",
             webSocket: true
@@ -65,6 +81,10 @@ export class NativeChannel extends Channel {
                     this.logger.error(`Invalid message received ${event.body as string}`);
                     return;
                 }
+                if (this.personalEngine) {
+                    if (event.authenticatedSubject !== process.env.WORKFORCE_PERSONAL_USER_ID) return;
+                }
+                if (event.authenticatedSubject) message.senderId = event.authenticatedSubject;
                 this.handleMessage(message).catch((error) => {
                     this.logger.error(`Error handling message `, error);
                 });
@@ -223,6 +243,7 @@ export class NativeChannel extends Channel {
             manager.sendWebhookEvent({
                 body: {
                     type: "webrtc-session-response",
+                    sessionId: taskExecutionId,
                     ...originalMessageData
                     
                 },

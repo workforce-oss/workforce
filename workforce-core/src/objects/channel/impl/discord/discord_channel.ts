@@ -1,3 +1,4 @@
+import type { InboxItem } from "../../../../collaboration/model.js";
 import { AnyThreadChannel, ChannelType, Client, Events, GatewayIntentBits, Message, MessageType } from "discord.js";
 import { Logger } from "../../../../logging/logger.js";
 import { VariablesSchema } from "../../../base/variables_schema.js";
@@ -11,6 +12,21 @@ export class DiscordChannel extends Channel {
 
     private client: Client;
     private channelId?: string;
+
+    protected async publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+        let target = await this.client.channels.fetch(item.threadId || this.channelId!).catch(() => null);
+        if (!target && item.threadId) {
+            const parent = await this.client.channels.fetch(this.channelId!);
+            if (parent?.type !== ChannelType.GuildText) throw new Error("Discord channel unavailable.");
+            const original = await parent.messages.fetch(item.threadId);
+            target = original.thread ?? await original.startThread({ name: "Excelsior conversation" });
+        }
+        if (!target || (target.id !== this.channelId && !(target.isThread() && target.parentId === this.channelId))
+            || (target.type !== ChannelType.GuildText && !target.isThread())) throw new Error("Discord channel unavailable.");
+        const sent = await target.send({ content: item.text, allowedMentions: { parse: [] } });
+        if (target.isThread()) return { threadId: target.id, remoteId: sent.id };
+        return { threadId: (await sent.startThread({ name: "Excelsior conversation" })).id, remoteId: sent.id };
+    }
 
     constructor(config: ChannelConfig, onFailure: (objectId: string, error: string) => void) {
         super(config, onFailure);
@@ -37,9 +53,10 @@ export class DiscordChannel extends Channel {
             this.logger.info("Discord client is ready");
         });
 
-        this.client.on(Events.MessageCreate, message => async () => {
+        this.client.on(Events.MessageCreate, async message => {
+            if (message.author.id === this.client.user?.id) return;
             this.logger.debug(`Discord Message: ${JSON.stringify(message)}`);
-            const threadExistsForChannel = await this.dataCache.sessionThreads.has(message.channelId);
+            const threadExistsForChannel = message.channel.isThread() && message.channel.parentId === this.channelId;
             if (message.channelId !== this.channelId && !threadExistsForChannel) {
                 this.logger.debug("Received message from channel", message.channelId, "but expected", this.channelId);
                 return;
@@ -92,11 +109,8 @@ export class DiscordChannel extends Channel {
             return;
         }
 
-        const threadSessionId = await this.dataCache.sessionThreads.get(message.channelId ?? "");
-        if (!threadSessionId) {
-            this.logger.error("Received message from unknown thread");
-            return;
-        }
+        const threadSessionId = await this.dataCache.threadSessions.get(message.channelId ?? "");
+
         this.logger.debug(`DiscordChannel.handleThreadedMessage() message=${JSON.stringify(message)}`);
 
         let workerId = undefined;
@@ -119,7 +133,7 @@ export class DiscordChannel extends Channel {
             senderId: workerId ?? message.author.id,
             users: [message.author.id],
             messageId: message.id,
-            message: message.content,
+            message: message.content || message.attachments.map(file => file.name).join(", "),
             taskExecutionId: threadSessionId,
             channelMessageData: {
                 "thread_id": message.channelId ?? "",
@@ -132,7 +146,7 @@ export class DiscordChannel extends Channel {
 
     //handleChannelMessage creates a new private thread for the worker to respond to the message
     private async handleChannelMessage(message: Message) {
-        if (message.type !== MessageType.Default) {
+        if (message.type !== MessageType.Default && message.type !== MessageType.Reply) {
             this.logger.debug("Ignoring non-default message type", message.type);
             return;
         }
@@ -161,7 +175,7 @@ export class DiscordChannel extends Channel {
                     senderId: workerId ?? message.author.id,
                     users: [message.author.id],
                     messageId: message.id,
-                    message: message.content,
+                    message: message.content || message.attachments.map(file => file.name).join(", "),
                     taskExecutionId: threadSessionId,
                     channelMessageData: {
                         "thread_id": thread.id,
@@ -209,8 +223,8 @@ export class DiscordChannel extends Channel {
         }
 
         this.logger.info("Establishing session for task execution", taskExecutionId);
-        await this.dataCache.sessionThreads.set(threadId, taskExecutionId);
-        await this.dataCache.threadSessions.set(taskExecutionId, threadId);
+        await this.dataCache.sessionThreads.set(taskExecutionId, threadId);
+        await this.dataCache.threadSessions.set(threadId, taskExecutionId);
     }
 
     async message(message: MessageRequest): Promise<void> {
@@ -219,7 +233,7 @@ export class DiscordChannel extends Channel {
             this.logger.error("Discord channel is not initialized");
             throw new Error("Discord channel is not initialized");
         }
-        const threadId = await this.dataCache.threadSessions.get(message.taskExecutionId);
+        const threadId = await this.dataCache.sessionThreads.get(message.taskExecutionId);
         if (!threadId) {
             this.logger.error("No thread found for task execution", message.taskExecutionId);
             throw new Error("No thread found for task execution");

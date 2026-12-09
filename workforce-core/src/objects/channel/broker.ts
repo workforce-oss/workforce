@@ -1,3 +1,4 @@
+import { recordIncoming, deliverQueued } from "../../collaboration/delivery.js";
 import { randomUUID } from "crypto";
 import { Subject, Subscription } from "rxjs";
 import { Logger } from "../../logging/logger.js";
@@ -14,6 +15,9 @@ import { ObjectType } from "../base/factory/types.js";
 export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMessageEvent> {
 	objectType: ObjectType = "channel";
 	logger = Logger.getInstance("ChannelBroker");
+
+	private inboxTimer?: NodeJS.Timeout;
+	private delivering = false;
 
 	private requestSubject = new Subject<MessageRequest>();
 	private messageSubject = new Subject<ChannelMessageEvent>();
@@ -54,7 +58,15 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 			mode
 		});
 
-		return new ChannelBroker(config, requestSubject, messageSubject);
+		const broker = new ChannelBroker(config, requestSubject, messageSubject);
+		broker.inboxTimer = setInterval(() => {
+			if (broker.delivering) return;
+			broker.delivering = true;
+			deliverQueued(broker.objects).catch(() => broker.logger.error("Inbox delivery check failed"))
+				.finally(() => { broker.delivering = false; });
+		}, 1000);
+		broker.inboxTimer.unref();
+		return broker;
 	}
 
 	async register(channel: Channel): Promise<void> {
@@ -67,6 +79,7 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		}
 
 		channel.subscribe((message: ChannelMessageEvent) => {
+			recordIncoming(message, ["slack-channel", "discord-channel"].includes(channel.config.type)).catch(() => this.logger.error("Could not record incoming channel message"));
 			this.channelSubjects.get(channel.config.id!)?.next(message);
 		});
 
@@ -84,38 +97,21 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 		}
 	}
 
-	private handleRequest(request: MessageRequest): void {
-		this.logger.debug(`handleRequest() request=${request.messageId}`);
-		if (this.objects.has(request.channelId)) {
-			this.logger.debug(`handleRequest() request=${request.messageId} matches channelId=${request.channelId}`);
-			ChannelMessageDb.create({
-				id: randomUUID(),
-				channelId: request.channelId,
-				taskExecutionId: request.taskExecutionId,
-				request: jsonStringify(request),
-				status: "awaiting-response",
-			}).then((db) => {
-				if (!db) {
-					throw new Error(`handleRequest() channelId=${request.channelId} db not found`);
-				}
-				this.objects
-					.get(request.channelId)
-					?.message(request)
-					.catch(() => {
-						db.status = "error";
-						db.save().catch((error: Error) => {
-							this.logger.error(`handleRequest() channelId=${request.channelId} error=${error.message}`);
-						});
-					});
-			}).catch((error: Error) => {
-				this.logger.error(`handleRequest() channelId=${request.channelId} error=${error.message}`);
-				throw error;
-			});
-
-		} else {
-			this.logger.debug(
-				`handleRequest() request=${request.messageId} does not match channelId=${request.channelId}`
-			);
+	private async handleRequest(request: MessageRequest): Promise<void> {
+		const channel = this.objects.get(request.channelId);
+		if (!channel) return;
+		try {
+			const threadId = await channel.getThreadId(request.taskExecutionId);
+			const stored = threadId ? { ...request, channelMessageData: { ...request.channelMessageData, threadId } } : request;
+			const db = await ChannelMessageDb.create({ id: randomUUID(), channelId: request.channelId,
+				taskExecutionId: request.taskExecutionId, request: jsonStringify(stored), status: "awaiting-response" });
+			try {
+				await channel.message(request);
+			} catch {
+				await db.update({ status: "error" });
+			}
+		} catch (error) {
+			this.logger.error(`handleRequest() channelId=${request.channelId} error=${(error as Error).message}`);
 		}
 	}
 
@@ -139,6 +135,7 @@ export class ChannelBroker extends BaseBroker<ChannelConfig, Channel, ChannelMes
 	}
 
 	async destroy(): Promise<void> {
+		clearInterval(this.inboxTimer);
 		this.logger.debug(`destroy()`);
 		await Promise.all(Array.from(this.objects.keys()).map((objectId) => this.remove(objectId)));
 		this.channelSubjects.forEach((subscription) => subscription.unsubscribe());

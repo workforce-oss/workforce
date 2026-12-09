@@ -3,34 +3,56 @@ export const mockModels = [
 ]
 
 export const openAIModels = [
+    "gpt-4o",
+    "gpt-4o-mini",
+    "gpt-4-turbo",
+    "gpt-4-0125-preview",
+    "gpt-4.1",
+    "gpt-4.1-mini",
+    "gpt-4.1-nano",
     "gpt-3.5-turbo",
     "gpt-3.5-turbo-instruct",
-    "gpt-3.5-turbo-16k",
-    "gpt-4",
-    "gpt-4-32k",
-    "gpt-4-0125-preview",
-    "gpt-4o"
 ]
 
 export const openAIRealtimeModels = [
-    "gpt-4o-realtime-preview-2024-12-17"
+    "gpt-realtime-1.5",
+    "gpt-realtime-mini",
 ]
 
 export const anthropicModels = [
-    "claude-3-5-sonnet-20240620",
+    "claude-opus-4-7",
+    "claude-sonnet-4-6",
+    "claude-haiku-4-5",
+    "claude-haiku-4-5-20251001",
+    "claude-opus-4-20250514",
+    "claude-sonnet-4-20250514",
     "claude-sonnet-4-5-20250929",
-    "claude-3-opus-20240229",
-    "claude-3-haiku-20240307",
+    "claude-3-7-sonnet-latest",
+    "claude-3-5-haiku-latest",
 ]
 
 export const groqModels = [
-    "llama3-8b-8192",
-    "llama3-70b-8192",
-    "llama2-70b-4096",
-    "mixtral-8x7b-32768",
-    "gemma-7b-it"
+    "groq/compound",
+    "groq/compound-mini",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-32b",
 ]
 
 export const googleModels = [
-    "gemini-1.5-pro"
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-3-pro-preview",
+    "gemini-3-flash-preview",
 ]
+
+export const subscriptionModels = {
+    "subscription-google": "google",
+    "subscription-openai": "openai",
+    "subscription-anthropic": "anthropic",
+} as const;

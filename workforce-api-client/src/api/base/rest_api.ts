@@ -68,11 +68,12 @@ export abstract class RestApi<T, TValidationError> {
             await this.handleErrors(response);
             throw new Error(`Failed to ${method} ${this.resource}`);
         }
+        if (response.status === 204 || response.status === 205) return undefined as RT;
         const json = await response.json().catch(async () => {
             await this.handleErrors(response);
             throw new Error("Failed to parse response");
         })
-        if (json.error) {
+        if (json?.error) {
             throw new Error(json.error);
         }
         return json;

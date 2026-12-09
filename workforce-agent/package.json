@@ -1,0 +1,17 @@
+{
+  "name": "workforce-agent",
+  "version": "0.1.0",
+  "description": "Run interactive Claude Code and Codex sessions for Excelsior",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "workforce-agent": "src/cli.js" },
+  "files": ["src", "NOTICE.md"],
+  "engines": { "node": ">=20.17.0" },
+  "scripts": { "test": "node --test test/*.test.js" },
+  "dependencies": {
+    "@lydell/node-pty": "1.1.0",
+    "@xterm/headless": "5.5.0",
+    "@xterm/addon-serialize": "0.13.0",
+    "ws": "^8.18.0"
+  }
+}

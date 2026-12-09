@@ -1,3 +1,4 @@
+import type { InboxItem } from "../../collaboration/model.js";
 import { RequestHandler } from "express";
 import { Subject, Subscription } from "rxjs";
 import { snakeify } from "../../util/snake.js";
@@ -26,6 +27,21 @@ export abstract class Channel extends BaseObject<ChannelConfig> {
 
     async initializeDataCache(): Promise<void> {
         this._dataCache = await ChannelDataCache.for(this.config.id!);
+    }
+
+    // Adapters return the provider thread identifier after publishing the user's message.
+    protected publishInboxMessage(item: InboxItem): Promise<{ threadId: string; remoteId?: string }> {
+        return Promise.resolve({ threadId: item.threadId || item.id });
+    }
+
+    async sendFromInbox(item: InboxItem) {
+        const receipt = await this.publishInboxMessage(item);
+        const { threadId } = receipt;
+        const taskExecutionId = await this.dataCache.threadSessions.get(threadId);
+        this.subject.next({ channelId: this.config.id!, senderId: item.sender, users: [item.sender],
+            messageId: item.id, message: item.text, taskExecutionId, inboxOrigin: true,
+            channelMessageData: { threadId, thread_ts: threadId, thread_id: threadId } });
+        return receipt;
     }
 
     abstract message(message: MessageRequest): Promise<void>;

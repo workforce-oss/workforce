@@ -159,3 +159,9 @@ export { WorkerChatMessageDb } from "./objects/worker/db.worker_chat_message.js"
 
 export { SkillRouter } from "./objects/worker/api.skill.js";
 export { SkillDb } from "./objects/worker/db.skill.js";
+
+export { InboxEntryDb, FormSecretDb } from "./collaboration/db.js";
+export { InboxRouter } from "./collaboration/api.js";
+export { readPrivateFormValues } from "./collaboration/state.js";
+
+export { CodingAgentDb, CodingAgentsRouter, registerCodingAgent, agentRoles, heartbeatWindow, tokenDigest } from "./coding-agent/api.js";
