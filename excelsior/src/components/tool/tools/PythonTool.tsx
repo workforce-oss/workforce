@@ -3,12 +3,10 @@ import Markdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 
+import codeText from "./pythonTest";
 
-export const PythonToolComponent = (props: {
-    index: number,
-    codeText: string,
-}) => {
-    const { codeText, index } = props;
+export const PythonToolComponent = () => {
+    const index = 0;
     const [waiting, setWaiting] = useState(true);
     const [running, setRunning] = useState(false);
 

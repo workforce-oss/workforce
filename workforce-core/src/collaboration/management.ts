@@ -3,6 +3,7 @@ import { CollaborationTool } from "./tool.js";
 import { InboxEntryDb } from "./db.js";
 import { channelThreads } from "./threads.js";
 import { ChannelMessageDb } from "../objects/channel/db.message.js";
+import { workflowPanel } from "./workflow_panel.js";
 import { workflowView } from "./state.js";
 import { buildWorkflow, type WorkflowOutline } from "../objects/flow/builder.js";
 import { FlowDb } from "../objects/flow/db.js";
@@ -43,6 +44,7 @@ export class WorkflowManagementTool extends CollaborationTool {
             const args = request.toolCall.arguments;
             const targetId = typeof args.id === "string" ? args.id : "";
             let result;
+            let selectedId: string | undefined;
             switch (request.toolCall.name) {
                 case "read_management_thread": {
                     const thread = (await channelThreads(channel, owner)).find(t => t.executionIds.includes(execution.id));
@@ -70,6 +72,7 @@ export class WorkflowManagementTool extends CollaborationTool {
                     break;
                 case "inspect_workflow":
                     result = await workflowView(orgId, targetId);
+                    selectedId = targetId;
                     break;
                 case "create_workflow_draft": {
                     const config = buildWorkflow(args as unknown as WorkflowOutline, orgId);
@@ -77,6 +80,7 @@ export class WorkflowManagementTool extends CollaborationTool {
                     await draft.loadModel(config);
                     await draft.save();
                     result = await workflowView(orgId, draft.id);
+                    selectedId = draft.id;
                     break;
                 }
                 case "set_workflow_status": {
@@ -85,12 +89,15 @@ export class WorkflowManagementTool extends CollaborationTool {
                     const target = await FlowDb.findOne({where: {id: targetId, orgId}});
                     if (!target) throw Error("Workflow unavailable.");
                     if (target.status !== args.status) { target.status = args.status; await target.save(); }
+                    selectedId = target.id;
                     result = {id: target.id, name: target.name, status: target.status};
                     break;
                 }
                 default: throw Error("Unknown workflow operation.");
             }
-            return {...response, success: true, machine_message: JSON.stringify(result)};
+            return {...response, success: true, machine_message: JSON.stringify(result),
+                human_state: request.toolCall.name === "read_management_thread" ? undefined :
+                    workflowPanel(orgId, channel.id, selectedId, request.channelThreadId)};
         } catch (e) {
             return {...response, success: false, machine_message: e instanceof UniqueConstraintError ? "A workflow with that name already exists." : (e as Error).message};
         }

@@ -101,17 +101,28 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
             request: JSON.stringify({message: "Earlier workflow answer", messageId: randomUUID(), senderId: request.workerId})});
         const context = await manage("read_management_thread");
         assert(context.success && JSON.parse(context.machine_message!).some((m: {role: string; text: string}) => m.role === "assistant" && m.text === "Earlier workflow answer"));
+        assert.equal(context.human_state, undefined);
         const outline = { name: "Management draft test", description: "Review a request", steps: [{name:"Review", instruction:"Review the brief."}] };
         const created = await manage("create_workflow_draft", outline);
         assert(created.success, created.machine_message);
         const saved = JSON.parse(created.machine_message!);
         assert.equal(saved.status, "inactive");
+        assert.equal(created.human_state?.type, "workforce-workflow");
+        const selected = new URL(created.human_state!.directUrl!, "http://localhost");
+        assert.equal(selected.searchParams.get("workflowId"), saved.id);
+        assert.equal(selected.searchParams.get("orgId"), org);
+        assert.equal(selected.searchParams.get("channelId"), channel);
         assert.equal((await manage("create_workflow_draft", outline)).success, false);
         for (const status of ["active", "inactive"]) {
             assert.equal((await manage("set_workflow_status", {id: saved.id, status})).success, true);
-            assert.equal(JSON.parse((await manage("inspect_workflow", {id: saved.id})).machine_message!).status, status);
+            const inspected = await manage("inspect_workflow", {id: saved.id});
+            assert.deepEqual(inspected.human_state, created.human_state);
+            assert.equal(JSON.parse(inspected.machine_message!).status, status);
         }
-        assert(JSON.parse((await manage("list_workflows")).machine_message!).some((f: {id: string}) => f.id === saved.id));
+        const list = await manage("list_workflows");
+        assert.equal(list.human_state?.type, "workforce-workflow");
+        assert(!new URL(list.human_state!.directUrl!, "http://localhost").searchParams.has("workflowId"));
+        assert(JSON.parse(list.machine_message!).some((f: {id: string}) => f.id === saved.id));
     } finally {
         if (priorFlow === undefined) delete process.env.WORKFORCE_MANAGEMENT_FLOW_ID; else process.env.WORKFORCE_MANAGEMENT_FLOW_ID = priorFlow;
         if (priorOwner === undefined) delete process.env.WORKFORCE_PERSONAL_USER_ID; else process.env.WORKFORCE_PERSONAL_USER_ID = priorOwner;

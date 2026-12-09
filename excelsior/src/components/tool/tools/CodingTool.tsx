@@ -2,10 +2,26 @@ import { useEffect, useRef, useState } from "react";
 import type { InboxItem } from "workforce-core/model";
 import { Auth } from "workforce-ui-core";
 import ReactMarkdown from "react-markdown";
-import { call } from "../inbox/api";
+import { call } from "../../inbox/api";
+
+import type { ToolProps } from "../ToolProps";
+import { workforceLink } from "./workforceLink";
+
+export function CodingToolComponent({ output }: ToolProps) {
+    const link = workforceLink(output.directUrl ?? "/excelsior/");
+    if (!link) return null;
+    const ids = ["orgId", "channelId", "card"].map(key => link.searchParams.get(key));
+    if (output.name === "Coding task" && ids.every(id => id && /^[a-f0-9-]{36}$/i.test(id))) {
+        const [orgId, channelId, cardId] = ids;
+        const path = `/orgs/${orgId}/inbox/channels/${channelId}/cards/${cardId}`;
+        return <CodingTask key={path} path={path} />;
+    }
+    link.searchParams.set("view", "inbox");
+    return <a className="block p-4 underline" href={link.href}>View {output.name || "card"}</a>;
+}
 
 interface Activity { output: string; workspace: string; agentName: string; updatedAt: string }
-export function CodingTaskOutput({ path }: { path: string }) {
+function CodingTask({ path }: { path: string }) {
     const [item, setItem] = useState<InboxItem>();
     const [activity, setActivity] = useState<Activity | null>(null);
     const [error, setError] = useState("");

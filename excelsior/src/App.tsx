@@ -5,7 +5,7 @@ import { shallow } from "zustand/shallow";
 import { ChannelTree, type WorkspaceChannel } from "./components/task/ChannelTree";
 import { Conversation } from "./components/inbox/Inbox";
 import { call } from "./components/inbox/api";
-import type { InboxItem } from "workforce-core/model";
+import type { InboxItem, ToolCall } from "workforce-core/model";
 import { ChatComponent } from "./components/chat/ChatComponent";
 import { TaskExecutionListComponent } from "./components/task/TaskExecutionListComponent";
 import { ToolOutputComponent } from "./components/tool/ToolOutputComponent";
@@ -79,16 +79,27 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
         const liveIds = new Set(selectedMessages.map(m => m.messageId));
         return [...history.filter(m => !liveIds.has(m.messageId)), ...selectedMessages];
     }, [history, selectedMessages]);
-    const [codingId, setCodingId] = useState<string | null>(new URLSearchParams(location.search).get("card"));
-    const [toolOutputHidden, setToolOutputHidden] = useState(!codingId);
+    const codingOutput = useCallback((card: string) => ({name: "Coding task", type: "workforce-card",
+        directUrl: "/excelsior/?" + new URLSearchParams({orgId, channelId, card})}), [orgId, channelId]);
+    const [output, setOutput] = useState<ToolCall["humanState"]>(() => {
+        const query = new URLSearchParams(location.search);
+        if (query.get("card")) return codingOutput(query.get("card")!);
+        if (channel?.toolOutput && query.get("tool") === "workflows") return {...channel.toolOutput, directUrl: location.href};
+    });
+    const [outputEvent, setOutputEvent] = useState("");
+    const [toolOutputHidden, setToolOutputHidden] = useState(!output);
     const discovered = useRef<string>();
-    const panelPinned = useRef(!!codingId);
+    const panelPinned = useRef(!!output);
     const discoverCoding = useCallback((id: string) => {
         if (discovered.current === id) return;
         discovered.current = id;
-        if (!panelPinned.current) { setCodingId(id); setToolOutputHidden(false); }
-    }, []);
-    function openCoding(id: string) { panelPinned.current = true; setCodingId(id); setToolOutputHidden(false); }
+        if (!panelPinned.current) { setOutput(codingOutput(id)); setToolOutputHidden(false); }
+    }, [codingOutput]);
+    function openCoding(id: string) {
+        panelPinned.current = true;
+        setOutput(codingOutput(id));
+        setToolOutputHidden(false);
+    }
     const [chatSocketApi, setChatSocketAPI] = useState<NativeChatSocketAPI | undefined>(undefined);
     const [taskExecutionApi, setTaskExecutionAPI] = useState<TaskExecutionAPI | undefined>(undefined);
     const [taskExecutionSocketAPI, setTaskExecutionSocketAPI] = useState<TaskExecutionWatchAPI | undefined>(undefined);
@@ -190,7 +201,12 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                     if (message.toolCalls.length > 0) {
                         selectToolSession(message.toolCalls[0].sessionId);
                     }
-                    if (!panelPinned.current && message.toolCalls.some(call => call.humanState?.type && call.humanState?.name !== "Coding task")) { setCodingId(null); setToolOutputHidden(false); }
+                    const visible = [...message.toolCalls].reverse().find(call => call.humanState?.type)?.humanState;
+                    if (!panelPinned.current && visible) {
+                        setOutput(visible);
+                        setOutputEvent(message.messageId);
+                        setToolOutputHidden(false);
+                    }
                 }
                 selectSession(sessionId);
                 if (message.taskExecutionId) selectTaskExecutionData(message.taskExecutionId);
@@ -284,8 +300,6 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
             <nav className="flex flex-wrap shrink-0 items-center gap-4 px-4 py-2 border-b border-border-100 bg-bg-100 text-sm">
                 <a className="font-excelsior italic text-2xl" href="?">Excelsior</a>
                 <span className="flex-1 truncate">{channelName}</span>
-                {nativeChat && <button className="rounded border border-border-100 px-2 py-1" aria-controls="task-panel" aria-expanded={!toolOutputHidden}
-                    onClick={() => setToolOutputHidden(value => !value)}>{toolOutputHidden ? "Show task panel" : "Hide task panel"}</button>}
                 <a href={"?" + new URLSearchParams({view: "coding", orgId, channelId, ...(channel && {flowId:channel.flowId}), ...(new URLSearchParams(location.search).has("threadId") && {threadId:sessionId})}) + "#defaults"}>Agent settings</a>
                 {canReadInbox && <a href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
                 <a href={`?view=coding&orgId=${orgId}`}>Coding sessions</a>
@@ -343,8 +357,8 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                             </div>}
                             {nativeChat && chatSocketApi && <ToolOutputComponent
                                 hidden={toolOutputHidden}
-                                codingUrl={codingId ? "?" + new URLSearchParams({ orgId, channelId, card: codingId }) : undefined}
-                                onHideClick={() => setToolOutputHidden(true)}
+                                orgId={orgId} output={output ?? channel?.toolOutput} outputEvent={outputEvent}
+                                onToggle={() => setToolOutputHidden(hidden => !hidden)}
                                 chatSocketApi={chatSocketApi}
                             />}
                         </div>

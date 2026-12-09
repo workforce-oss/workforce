@@ -1,4 +1,5 @@
 import { CodingActivityDb } from "../coding-agent/settings.js";
+import { workflowPanel } from "./workflow_panel.js";
 import { channelThreads } from "./threads.js";
 import { finishCodingCard } from "../coding-agent/jobs.js";
 import { providerHistory } from "./history.js";
@@ -43,7 +44,8 @@ function permitted(channel: ChannelDb, req: Request) {
 InboxRouter.get("/channels", endpoint(async (req, res) => {
     const rows = await ChannelDb.findAll({ where: { orgId: req.params.orgId }, include: [FlowDb], order: [["name", "ASC"]] });
     res.json(rows.filter(c => permitted(c, req)).map(c => ({ id: c.id, name: c.name, type: c.type, flowId: c.flowId,
-        flowName: c.flow.name, management: c.flowId === process.env.WORKFORCE_MANAGEMENT_FLOW_ID, active: c.flow.status === "active" })));
+        flowName: c.flow.name, management: c.flowId === process.env.WORKFORCE_MANAGEMENT_FLOW_ID,
+        toolOutput: c.flowId === process.env.WORKFORCE_MANAGEMENT_FLOW_ID ? workflowPanel(c.orgId, c.id) : undefined, active: c.flow.status === "active" })));
 }));
 InboxRouter.get("/workflows", endpoint(async (req, res) => {
     res.json(await FlowDb.findAll({ where: { orgId: req.params.orgId }, attributes: ["id", "name", "status"], order: [["name", "ASC"]] }));

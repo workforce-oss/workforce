@@ -1,8 +1,10 @@
 import { isUrl } from "workforce-ui-core";
 
 
-export const IframeToolComponent = (props: { src: string }) => {
-    const { src } = props;
+import type { ToolProps } from "../ToolProps";
+
+export const IframeToolComponent = ({ output }: ToolProps) => {
+    const src = output.embed ?? "";
 
     return (
         <div className="flex flex-col h-full w-full bg-bg-200 overflow-y-none overflow-x-hidden">

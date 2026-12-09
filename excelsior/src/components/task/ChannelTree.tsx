@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import type { ToolCall } from "workforce-core/model";
 import { taskExecutionDataStore } from "workforce-ui-core";
 import { call } from "../inbox/api";
 import type { CodingItem } from "./TaskExecutionListComponent";
 import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 
-export interface WorkspaceChannel { id: string; name: string; type: string; flowId: string; flowName: string; active: boolean; management?: boolean }
+export interface WorkspaceChannel { toolOutput?: ToolCall["humanState"]; id: string; name: string; type: string; flowId: string; flowName: string; active: boolean; management?: boolean }
 interface Thread { id: string; title: string; executionIds: string[] }
 
 type Props = {orgId: string; selectedChannel: string; sessionId: string; onDiscoverCoding: (id: string) => void; onOpenCoding: (id: string) => void};

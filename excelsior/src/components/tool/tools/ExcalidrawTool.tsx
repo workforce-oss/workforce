@@ -1,6 +1,7 @@
 import { Excalidraw, convertToExcalidrawElements, exportToBlob } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useEffect, useRef, useState } from "react";
+import type { ToolProps } from "../ToolProps";
 import { NativeChatSocketAPI } from "workforce-api-client";
 import { Auth, ChatBoxState, ToolState, chatStore, toolStore, uuidv4 } from "workforce-ui-core";
 import { shallow } from "zustand/shallow";
@@ -59,7 +60,11 @@ const selector = (state: ToolState) => {
     }
 }
 
-export const ExcalidrawToolComponent = (props: {
+export function ExcalidrawToolComponent({ chatSocketApi }: ToolProps) {
+    return chatSocketApi ? <ExcalidrawCanvas chatSocketAPI={chatSocketApi} /> : null;
+}
+
+const ExcalidrawCanvas = (props: {
     chatSocketAPI: NativeChatSocketAPI,
 }) => {
     const { chatSocketAPI } = props;

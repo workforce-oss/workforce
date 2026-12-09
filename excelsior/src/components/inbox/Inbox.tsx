@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { InboxItem } from "workforce-core/model";
 import { Card } from "./Card";
 import { call, signInAgain, SignInRequired } from "./api";
+import type { WorkspaceChannel as Channel } from "../task/ChannelTree";
+import { ToolOutputComponent } from "../tool/ToolOutputComponent";
 import "./inbox.css";
 
-type Channel = { id: string; name: string; type: string; flowId: string; flowName: string; active: boolean };
 type Org = { orgId: string; role: string };
 type Page = { items: InboxItem[]; before: string | null };
 const params = () => new URLSearchParams(window.location.search);
@@ -39,6 +40,7 @@ function navigate(orgId: string, channelId?: string) {
 }
 
 export function Conversation({ orgId, channel, threadId }: { orgId: string; channel: Channel; threadId?: string }) {
+    const [showTool, setShowTool] = useState(false);
     const root = "/orgs/" + orgId + "/inbox";
     const path = root + "/channels/" + channel.id;
     const messagesPath = path + "/messages?" + (threadId ? new URLSearchParams({threadId}) : "");
@@ -138,7 +140,7 @@ export function Conversation({ orgId, channel, threadId }: { orgId: string; chan
             bottom.current = false; setItems(old => merge(old, page.items)); setBefore(page.before);
         } catch (e) { setError((e as Error).message); } finally { setOlderBusy(false); }
     }
-    return <main className="inbox-conversation"><header className="conversation-head"><div><small>{channel.flowName}</small><h2>{channel.name}</h2></div>
+    return <div className="relative flex min-h-0 min-w-0 flex-1"><main className="inbox-conversation flex-1"><header className="conversation-head"><div><small>{channel.flowName}</small><h2>{channel.name}</h2></div>
         {channel.type === "native-channel" && <a href={"?view=workspace&orgId=" + orgId + "&channelId=" + channel.id + (reply ? "&threadId=" + encodeURIComponent(reply.threadId) : "")}>Native workspace ↗</a>}</header>
         <div className="timeline" ref={timeline} onScroll={() => { const el = timeline.current!; bottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; }}>
         {remote && <div className="archive-controls"><button disabled={historyBusy} onClick={() => history()}>Load provider history</button>
@@ -160,7 +162,9 @@ export function Conversation({ orgId, channel, threadId }: { orgId: string; chan
         <form onSubmit={e => { e.preventDefault(); send(); }}><label className="sr-only" htmlFor="inbox-message">Message</label>
             <textarea id="inbox-message" disabled={busy || !channel.active} maxLength={12000} value={draft} rows={2}
                 placeholder={channel.active ? "Message " + channel.name : "Activate the workflow to send messages"} onChange={e => { setDraft(e.target.value); requestId.current = undefined; }} />
-            <button className="inbox-primary" disabled={busy || !channel.active || !draft.trim() || (!!threadId && !items.some(i => !i.state && i.threadId === threadId))}>Send</button></form></div></main>;
+            <button className="inbox-primary" disabled={busy || !channel.active || !draft.trim() || (!!threadId && !items.some(i => !i.state && i.threadId === threadId))}>Send</button></form></div></main>
+        {channel.toolOutput && <ToolOutputComponent orgId={orgId} output={channel.toolOutput} hidden={!showTool} onToggle={() => setShowTool(open => !open)}/>}
+    </div>;
 }
 
 export default function Inbox() {
