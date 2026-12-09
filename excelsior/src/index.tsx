@@ -6,7 +6,7 @@ import SignIn from './components/auth/SignIn';
 const Builder = React.lazy(() => import('./components/inbox/Builder'));
 const view = new URLSearchParams(window.location.search).get("view");
 const Coding = React.lazy(() => import("./components/coding/Coding"));
-const Workspace = React.lazy(() => import('./App'));
+const Workspace = React.lazy(() => import('./WorkspaceHome'));
 import reportWebVitals from './reportWebVitals';
 
 const root = ReactDOM.createRoot(
@@ -14,8 +14,7 @@ const root = ReactDOM.createRoot(
 );
 root.render(
   <React.StrictMode>
-    {/\/login\/?$/.test(window.location.pathname) ? <SignIn /> : view === "coding" ? <React.Suspense fallback={<p>Loading coding sessions…</p>}><Coding /></React.Suspense> : view === "workspace"
-      ? <React.Suspense fallback={<p>Loading workspace…</p>}><Workspace /></React.Suspense> : view === "build" ? <React.Suspense fallback={<p>Loading builder…</p>}><Builder /></React.Suspense> : <Inbox />}
+    {/\/login\/?$/.test(window.location.pathname) ? <SignIn /> : view === "coding" ? <React.Suspense fallback={<p>Loading coding sessions…</p>}><Coding /></React.Suspense> : view === "build" ? <React.Suspense fallback={<p>Loading builder…</p>}><Builder /></React.Suspense>  : view === "inbox" ? <Inbox /> : <React.Suspense fallback={<p>Loading workspace…</p>}><Workspace /></React.Suspense>}
   </React.StrictMode>
 );
 

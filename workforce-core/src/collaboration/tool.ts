@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+import { TaskExecutionUserDb } from "../objects/task/db.task_execution_users.js";
 import { BrokerManager } from "../manager/broker_manager.js";
 import { Logger } from "../logging/logger.js";
 import { Tool } from "../objects/tool/base.js";
@@ -18,6 +20,8 @@ export class CollaborationTool extends Tool<ToolConfig> {
 
     async schema(): Promise<FunctionDocuments> {
         if (this.config.type === "workforce-agent-tool") return { functions: [
+            { name: "run_coding_task", description: "Run a coding task on the owner’s registered workflow agent and wait for its final result. Pass the complete brief and acceptance criteria.",
+                parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
             { name: "request_coding_task", description: "Ask a human to run a coding task on their registered machine in Excelsior.",
                 parameters: { type: "object", properties: { prompt: { type: "string" } }, required: ["prompt"] } },
             { name: "read_coding_task", description: "Read the result shared by the human for this coding task.",
@@ -44,10 +48,27 @@ export class CollaborationTool extends Tool<ToolConfig> {
         if (!await this.hasFunction(request.toolCall.name)) return { ...base, success: false, machine_message: "Unknown tool function." };
         const args = request.toolCall.arguments;
         const prefix = "task/" + request.taskExecutionId + "/";
-        const sourceKey = prefix + request.requestId;
+        const sourceKey = prefix + (request.toolCall.name === "run_coding_task" && request.toolCall.call_id ? "run/" + request.toolCall.call_id : request.requestId);
         try {
             let row: InboxEntryDb | null;
-            if (request.toolCall.name === "read_form" || request.toolCall.name === "read_coding_task") {
+            if (request.toolCall.name === "run_coding_task") {
+                const users = await TaskExecutionUserDb.findAll({ where: { taskExecutionId: request.taskExecutionId } });
+                if (users.length !== 1 || channel.type !== "native-channel" || channel.toModel().variables?.anonymous_access) {
+                    return { ...base, success: false, machine_message: "Automatic coding requires one task owner in authenticated native chat." };
+                }
+                const threadId = request.channelThreadId || await BrokerManager.channelBroker.getThreadId(channel.id, request.taskExecutionId);
+                [row] = await InboxEntryDb.findOrCreate({ where: { channelId, sourceKey }, defaults: {
+                    channelId, sourceKey, sender: request.workerId, threadId: threadId || "", status: "waiting-for-agent",
+                    state: { kind: "coding", automatic: true, ownerId: users[0].userId, taskExecutionId: request.taskExecutionId,
+                        prompt: shortText(args.prompt, 12000) } } });
+                while (row.status === "waiting-for-agent" || row.status === "running") {
+                    if (row.status === "running" && Date.now() - new Date(row.updatedAt).getTime() > 35 * 60000 && row.state?.kind === "coding") {
+                        await InboxEntryDb.update({ status: "failed", state: { ...row.state, result: "The machine did not report an outcome in time. Review the checkout before retrying." } },
+                            { where: { id: row.id, status: row.status } });
+                    } else await delay(1000);
+                    await row.reload();
+                }
+            } else if (request.toolCall.name === "read_form" || request.toolCall.name === "read_coding_task") {
                 row = await InboxEntryDb.findOne({ where: { channelId, id: args.id } });
                 if (!row?.sourceKey?.startsWith(prefix) || row.state?.kind !== (request.toolCall.name === "read_form" ? "form" : "coding")) throw new Error();
             } else {
@@ -58,9 +79,9 @@ export class CollaborationTool extends Tool<ToolConfig> {
                 [row] = await InboxEntryDb.findOrCreate({ where: { channelId, sourceKey }, defaults: { channelId, sourceKey,
                     sender: request.workerId, threadId: threadId || "", state, status: kind === "show_workflow" ? "shared" : "open" } });
             }
-            return { ...base, success: true, machine_state: { card: row.publicItem() },
+            return { ...base, success: row.status !== "failed", machine_state: { card: row.publicItem() },
                 human_state: { name: row.state?.kind === "coding" ? "Coding task" : row.state?.kind === "form" ? "Data entry" : "Workflow", type: "workforce-card",
-                    directUrl: "/excelsior/?orgId=" + this.config.orgId + "&channelId=" + channelId + "&card=" + row.id },
+                    directUrl: "/excelsior/?" + (row.state?.kind === "coding" ? "" : "view=inbox&") + "orgId=" + this.config.orgId + "&channelId=" + channelId + "&card=" + row.id },
                 machine_message: JSON.stringify(row.publicItem()) };
         } catch { return { ...base, success: false, machine_message: "Could not open this collaboration card. Check its schema and task." }; }
     }

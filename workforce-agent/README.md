@@ -18,3 +18,15 @@ Each registration belongs to one Workforce user in one organization and selects 
 Registration credentials are stored in `~/.workforce-agent/config.json`. To register another directory or replace a revoked registration, choose a different file with `--config <file>` on both commands. To disconnect a machine, use **Revoke registration** in Excelsior. Connected agents check their registration every ten seconds.
 
 For a local server, use `http://localhost:8084/workforce-api`. Remote connections use HTTPS. No inbound port on the coding machine is required.
+
+### Automatic coding tasks
+
+An agent can also accept work without an open browser. Choose the workflow and provider when starting the paired machine:
+
+```sh
+workforce-agent start --auto-flow <workflow-UUID> --provider codex
+```
+
+Use `--provider claude` for Claude Code. In the personal installation, the workflow UUID is in `~/.workforce/personal/development-flow-id`. Add `--config ~/.workforce/personal/agent.json` to use that installation's registration. The workflow coordinator calls `run_coding_task` through its Workforce Agent tool. The registered machine claims one task at a time for that workflow and owner, runs it in the paired checkout, and submits the provider's final message or failure. The originating tool waits for this result. Excelsior shows the status and result under **Tasks**.
+
+Keep the agent running while work is in progress. A network disconnect can delay result delivery. An interrupted run is reported as failed when the agent restarts. Review any partial edits before retrying. Interactive terminal sessions are still available under **Coding sessions**.

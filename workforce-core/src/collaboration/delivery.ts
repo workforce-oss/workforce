@@ -27,6 +27,10 @@ export async function deliverQueued(channels: Map<string, Channel>) {
         const channel = channels.get(row.channelId);
         if (!channel) continue;
         if (row.status === "pending-receipt") {
+            if (channel.config.type === "native-channel" && row.threadId) {
+                const executionId = row.sourceKey!.split("/")[1];
+                if (!await channel.getThreadId(executionId)) await channel.establishSession(executionId, { threadId: row.threadId });
+            }
             const [claimed] = await InboxEntryDb.update({ status: "receipt" }, { where: { id: row.id, status: "pending-receipt" } });
             if (claimed) channel.subject.next({ channelId: row.channelId, senderId: row.sender, message: row.text,
                 messageId: row.id, users: [row.sender], taskExecutionId: row.sourceKey!.split("/")[1],

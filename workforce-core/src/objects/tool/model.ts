@@ -52,6 +52,7 @@ export const toolTypes = [
     "openapi-channel-tool",
     "excalidraw-tool",
     "workforce-collaboration-tool",
+    "workflow-management-tool",
     "google-drive-tool",
     "google-slides-tool",
     "workforce-agent-tool",

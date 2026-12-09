@@ -1,3 +1,4 @@
+import { CodingTaskOutput } from "./CodingTaskOutput";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import testCode from "./tools/pythonTest";
 import { ToolOutputHeaderComponent } from "./ToolOutputHeaderComponent";
@@ -26,6 +27,7 @@ const toolStateSelector = (state: ToolState) => {
 
 export const ToolOutputComponent = (props: {
     // toolOutputs: ToolCall[],
+    codingUrl?: string,
     hidden: boolean,
     onHideClick: () => void,
     chatSocketApi: NativeChatSocketAPI
@@ -40,22 +42,23 @@ export const ToolOutputComponent = (props: {
     useEffect(() => {
         if (outputsRef.current) outputsRef.current.scrollTop = 0;
     }, [selectedToolCalls]);
-    const hasContent = selectedToolCalls.length > 0;
+    const selectedToolCall = props.codingUrl ? { sessionId: "", humanState: { name: "Coding task", type: "workforce-card", directUrl: props.codingUrl, embed: undefined } } : selectedToolCalls[0];
+    const hasContent = !!selectedToolCall;
     let outputClasses = "opacity-0 translate-x-1/2 w-0 h-[4.5rem]";
     let innerOutputClasses = "opacity-0 translate-x-1/2 w-0 h-0";
     if (!hidden && hasContent) {
         outputClasses = `opacity-100 w-auto translate-x-0 lg:w-[var(--tool-output-width)] h-full`;
-        innerOutputClasses = "opacity-100 w-[calc(100vw-2rem)] lg:w-full";
+        innerOutputClasses = "opacity-100 w-[calc(100vw-2rem)] lg:w-[var(--tool-output-width)]";
     } else if (hidden && hasContent) {
         outputClasses = "opacity-50 translate-x-0 w-[var(--tool-output-width)] lg:w-0 h-[4.5rem]";
         innerOutputClasses = "opacity-50 h-[5rem] lg:w-20";
     }
 
-    if (selectedToolCalls.length === 0) {
+    if (!selectedToolCall) {
         return null;
     }
 
-    const selectedToolCall = selectedToolCalls[0];
+
 
 
     return (
@@ -143,9 +146,15 @@ function getToolComponent(args: {toolCall?: ToolCall, chatSocketApi: NativeChatS
     const { toolCall, chatSocketApi } = args;
     switch (toolCall?.humanState?.type) {
         case "workforce-card": {
-            const link = new URL(toolCall.humanState.directUrl || "/excelsior/", window.location.origin);
+            const link = new URL(toolCall.humanState.directUrl || "/excelsior/", window.location.href);
             if (link.origin !== window.location.origin || link.pathname !== "/excelsior/") return null;
-            return <a className="block p-4 underline" href={link.href}>Open {toolCall.humanState.name || "card"} in the channel inbox</a>;
+            const ids = ["orgId", "channelId", "card"].map(key => link.searchParams.get(key));
+            if (toolCall.humanState.name === "Coding task" && ids.every(id => id && /^[a-f0-9-]{36}$/i.test(id))) {
+                const path = `/orgs/${ids[0]}/inbox/channels/${ids[1]}/cards/${ids[2]}`;
+                return <CodingTaskOutput key={path} path={path} />;
+            }
+            link.searchParams.set("view", "inbox");
+            return <a className="block p-4 underline" href={link.href}>View {toolCall.humanState.name || "card"}</a>;
         }
         case "interpreter":
             return <PythonToolComponent codeText={testCode} index={0} />;

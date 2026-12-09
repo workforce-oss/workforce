@@ -1,46 +1,36 @@
 import { useEffect, useState } from "react";
-import { TaskExecutionDataState, TaskExecutionTreeNode, findRootNode, taskExecutionDataStore } from "workforce-ui-core";
-import { shallow } from "zustand/shallow";
+import { taskExecutionDataStore } from "workforce-ui-core";
+import type { InboxItem } from "workforce-core/model";
+import { call } from "../inbox/api";
 import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 
+export type CodingItem = InboxItem & { taskExecutionId?: string };
 
-const selector = (state: TaskExecutionDataState) => {
-    return {
-        taskExecutionTree: state.taskExecutionTree,
-        taskExecutions: state.taskExecutions,
-    };
-}
-
-export const TaskExecutionListComponent = (props: {
-    selectedTaskExecutionId?: string;
-}) => {
-    const { selectedTaskExecutionId } = props;
-    const {
-        taskExecutionTree,
-    } = taskExecutionDataStore(selector, shallow);
-
-    const [rootNode, setRootNode] = useState<TaskExecutionTreeNode | null>(null);
-
+export function TaskExecutionListComponent({ selectedTaskExecutionId, orgId, channelId, canReadInbox, onOpenCoding }: {
+    canReadInbox: boolean; onOpenCoding: (id: string) => void; selectedTaskExecutionId?: string; orgId: string; channelId: string;
+}) {
+    const roots = taskExecutionDataStore(s => s.taskExecutionTree);
+    const [cards, setCards] = useState<CodingItem[]>([]);
+    const [error, setError] = useState("");
     useEffect(() => {
-        if (selectedTaskExecutionId) {
-            const rootNode = findRootNode(taskExecutionTree, selectedTaskExecutionId);
-            setRootNode(rootNode);
+        if (!canReadInbox) return;
+        const ctrl = new AbortController();
+        let timer: ReturnType<typeof setTimeout>;
+        async function refresh() {
+            try {
+                const items = await call<CodingItem[]>(`/orgs/${orgId}/inbox/channels/${channelId}/coding-tasks`, { signal: ctrl.signal });
+                setCards(items); setError("");
+            } catch (e) { if (!ctrl.signal.aborted) setError((e as Error).message); }
+            finally { if (!ctrl.signal.aborted) timer = setTimeout(refresh, 3000); }
         }
-    }, [taskExecutionTree, selectedTaskExecutionId]);
-
-    return (
-        <div className="sticky top-0 w-auto">
-
-            {rootNode &&
-                <TaskExecutionNodeComponent
-                    key={rootNode.data.id}
-                    taskExecutionTreeNode={rootNode}
-                    selectedTaskExecutionId={selectedTaskExecutionId}
-                    depth={0}
-                />
-            }
-        </div>
-
-    )
+        refresh();
+        return () => { ctrl.abort(); clearTimeout(timer); };
+    }, [orgId, channelId, canReadInbox]);
+    return <aside aria-label="Task tracking" className="max-h-[30vh] overflow-auto border-border-100 bg-bg-100 px-3 py-4 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-r">
+        <h2 className="mb-2 text-lg font-medium">Tasks</h2>
+        {error && <p role="alert">{error}</p>}
+        {[...roots].sort((a,b) => Number(b.data.timestamp)-Number(a.data.timestamp)).map(root =>
+            <TaskExecutionNodeComponent key={root.data.id} taskExecutionTreeNode={root} selectedTaskExecutionId={selectedTaskExecutionId} cards={cards} onOpenCoding={onOpenCoding} />)}
+        {!roots.length && <p className="text-sm">Tasks appear here when you send a request.</p>}
+    </aside>;
 }
-

@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { NativeChatSocketAPI, TaskExecutionAPI, TaskExecutionWatchAPI, WorkforceAPIClient } from "workforce-api-client";
 import { Auth, AuthSession, ChatBoxMessage, ChatBoxState, TaskExecutionDataState, ToolState, chatStore, taskExecutionDataStore, toolStore, uuidv4 } from "workforce-ui-core";
 import { shallow } from "zustand/shallow";
+import { ChannelTree, type WorkspaceChannel } from "./components/task/ChannelTree";
+import { Conversation } from "./components/inbox/Inbox";
+import { call } from "./components/inbox/api";
+import type { InboxItem } from "workforce-core/model";
 import { ChatComponent } from "./components/chat/ChatComponent";
 import { TaskExecutionListComponent } from "./components/task/TaskExecutionListComponent";
 import { ToolOutputComponent } from "./components/tool/ToolOutputComponent";
@@ -33,14 +37,11 @@ const taskExecutionSelector = (state: TaskExecutionDataState) => {
 }
 
 const sessionId = new URLSearchParams(window.location.search).get("threadId") || uuidv4();
-let orgId = '5104753b-89e5-42c6-9f63-23140029aa50';
-let channelId = 'f45dacdc-76fc-4fb1-88ed-71d8895e4c52';
-let anonymous = 'false';
 const workforceUrl = new URL(process.env.REACT_APP_WORKFORCE_API_URL || (process.env.NODE_ENV === "development" ? "http://localhost:8084/workforce-api" : "/workforce-api"), window.location.origin).origin;
 const workforceSocketUrl = workforceUrl.replace(/^http/, "ws");
 const workforceAuthUrl = process.env.REACT_APP_WORKFORCE_AUTH_URL || workforceUrl + "/insecure";
 
-const App = () => {
+const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }: { channels: WorkspaceChannel[]; channel?: WorkspaceChannel; orgId: string; channelId: string; channelName: string; canReadInbox: boolean }) => {
 
     const { addMessage, selectSession, selectedMessages } = chatStore(chatBoxSelector, shallow);
     const { addToolCalls, selectToolSession } = toolStore(toolStateSelector, shallow);
@@ -50,9 +51,37 @@ const App = () => {
         userId: string
     } | undefined>(undefined);
 
-    const [messages, setMessages] = useState<ChatBoxMessage[]>([]);
-    const [localTurn, setLocalTurn] = useState<boolean>(true);
-    const [toolOutputHidden, setToolOutputHidden] = useState<boolean>(true);
+    const nativeChat = !channel || channel.active && channel.type === "native-channel";
+    const [history, setHistory] = useState<ChatBoxMessage[]>([]);
+    const [historyError, setHistoryError] = useState("");
+    useEffect(() => {
+        if (!canReadInbox || !nativeChat || !new URLSearchParams(location.search).get("threadId")) return;
+        const ctrl = new AbortController();
+        async function load() {
+            const items: InboxItem[] = [];
+            const query = new URLSearchParams({threadId: sessionId});
+            for (;;) {
+                const page = await call<{items: InboxItem[]; before?: string}>(`/orgs/${orgId}/inbox/channels/${channelId}/messages?` + query, {signal: ctrl.signal});
+                items.unshift(...page.items);
+                if (!page.before) break;
+                query.set("before", page.before);
+            }
+            if (!ctrl.signal.aborted) setHistory(items.filter(item => item.text && !item.state).map(item => ({
+                messageId: item.stream?.key.split("/").pop() || item.id, sessionId, message: item.text,
+                timestamp: Date.parse(item.timestamp), senderId: item.sender, senderName: /^[a-f0-9-]{36}$/i.test(item.sender) ? "Worker" : item.sender,
+                final: item.stream?.final ?? true
+            })));
+        }
+        load().catch(e => { if (!ctrl.signal.aborted) setHistoryError(e.message); });
+        return () => ctrl.abort();
+    }, [canReadInbox, nativeChat, channelId, orgId]);
+    const visibleMessages = useMemo(() => {
+        const liveIds = new Set(selectedMessages.map(m => m.messageId));
+        return [...history.filter(m => !liveIds.has(m.messageId)), ...selectedMessages];
+    }, [history, selectedMessages]);
+    const [codingId, setCodingId] = useState<string | null>(new URLSearchParams(location.search).get("card"));
+    const [toolOutputHidden, setToolOutputHidden] = useState(!codingId);
+    function openCoding(id: string) { setCodingId(id); setToolOutputHidden(false); }
     const [chatSocketApi, setChatSocketAPI] = useState<NativeChatSocketAPI | undefined>(undefined);
     const [taskExecutionApi, setTaskExecutionAPI] = useState<TaskExecutionAPI | undefined>(undefined);
     const [taskExecutionSocketAPI, setTaskExecutionSocketAPI] = useState<TaskExecutionWatchAPI | undefined>(undefined);
@@ -60,17 +89,8 @@ const App = () => {
 
     const authActive = useRef<boolean>(false);
 
-    const clean = selectedMessages?.length === 0;
-    const cleanHeaderClasses = clean ? "opacity-0 w-0 h-0 z-1 overflow-hidden -mb-14" : "opacity-100 w-full border-b-0.5 border-border-100 z-10";
-
-    if (window.location.search?.includes("orgId")) {
-        const urlParams = new URLSearchParams(window.location.search);
-        orgId = urlParams.get('orgId') ?? orgId;
-    }
-    if (window.location.search?.includes("channelId")) {
-        const urlParams = new URLSearchParams(window.location.search);
-        channelId = urlParams.get('channelId') ?? channelId;
-    }
+    const clean = visibleMessages.length === 0;
+    const cleanHeaderClasses = clean ? "hidden" : "opacity-100 w-full border-b-0.5 border-border-100 z-10";
 
     useEffect(() => {
         if (!authSession?.userId) {
@@ -105,6 +125,7 @@ const App = () => {
     }, [authSession]);
 
     useEffect(() => {
+        if (!apiVersion) return;
         const taskExecutionAPI = WorkforceAPIClient.TaskExecutionAPI;
         setTaskExecutionAPI(taskExecutionAPI);
         return () => {
@@ -113,7 +134,7 @@ const App = () => {
     }, [apiVersion]);
 
     useEffect(() => {
-        if (!authSession?.userId || !apiVersion) {
+        if (!nativeChat || !authSession?.userId || !apiVersion) {
             return;
         }
         const socketApi = WorkforceAPIClient.NativeChatSocketAPI(`${orgId}/${channelId}/chat`);
@@ -122,7 +143,7 @@ const App = () => {
             console.log("Closing Chat Socket API");
             socketApi.close();
         }
-    }, [apiVersion]);
+    }, [apiVersion, nativeChat, orgId, channelId]);
 
 
     useEffect(() => {
@@ -162,10 +183,10 @@ const App = () => {
                     if (message.toolCalls.length > 0) {
                         selectToolSession(message.toolCalls[0].sessionId);
                     }
-                    setToolOutputHidden(false);
+                    if (message.toolCalls.some(call => call.humanState?.type)) { setCodingId(null); setToolOutputHidden(false); }
                 }
                 selectSession(sessionId);
-                selectTaskExecutionData(message.taskExecutionId);
+                if (message.taskExecutionId) selectTaskExecutionData(message.taskExecutionId);
             });
             chatSocketApi.sendChatMessage({
                 messageId: uuidv4(),
@@ -252,23 +273,31 @@ const App = () => {
     }, []);
 
     return (
-        <div className="flex flex-col h-screen max-h-screen w-full text-text-100">
-            <nav><a className="px-4 py-2 underline" href={`?view=coding&orgId=${orgId}`}>Coding sessions</a><a className="px-4 py-2 underline" href={`?orgId=${orgId}&channelId=${channelId}`}>Channel inbox</a></nav>
-            <div className="min-h-full w-full min-w-0 flex-1">
-                <div className="flex h-screen w-full flex-col overflow-hidden">
+        <div className="flex flex-col h-[100dvh] overflow-hidden w-full text-text-100">
+            <nav className="flex shrink-0 items-center gap-4 px-4 py-2 border-b border-border-100 bg-bg-100 text-sm">
+                <a className="font-excelsior italic text-2xl" href="?">Excelsior</a>
+                <span className="flex-1 truncate">{channelName}</span>
+                {canReadInbox && <a href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
+                <a href={`?view=coding&orgId=${orgId}`}>Coding sessions</a>
+            </nav>
+            <div className="min-h-0 w-full min-w-0 flex-1">
+                <div className="flex h-full w-full flex-col overflow-hidden">
                     <div className={`sticky top-0 flex h-14 items-center gap-3 bg-bg-100 transition-[margin,height,width] ease-in-out duration-1000 ${cleanHeaderClasses}`}>
                         <h1 className="text-4xl lg:text-6xl mx-auto  italic font-excelsior ">Excelsior</h1>
                     </div>
                     {authSession?.userId ?
-                        <div id="main-content" className={`relative flex w-full flex-1 ${!toolOutputHidden ? "flex-col-reverse overflow-y-hidden" : "flex-row overflow-y-scroll"} lg:flex-row overflow-x-hidden  lg:overflow-y-scroll max-md:pr-0`}>
-                            {authSession?.userId && <TaskExecutionListComponent
-                                selectedTaskExecutionId={selectedTaskExecutionId}
+                        <div id="main-content" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:flex-row">
+                            {canReadInbox ? <ChannelTree channels={channels} orgId={orgId} selectedChannel={channelId} sessionId={sessionId} onOpenCoding={openCoding} /> : <TaskExecutionListComponent
+                                canReadInbox={canReadInbox} onOpenCoding={openCoding} selectedTaskExecutionId={selectedTaskExecutionId} orgId={orgId} channelId={channelId}
                             />}
 
-                            <div className={`flex flex-col w-full h-full lg:h-full overflow-x-clip ${!toolOutputHidden ? "overflow-y-scroll" : "overflow-y-visible"} lg:overflow-y-visible`}>
+                            {!nativeChat && channel ? <div className="workforce-inbox workspace-conversation"><Conversation orgId={orgId} channel={channel} threadId={new URLSearchParams(location.search).get("threadId") || undefined} /></div> :
+                            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                                {historyError && <p role="alert">{historyError}</p>}
                                 {authSession?.userId && chatSocketApi && <ChatComponent
                                     localSenderId={authSession?.userId}
-                                    messages={selectedMessages ?? []}
+                                    messages={visibleMessages}
+                                    placeholder={channel?.management ? "Describe a workflow to build or manage…" : undefined}
                                     onMessageInput={(message) => {
                                         try {
                                             const messageId = uuidv4();
@@ -280,6 +309,11 @@ const App = () => {
                                                 threadId: sessionId,
                                                 timestamp: timestamp,
                                             });
+                                            const url = new URL(location.href);
+                                            url.searchParams.set("orgId", orgId);
+                                            url.searchParams.set("channelId", channelId);
+                                            url.searchParams.set("threadId", sessionId);
+                                            window.history.replaceState({}, "", url);
                                             addMessage({
                                                 final: true,
                                                 message,
@@ -295,10 +329,11 @@ const App = () => {
                                     sessionId={sessionId}
                                 />
                                 }
-                            </div>
-                            {chatSocketApi && <ToolOutputComponent
+                            </div>}
+                            {nativeChat && chatSocketApi && <ToolOutputComponent
                                 hidden={toolOutputHidden}
-                                onHideClick={() => setToolOutputHidden(!toolOutputHidden)}
+                                codingUrl={codingId ? "?" + new URLSearchParams({ orgId, channelId, card: codingId }) : undefined}
+                                onHideClick={() => { setToolOutputHidden(!toolOutputHidden); if (codingId) setCodingId(null); }}
                                 chatSocketApi={chatSocketApi}
                             />}
                         </div>

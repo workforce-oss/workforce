@@ -6,10 +6,11 @@ import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import WebSocket from "ws";
+import { pollJobs } from "./jobs.js";
 import { Sessions } from "./sessions.js";
 
 const help = `workforce-agent register --server <workforce-api URL> --workspace <directory>
-workforce-agent start
+workforce-agent start [--auto-flow <workflow UUID> --provider codex|claude]
 
 Use --config <file> to select a different machine registration.
 Get a pairing code from Coding sessions in Excelsior. Paste it when prompted.`;
@@ -57,18 +58,24 @@ async function register(config, options) {
     console.log("Registered " + workspace + ". Run workforce-agent start with the same configuration.");
 }
 
-async function run(config) {
+async function run(config, options) {
     const { server, workspace, token } = JSON.parse(await readFile(config, "utf8"));
     const url = serverUrl(server).replace(/^http/, "ws") + "/coding-agent/connect";
     if (!(await stat(workspace)).isDirectory() || !token) throw new Error("Invalid registration or missing workspace.");
     let socket, timer, stopping = false, delay = 1000;
+    const flowId = options["auto-flow"];
+    const provider = options.provider || "codex";
+    if (flowId && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(flowId)) throw new Error("Choose a workflow UUID for --auto-flow.");
+    if (!["codex", "claude"].includes(provider)) throw new Error("Choose codex or claude for --provider.");
+    const controller = new AbortController();
+    let connection;
     const sessions = new Sessions(workspace, (peer, payload) => {
         if (socket?.readyState !== WebSocket.OPEN) return;
         if (socket.bufferedAmount > 2_000_000) socket.terminate();
         else socket.send(JSON.stringify({ peer, payload }));
     });
     function close() {
-        stopping = true; clearTimeout(timer);
+        controller.abort(); stopping = true; clearTimeout(timer);
         sessions.close(); socket?.terminate();
     }
     function connect() {
@@ -81,13 +88,13 @@ async function run(config) {
             lastContact = Date.now();
             try {
                 const message = JSON.parse(raw.toString());
-                if (message.type === "ready") { delay = 1000; console.log("Connected · " + workspace); }
+                if (message.type === "ready") { connection = message.connection; delay = 1000; console.log("Connected · " + workspace); }
                 else if (typeof message.peer === "string") sessions.handle(message.peer, message.payload);
             } catch { socket.close(1002, "Invalid relay message"); }
         });
         socket.on("error", error => console.error("Connection failed: " + error.message));
         socket.on("close", code => {
-            clearInterval(watchdog); sessions.detach();
+            connection = undefined; clearInterval(watchdog); sessions.detach();
             if (stopping) return;
             if (code === 1008) {
                 console.error("Workforce rejected this registration. Pair again in Excelsior.");
@@ -101,16 +108,17 @@ async function run(config) {
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
     connect();
+    if (flowId) await pollJobs({ server: serverUrl(server), token, workspace, flowId, provider, connection: () => connection, signal: controller.signal });
 }
 
 try {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-        config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
+        "auto-flow": { type: "string" }, provider: { type: "string" }, config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
     } });
     const config = resolve(values.config || join(homedir(), ".workforce-agent", "config.json"));
     if (values.help || !positionals.length) console.log(help);
     else if (positionals.length === 1 && positionals[0] === "register") await register(config, values);
-    else if (positionals.length === 1 && positionals[0] === "start") await run(config);
+    else if (positionals.length === 1 && positionals[0] === "start") await run(config, values);
     else throw new Error(help);
 } catch (error) {
     console.error(error.message);

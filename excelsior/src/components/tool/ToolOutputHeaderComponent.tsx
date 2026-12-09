@@ -3,7 +3,7 @@ export const ToolOutputHeaderComponent = (props: { outputName: string, type: str
         <div className="border-border-400   sticky   flex   items-center   gap-1   border-b   px-2   py-2">
         <div className="flex flex-auto items-center gap-1 overflow-hidden">
             <button 
-                onClick={props.onHideClick}
+                aria-label="Close tool output" onClick={props.onHideClick}
             className="inline-flex
                                 items-center
                                 justify-center

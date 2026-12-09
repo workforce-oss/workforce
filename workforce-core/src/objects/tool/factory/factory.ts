@@ -1,3 +1,4 @@
+import { WorkflowManagementTool } from "../../../collaboration/management.js";
 import { CollaborationTool } from "../../../collaboration/tool.js";
 import { Tool } from "../base.js";
 import { CodingTool } from "../impl/coding/coding_tool.js";
@@ -17,6 +18,7 @@ import { ToolConfig } from "../model.js";
 export class ToolFactory {
   static create(config: ToolConfig, onFailure: (objectId: string, error: string) => void): Tool<ToolConfig> {
     switch (config.type) {
+      case "workflow-management-tool": return new WorkflowManagementTool(config, onFailure);
       case "workforce-agent-tool":
       case "workforce-collaboration-tool":
         return new CollaborationTool(config, onFailure);

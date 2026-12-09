@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChatBoxMessage, TaskExecutionDataState, taskExecutionDataStore } from "workforce-ui-core";
@@ -14,36 +14,20 @@ export const ChatOutputComponent = (props: {
     localSenderId: string,
 }) => {
     const { messages, localSenderId } = props;
-    const [heightClass, setHeightClass] = useState<string>("h-80");
     const { taskExecutions } = taskExecutionDataStore(taskExecutionSelector);
-
-    const messageEndRef = useRef<HTMLDivElement>(null);
-
-    const scrollToBottom = () => {
-        messageEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-
+    const feed = useRef<HTMLDivElement>(null);
+    const follow = useRef(true);
     useEffect(() => {
-        if (messages.length > 0 && heightClass === "h-80") {
-            setTimeout(() => {
-                setHeightClass("h-auto");
-            }, 1000);
-        }
-        scrollToBottom();
+        if (feed.current && follow.current) feed.current.scrollTop = feed.current.scrollHeight;
     }, [messages]);
-
-
-    const displayClasses = messages.length === 0 ? "opacity-0 w-0 h-0 z-0" : "opacity-100 flex-1 flex-grow-1 gap-3 px-4 max-w-3xl w-full pt-1";
-
-    return (
-
-        <div className={`flex flex-col transition-[flex] ease-out duration-700 ${displayClasses}`}
-        > <div className={`${heightClass}`}>
-                {chatMessages(messages, localSenderId, taskExecutions)}
-            </div>
-            <div ref={messageEndRef} />
-        </div>)
-
+    if (!messages.length) return null;
+    return <div ref={feed} role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 pt-1"
+        onScroll={() => {
+            const el = feed.current;
+            if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+        }}>
+        {chatMessages(messages, localSenderId, taskExecutions)}
+    </div>;
 }
 
 type ChatBoxMessageItem = {

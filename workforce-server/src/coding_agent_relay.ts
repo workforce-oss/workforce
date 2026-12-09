@@ -110,7 +110,7 @@ export function codingAgentSocket(ws: WebSocket, req: Request, side: "agent" | "
                     }
                 } catch { ws.close(1008, "Invalid terminal message"); }
             });
-            send(ws, { type: "ready" });
+            send(ws, side === "agent" ? { type: "ready", connection: peer } : { type: "ready" });
         } catch (error) {
             if (error instanceof AccessDenied) ws.close(1008, "Unable to authorize connection");
             else ws.close(1011, "Relay temporarily unavailable");

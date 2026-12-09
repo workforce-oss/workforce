@@ -24,7 +24,7 @@ export function Card({ item, path, update }: { item: InboxItem; path: string; up
         const org = path.split("/")[2];
         const query = new URLSearchParams({ view: "coding", orgId: org, channelId: item.channelId, card: item.id });
         return <section className="inbox-card"><small>Coding task · {item.status}</small><p className="message-text">{state.prompt}</p>
-            {state.result ? <p className="message-text"><strong>Result</strong><br />{state.result}</p> : <>
+            {state.result ? <p className="message-text"><strong>Result</strong><br />{state.result}</p> : state.automatic || item.status !== "open" ? null : <>
                 <a href={"?" + query}>Open in coding sessions →</a>
                 <form onSubmit={async event => {
                     event.preventDefault(); setBusy(true); setError("");

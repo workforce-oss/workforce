@@ -72,7 +72,7 @@ function Machines({ org }: { org: string }) {
         catch (e) { setError((e as Error).message); } finally { setBusy(false); }
     }
     return <>
-        <aside><a href={back}>{fromTask ? "← Back to coding task" : "← Channel inbox"}</a><h2>Machines</h2>
+        <aside><a href={back}>{fromTask ? "← Back to coding task" : "← Workspace"}</a><h2>Machines</h2>
             <nav aria-label="Registered machines">{agents.map(a => <button key={a.id} aria-current={id === a.id ? "page" : undefined}
                 onClick={() => { setId(a.id); setShowPair(false); }}><strong>{a.name}</strong><small>{a.status}</small></button>)}</nav>
             <button className="pair-toggle" onClick={() => setShowPair(true)}>+ Register machine</button></aside>

@@ -1,3 +1,5 @@
+import { channelThreads } from "./threads.js";
+import { finishCodingCard } from "../coding-agent/jobs.js";
 import { providerHistory } from "./history.js";
 import { randomUUID } from "node:crypto";
 import { Router, json, Request, Response, NextFunction } from "express";
@@ -40,7 +42,7 @@ function permitted(channel: ChannelDb, req: Request) {
 InboxRouter.get("/channels", endpoint(async (req, res) => {
     const rows = await ChannelDb.findAll({ where: { orgId: req.params.orgId }, include: [FlowDb], order: [["name", "ASC"]] });
     res.json(rows.filter(c => permitted(c, req)).map(c => ({ id: c.id, name: c.name, type: c.type, flowId: c.flowId,
-        flowName: c.flow.name, active: c.flow.status === "active" })));
+        flowName: c.flow.name, management: c.flowId === process.env.WORKFORCE_MANAGEMENT_FLOW_ID, active: c.flow.status === "active" })));
 }));
 InboxRouter.get("/workflows", endpoint(async (req, res) => {
     res.json(await FlowDb.findAll({ where: { orgId: req.params.orgId }, attributes: ["id", "name", "status"], order: [["name", "ASC"]] }));
@@ -57,6 +59,16 @@ InboxRouter.use("/channels/:channelId", (req: Request, res: Response, next: Next
         }).catch(next);
 });
 
+InboxRouter.get("/channels/:channelId/threads", endpoint(async (req, res) => {
+    res.json(await channelThreads(res.locals.channel, req.auth!.payload.sub!));
+}));
+
+InboxRouter.get("/channels/:channelId/coding-tasks", endpoint(async (req, res) => {
+    const rows = await InboxEntryDb.findAll({ where: { channelId: req.params.channelId, "state.kind": "coding" },
+        order: [["createdAt", "DESC"]], limit: 100 });
+    res.json(rows.map(row => ({ ...row.publicItem(), taskExecutionId: row.sourceKey?.split("/")[1] })));
+}));
+
 InboxRouter.get("/channels/:channelId/provider-history", endpoint(async (req, res) => {
     res.json(await providerHistory(res.locals.channel, req.query.cursor ? shortText(req.query.cursor, 1024) : undefined,
         req.query.parent ? shortText(req.query.parent, 36) : undefined));
@@ -72,7 +84,12 @@ InboxRouter.get("/channels/:channelId/messages", endpoint(async (req, res) => {
             { createdAt: new Date(date), id: { [Op.lt]: id } }] });
     }
     const query = { where, order: [["createdAt", "DESC"], ["id", "DESC"]] as [string, string][], limit: limit + 1 };
-    const [current, legacy] = await Promise.all([InboxEntryDb.findAll(query), ChannelMessageDb.findAll(query)]);
+    const threadId = req.query.threadId ? shortText(req.query.threadId, 1024) : undefined;
+    const thread = threadId ? (await channelThreads(res.locals.channel, req.auth!.payload.sub!)).find(t => t.id === threadId) : undefined;
+    const [current, legacy] = await Promise.all([
+        InboxEntryDb.findAll(threadId ? {...query, where: {...where, threadId}} : query),
+        ChannelMessageDb.findAll(threadId ? {...query, where: {...where, taskExecutionId: thread?.executionIds ?? []}} : query)
+    ]);
     const items: InboxItem[] = current.filter(r => !r.sourceKey?.startsWith("receipt/")).map(r => r.publicItem());
     const incoming = legacy.filter(r => r.id === r.toModel().request?.messageId);
     const recorded = incoming.length ? await InboxEntryDb.findAll({ attributes: ["id", "sourceKey"], where: {
@@ -84,7 +101,7 @@ InboxRouter.get("/channels/:channelId/messages", endpoint(async (req, res) => {
         const d = m?.channelMessageData;
         if (m && row.id === m.messageId && (known.has(row.id) || known.has(JSON.stringify([m.senderId, m.messageId])) || d?.inboxReceipt)) continue;
         items.push({ id: row.id, channelId: row.channelId, sender: m?.username || m?.senderId || "Worker",
-            threadId: String(d?.threadId || d?.thread_id || d?.thread_ts || ""),
+            threadId: String(d?.threadId || d?.thread_id || d?.thread_ts || threadId || ""),
             text: m?.message || (m?.image ? "[Image]" : ""), status: row.status === "error" ? "failed" : row.id === m?.messageId ? "received" : "worker",
             stream: m && row.id !== m.messageId ? { key: row.taskExecutionId + "/" + m.messageId, final: !!m.final } : undefined,
             timestamp: new Date(row.createdAt).toISOString() });
@@ -147,15 +164,8 @@ InboxRouter.post("/channels/:channelId/cards/:id/result", endpoint(async (req, r
     const item = await InboxEntryDb.sequelize!.transaction(async transaction => {
         const row = await InboxEntryDb.findOne({ where, transaction, lock: transaction.LOCK.UPDATE });
         if (row?.state?.kind !== "coding") throw new InboxError(404, "Coding task unavailable.");
-        if (row.status === "completed" && row.state.result === result) return row.publicItem();
-        if (row.status !== "open") throw new InboxError(409, "A result has already been shared.");
-        await row.update({ state: { ...row.state, result }, status: "completed" }, { transaction });
-        if (row.sourceKey?.startsWith("task/")) {
-            await InboxEntryDb.create({ channelId: row.channelId, sender: req.auth!.payload.sub, threadId: row.threadId,
-                sourceKey: "receipt/" + row.sourceKey.split("/")[1] + "/" + row.id, status: "pending-receipt",
-                text: JSON.stringify({ codingTaskId: row.id, result }) }, { transaction });
-        }
-        return row.publicItem();
+        if (row.state.automatic || row.state.agentId) throw new InboxError(409, "The registered machine reports this result.");
+        return finishCodingCard(row, result, false, req.auth!.payload.sub!, transaction);
     });
     res.json(item);
 }));

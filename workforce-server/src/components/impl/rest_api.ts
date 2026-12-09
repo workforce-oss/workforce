@@ -1,5 +1,5 @@
 import { agentPackage, codingAgentSocket } from "../../coding_agent_relay.js";
-import { CodingAgentDb, CodingAgentsRouter, registerCodingAgent, InboxRouter } from "workforce-core";
+import { CodingJobsRouter, CodingAgentDb, CodingAgentsRouter, registerCodingAgent, InboxRouter } from "workforce-core";
 import { Application, Request, RequestHandler, Response, Router } from "express";
 import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
 import expressWs from "express-ws";
@@ -97,6 +97,7 @@ export class RestApiComponent extends BaseComponent {
     httpRoutes(auth: RequestHandler, cors: RequestHandler): Record<string, RequestHandler[]> {
         const routes = {
             "/coding-agent/workforce-agent.tgz": [Router().get("/", (_req, res) => res.download(agentPackage))],
+            "/coding-agent/jobs": [CodingJobsRouter],
             "/coding-agent/register": [Router().post("/", registerCodingAgent)],
             "/orgs/:orgId/coding-agents": [cors, auth, CodingAgentsRouter],
             "/orgs/:orgId/inbox": [cors, auth, InboxRouter],
@@ -212,11 +213,11 @@ export class RestApiComponent extends BaseComponent {
                     if (authed) {
                         const taskExecutionRequests = await SubjectFactory.createSubject<TaskExecutionRequest>({
                             channel: SubjectFactory.TASK_EXECUTION_REQUEST,
-                            mode: "redis",
+                            mode: Configuration.BrokerMode === "in-memory" ? "in-memory" : "redis",
                         });
                         const taskExecutionResponses = await SubjectFactory.createSubject<TaskExecutionResponse>({
                             channel: SubjectFactory.TASK_EXECUTION_RESPONSE,
-                            mode: "redis",
+                            mode: Configuration.BrokerMode === "in-memory" ? "in-memory" : "redis",
                         });
                         requestSubscription = taskExecutionRequests.subscribe((taskExecution) => {
                             this.logger.debug(`received task execution request: ${JSON.stringify(taskExecution)}`);

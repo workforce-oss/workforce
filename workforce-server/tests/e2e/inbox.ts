@@ -4,7 +4,7 @@ import { buildWorkflow } from "workforce-core/workflow";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { BrokerManager, TaskExecutionDb, Configuration, FormSecretDb, InboxEntryDb, readPrivateFormValues } from "workforce-core";
+import { BrokerManager, ChannelMessageDb, ChannelSessionDb, CodingAgentDb, TaskExecutionUserDb, tokenDigest, TaskExecutionDb, Configuration, FormSecretDb, InboxEntryDb, readPrivateFormValues } from "workforce-core";
 
 export async function testInbox(org: string, jwt: string, outsider: string) {
     const base = Configuration.BaseUrl + "/orgs/" + org;
@@ -16,6 +16,7 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
     draft.status = "active";
     draft.tools = [{ name: "Collaborate", type: "workforce-collaboration-tool", description: "Request information", orgId: org }];
     draft.tools.push({ name: "Development", type: "workforce-agent-tool", description: "Code on a registered machine", orgId: org });
+    draft.tools.push({ name: "Manage test workflows", type: "workflow-management-tool", description: "Manage workflows", orgId: org });
     // Exercise message transport without dispatching paid inference in this test.
     for (const task of draft.tasks!) { task.triggers = []; }
     const raw = await call("/flows", draft);
@@ -74,6 +75,68 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
     const shared = await BrokerManager.toolBroker.execute({ ...codingRequest, requestId: randomUUID(), toolCall: {
         name: "read_coding_task", call_id: randomUUID(), arguments: { id: codingCard.id } } });
     assert.equal(JSON.parse(shared.machine_message!).state.result, "Test added");
+    const owner = JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString()).sub;
+    const connection = randomUUID(), runId = randomUUID();
+    const deviceToken = Buffer.from(randomUUID()).toString("base64url").slice(0,43);
+    const device = await CodingAgentDb.create({ name: "Automatic test runner", orgId: org, ownerId: owner,
+        digest: tokenDigest(deviceToken), connection, pairingExpires: null });
+    await TaskExecutionUserDb.create({ userId: owner, taskExecutionId: execution.id });
+    const threads = await (await call(path + "/threads")).json();
+    assert(threads.some((thread: {id: string; title: string}) => thread.id === entry.id && thread.title === send.text));
+    assert.equal((await call(path + "/threads", undefined, outsider)).status, 404);
+    const history = await (await call(path + "/messages?threadId=" + entry.id)).json();
+    assert(history.items.length > 0 && history.items.every((item: {threadId: string}) => item.threadId === entry.id));
+    const manager = flow.tools.find((t: {type: string}) => t.type === "workflow-management-tool");
+    const manage = (name: string, args: Record<string, unknown> = {}) => BrokerManager.toolBroker.execute({
+        ...request, toolId: manager.id, requestId: randomUUID(), toolCall: {name, call_id: randomUUID(), arguments: args} });
+    const priorFlow = process.env.WORKFORCE_MANAGEMENT_FLOW_ID, priorOwner = process.env.WORKFORCE_PERSONAL_USER_ID;
+    try {
+        process.env.WORKFORCE_MANAGEMENT_FLOW_ID = flow.id;
+        process.env.WORKFORCE_PERSONAL_USER_ID = randomUUID();
+        assert.equal((await manage("list_workflows")).success, false);
+        process.env.WORKFORCE_PERSONAL_USER_ID = owner;
+        await execution.update({inputs: JSON.stringify({message: send.text, channelMessageData: JSON.stringify({threadId: entry.id})})});
+        await ChannelSessionDb.findOrCreate({where: {taskExecutionId: execution.id}, defaults: {channelId: channel, taskExecutionId: execution.id, status: "started"}});
+        await ChannelMessageDb.create({channelId: channel, taskExecutionId: execution.id, status: "awaiting-response",
+            request: JSON.stringify({message: "Earlier workflow answer", messageId: randomUUID(), senderId: request.workerId})});
+        const context = await manage("read_management_thread");
+        assert(context.success && JSON.parse(context.machine_message!).some((m: {role: string; text: string}) => m.role === "assistant" && m.text === "Earlier workflow answer"));
+        const outline = { name: "Management draft test", description: "Review a request", steps: [{name:"Review", instruction:"Review the brief."}] };
+        const created = await manage("create_workflow_draft", outline);
+        assert(created.success, created.machine_message);
+        const saved = JSON.parse(created.machine_message!);
+        assert.equal(saved.status, "inactive");
+        assert.equal((await manage("create_workflow_draft", outline)).success, false);
+        for (const status of ["active", "inactive"]) {
+            assert.equal((await manage("set_workflow_status", {id: saved.id, status})).success, true);
+            assert.equal(JSON.parse((await manage("inspect_workflow", {id: saved.id})).machine_message!).status, status);
+        }
+        assert(JSON.parse((await manage("list_workflows")).machine_message!).some((f: {id: string}) => f.id === saved.id));
+    } finally {
+        if (priorFlow === undefined) delete process.env.WORKFORCE_MANAGEMENT_FLOW_ID; else process.env.WORKFORCE_MANAGEMENT_FLOW_ID = priorFlow;
+        if (priorOwner === undefined) delete process.env.WORKFORCE_PERSONAL_USER_ID; else process.env.WORKFORCE_PERSONAL_USER_ID = priorOwner;
+    }
+    const automatic = BrokerManager.toolBroker.execute({ ...codingRequest, requestId: randomUUID(), toolCall: {
+        name: "run_coding_task", call_id: randomUUID(), arguments: { prompt: "Verify the checkout" } } });
+    const post = (action: string, extra: object = {}, token = deviceToken) => fetch(Configuration.BaseUrl + "/coding-agent/jobs/" + action, {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        body: JSON.stringify({ flowId: flow.id, connection, runId, provider: "codex", ...extra }) });
+    try {
+        assert.equal((await post("claim", {}, "unregistered")).status, 401);
+        assert.deepEqual(await (await post("claim", {flowId: randomUUID()})).json(), {});
+        let job;
+        for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim")).json(); if (!job.id) await delay(100); }
+        assert.equal(job.prompt, "Verify the checkout");
+        assert.deepEqual(await (await post("claim")).json(), job);
+        const outcome = { id: job.id, result: "Checkout verified", failed: false };
+        assert.equal((await post("finish", { ...outcome, runId: randomUUID() })).status, 404);
+        assert.equal((await post("finish", outcome)).status, 200);
+        assert.equal((await post("finish", outcome)).status, 200);
+        assert.equal((await post("finish", { ...outcome, result: "different" })).status, 409);
+        const done = await automatic;
+        assert.equal(done.success, true);
+        assert.equal(JSON.parse(done.machine_message!).state.result, outcome.result);
+    } finally { await device.destroy(); }
     const result = await BrokerManager.toolBroker.execute({ ...request, toolCall: { name: "request_form", call_id: randomUUID(), arguments: {
         title: "Connect a service", fields: [
             { key: "project", label: "Project", type: "text", required: true },

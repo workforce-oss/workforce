@@ -23,7 +23,9 @@ Use **Send** to start a conversation and **Reply in thread** to continue one. Ac
 
 Open **Coding sessions → Register machine** in Excelsior. Name the machine and follow the install and pairing commands. The Workforce server serves the installable npm package. On the coding machine, install Node.js 20.17 or later and sign in to `claude` or `codex`. Register from the project directory and keep `workforce-agent start` running. You can select the machine and provider, approve native CLI prompts, and reattach to a running terminal from Excelsior. [Agent installation and session management](workforce-agent/README.md)
 
-For a workflow, add a **Workforce Agent** tool (`workforce-agent-tool`) to a task with a channel. Its `request_coding_task` function takes a `prompt`. Open the resulting coding task card, review the prompt, select a machine and start the session. Return to the card to share the result with the originating task. Workers can retrieve that result with `read_coding_task`. Direct coding sessions also work without a flow or channel. Machine access is private to the registering user. Coding sessions support organization developers, maintainers and admins. Workflow cards use the channel inbox's existing access rules.
+For automatic work, attach the **Workforce Agent** tool (`workforce-agent-tool`) to a task in an authenticated native channel. Start the registered agent with `--auto-flow <workflow-uuid> --provider codex` or `--provider claude`. The coordinator calls `run_coding_task` with the brief, waits for the machine's result, and uses `complete_task` to post it in chat. Open the coding task under **Tasks** to see its status, brief, and result.
+
+For a manual handoff, the same tool provides `request_coding_task`. Open its card to select a machine, start a session, or share a result. Workers can retrieve that result with `read_coding_task`. Direct coding sessions also work without a flow or channel. Machine access is private to the registering user. Coding sessions support organization developers, maintainers and admins. Workflow cards use the channel inbox's existing access rules.
 
 ### Request data entry during a workflow
 
@@ -102,17 +104,17 @@ codex login status
 npm run start:personal -w workforce-server
 ```
 
-If Codex asks for authentication, run `codex login` and choose **Sign in with ChatGPT**. Open [personal Excelsior](http://127.0.0.1:8085/excelsior/) and sign in as `developer` with the generated password in `~/.workforce/personal/login-password`. The **Workforce Development** channel uses a `subscription-openai` coordinator. Its SQLite database, keys and sign-in persist in `~/.workforce/personal`.
+If Codex asks for authentication, run `codex login` and choose **Sign in with ChatGPT**. Open [personal Excelsior](http://127.0.0.1:8085/excelsior/) and sign in as `developer` with the generated password in `~/.workforce/personal/login-password`. The workspace opens in **Workflow Management**. Use chat to list and inspect workflows, create an inactive draft from a goal and steps, or activate and deactivate a workflow. Expand a channel in the sidebar to reopen its threads, task trees, and coding results. Use **Workforce Development** for coding requests. Both built-in workflows use the `subscription-openai` worker. Its SQLite database, keys and sign-in persist in `~/.workforce/personal`.
 
 To connect a coding checkout, create a pairing code under **Coding sessions → Register machine**. In another terminal run the following, replacing the checkout path with the directory where Codex should work.
 
 ```sh
 export PATH="$HOME/.workforce/personal/agent/bin:$PATH"
 workforce-agent register --server http://127.0.0.1:8085/workforce-api --workspace /path/to/checkout --config "$HOME/.workforce/personal/agent.json"
-workforce-agent start --config "$HOME/.workforce/personal/agent.json"
+workforce-agent start --config "$HOME/.workforce/personal/agent.json" --auto-flow "$(cat "$HOME/.workforce/personal/development-flow-id")" --provider codex
 ```
 
-Keep the server and agent running. Ask for a repository change in **Workforce Development**, open the coding task card, choose **Codex**, and start the session. Share the result from the card when the work is ready.
+Keep the server and agent running. Ask for a repository change in the **Workforce Development** workspace. The coordinator dispatches the request to Codex. Follow its status under **Tasks** and read the result in the workspace.
 
 #### Configure an existing engine
 

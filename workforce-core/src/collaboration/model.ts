@@ -16,7 +16,7 @@ export interface WorkflowView {
 }
 
 export type CollaborationState =
-    | { kind: "coding"; prompt: string; result?: string }
+    | { kind: "coding"; prompt: string; result?: string; automatic?: boolean; ownerId?: string; agentId?: string; runId?: string; provider?: "claude" | "codex"; taskExecutionId?: string }
     | { kind: "workflow"; workflow: WorkflowView }
     | { kind: "form"; title: string; fields: FormField[]; answers?: Record<string, string>; privateFields?: string[] };
 

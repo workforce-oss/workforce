@@ -122,8 +122,8 @@ export class NativeChannel extends Channel {
             sessionId = await this.dataCache.threadSessions.get(threadId) ?? sessionId;
         }
 
-        if (message.command === "join" && sessionId) {
-            await this.addUser(sessionId);
+        if (message.command === "join") {
+            if (sessionId) await this.addUser(sessionId);
             return;
         } 
 

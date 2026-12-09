@@ -38,9 +38,10 @@ function navigate(orgId: string, channelId?: string) {
     window.history.replaceState({}, "", u);
 }
 
-function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
+export function Conversation({ orgId, channel, threadId }: { orgId: string; channel: Channel; threadId?: string }) {
     const root = "/orgs/" + orgId + "/inbox";
     const path = root + "/channels/" + channel.id;
+    const messagesPath = path + "/messages?" + (threadId ? new URLSearchParams({threadId}) : "");
     const [items, setItems] = useState<InboxItem[]>([]);
     const [before, setBefore] = useState<string | null>(null);
     const [draft, setDraft] = useState("");
@@ -84,11 +85,11 @@ function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
         call<typeof flows>(root + "/workflows", { signal }).then(setFlows).catch(() => {});
         const refresh = async () => {
             try {
-                let page = await call<Page>(path + "/messages", { signal });
+                let page = await call<Page>(messagesPath, { signal });
                 const batch = [...page.items];
                 if (first) setBefore(page.before);
                 while (!first && newest && page.before && (!page.items.length || sort(page.items[0], newest) > 0)) {
-                    page = await call<Page>(path + "/messages?before=" + encodeURIComponent(page.before), { signal });
+                    page = await call<Page>(messagesPath + "&before=" + encodeURIComponent(page.before), { signal });
                     batch.push(...page.items);
                 }
                 if (first && focusedCard.current) {
@@ -107,7 +108,7 @@ function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
         };
         refresh();
         return () => { controller.abort(); clearTimeout(timer); };
-    }, [path, root]);
+    }, [path, root, messagesPath]);
     useEffect(() => {
         if (focusedCard.current && items.some(i => i.id === focusedCard.current)) {
             document.getElementById("entry-" + focusedCard.current)?.scrollIntoView({ block: "center" });
@@ -115,25 +116,25 @@ function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
         } else if (bottom.current && timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight;
     }, [items]);
     async function send() {
-        if (busy || !draft.trim()) return;
+        if (busy || !draft.trim() || (threadId && !items.some(i => i.threadId === threadId && !i.state))) return;
         setBusy(true); setError("");
         requestId.current ??= crypto.randomUUID();
         try {
-            const entry = await call<InboxItem>(path + "/messages", { body: { text: draft, replyTo: reply?.id, requestId: requestId.current } });
+            const entry = await call<InboxItem>(path + "/messages", { body: { text: draft, replyTo: reply?.id ?? (threadId ? items.find(i => i.threadId === threadId && !i.state)?.id : undefined), requestId: requestId.current } });
             setItems(old => merge(old, [entry])); setDraft(""); setReply(undefined); requestId.current = undefined; bottom.current = true;
         } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
     }
     async function share() {
         setBusy(true);
         try {
-            const entry = await call<InboxItem>(path + "/cards", { body: { kind: "workflow", flowId, threadId: reply?.threadId } });
+            const entry = await call<InboxItem>(path + "/cards", { body: { kind: "workflow", flowId, threadId: reply?.threadId ?? threadId } });
             setItems(old => merge(old, [entry])); bottom.current = true;
         } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
     }
     async function older() {
         setOlderBusy(true);
         try {
-            const page = await call<Page>(path + "/messages?before=" + encodeURIComponent(before!));
+            const page = await call<Page>(messagesPath + "&before=" + encodeURIComponent(before!));
             bottom.current = false; setItems(old => merge(old, page.items)); setBefore(page.before);
         } catch (e) { setError((e as Error).message); } finally { setOlderBusy(false); }
     }
@@ -146,7 +147,7 @@ function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
         {before && <button disabled={olderBusy} onClick={older}>Load older messages</button>}
         {loading && <p role="status">Loading messages…</p>}
         {!loading && !items.length && <p className="inbox-empty">No messages in this channel yet.</p>}
-        {conversationItems(items).map(item => <article id={"entry-" + item.id} key={item.id}><header><strong>{item.sender}</strong>
+        {conversationItems(threadId ? items.filter(i => i.threadId === threadId) : items).map(item => <article id={"entry-" + item.id} key={item.id}><header><strong>{item.sender}</strong>
             <time dateTime={item.timestamp}>{new Date(item.timestamp).toLocaleString()}</time></header>
             {item.state ? <Card item={item} path={path} update={saved => setItems(old => merge(old, [saved]))} /> : <p className="message-text">{item.text}</p>}
             <footer><small>{item.status}</small>{item.threadId && !item.state && <button onClick={() => { setReply(item); requestId.current = undefined; }}>Reply in thread</button>}
@@ -159,7 +160,7 @@ function Conversation({ orgId, channel }: { orgId: string; channel: Channel }) {
         <form onSubmit={e => { e.preventDefault(); send(); }}><label className="sr-only" htmlFor="inbox-message">Message</label>
             <textarea id="inbox-message" disabled={busy || !channel.active} maxLength={12000} value={draft} rows={2}
                 placeholder={channel.active ? "Message " + channel.name : "Activate the workflow to send messages"} onChange={e => { setDraft(e.target.value); requestId.current = undefined; }} />
-            <button className="inbox-primary" disabled={busy || !channel.active || !draft.trim()}>Send</button></form></div></main>;
+            <button className="inbox-primary" disabled={busy || !channel.active || !draft.trim() || (!!threadId && !items.some(i => !i.state && i.threadId === threadId))}>Send</button></form></div></main>;
 }
 
 export default function Inbox() {
