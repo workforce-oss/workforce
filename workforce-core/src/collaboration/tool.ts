@@ -59,10 +59,10 @@ export class CollaborationTool extends Tool<ToolConfig> {
                 const threadId = request.channelThreadId || await BrokerManager.channelBroker.getThreadId(channel.id, request.taskExecutionId);
                 [row] = await InboxEntryDb.findOrCreate({ where: { channelId, sourceKey }, defaults: {
                     channelId, sourceKey, sender: request.workerId, threadId: threadId || "", status: "waiting-for-agent",
-                    state: { kind: "coding", automatic: true, ownerId: users[0].userId, taskExecutionId: request.taskExecutionId,
+                    state: { kind: "coding", automatic: true, buildProfile: this.config.variables?.build_profile as string || undefined, ownerId: users[0].userId, taskExecutionId: request.taskExecutionId,
                         prompt: shortText(args.prompt, 12000) } } });
                 while (row.status === "waiting-for-agent" || row.status === "running") {
-                    if (row.status === "running" && Date.now() - new Date(row.updatedAt).getTime() > 35 * 60000 && row.state?.kind === "coding") {
+                    if (row.status === "running" && row.state?.kind === "coding" && Date.now() - new Date(row.updatedAt).getTime() > (row.state.buildProfile ? 95 : 35) * 60000) {
                         await InboxEntryDb.update({ status: "failed", state: { ...row.state, result: "The machine did not report an outcome in time. Review the checkout before retrying." } },
                             { where: { id: row.id, status: row.status } });
                     } else await delay(1000);

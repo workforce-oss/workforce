@@ -111,8 +111,10 @@ To connect a coding checkout, create a pairing code under **Coding sessions → 
 ```sh
 export PATH="$HOME/.workforce/personal/agent/bin:$PATH"
 workforce-agent register --server http://127.0.0.1:8085/workforce-api --workspace /path/to/checkout --config "$HOME/.workforce/personal/agent.json"
-workforce-agent start --config "$HOME/.workforce/personal/agent.json" --auto-flow "$(cat "$HOME/.workforce/personal/development-flow-id")" --provider codex
+workforce-agent start --config "$HOME/.workforce/personal/agent.json" --auto-flow "$(cat "$HOME/.workforce/personal/development-flow-id")" --provider codex --build-profile workforce-development
 ```
+
+Use the checkout you edit in the IDE and start from a clean `v2` branch. The local build profile runs the root `npm run build`, commits the verified changes and publishes Excelsior. Start the engine with `npm run start:personal -w workforce-server` to enable reloads after backend tasks have reported their result.
 
 Keep the server and agent running. Ask for a repository change in the **Workforce Development** workspace. The coordinator dispatches the request to Codex. Follow its status under **Tasks** and read the result in the workspace.
 

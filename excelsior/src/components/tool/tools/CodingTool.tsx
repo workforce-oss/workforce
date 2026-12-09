@@ -56,7 +56,7 @@ function CodingTask({ path }: { path: string }) {
     return <article aria-label="Coding task details" className="h-full overflow-auto p-5 text-text-100">
         {error && <p role="alert">{error}</p>}
         {task?.kind === "coding" ? <>
-            <p className="mb-2 text-sm capitalize text-text-400">{task.provider && task.provider + " · "}{item.status.replaceAll("-", " ")}</p>
+            <p className="mb-2 text-sm capitalize text-text-400">{task.provider && task.provider + " · "}{item.status === "running" && task.stage ? task.stage : item.status.replaceAll("-", " ")}</p>
             {activity && <p className="mb-3 break-words text-sm">{activity.agentName}<br/><code>{activity.workspace}</code></p>}
             {(activity || item.status === "running" || item.status === "waiting-for-agent") && <section className="mb-5">
                 <h3 className="mb-2 font-semibold">Run console</h3>
@@ -71,6 +71,14 @@ function CodingTask({ path }: { path: string }) {
             <h3 className="mb-2 font-semibold">Request</h3><p className="whitespace-pre-wrap">{task.prompt}</p>
             {item.status === "open" && !task.automatic && <a className="mt-4 block underline"
                 href={"?" + new URLSearchParams({view:"inbox",orgId:path.split("/")[2],channelId:item.channelId,card:item.id})}>Open coding session or share a result</a>}
+            {task.verification && <section className="my-4">
+                <h3 className="font-semibold">Verified commit</h3>
+                <p>{task.verification.branch} · <code className="break-all">{task.verification.commit}</code></p>
+                <p>Build passed · <code>{task.verification.build}</code></p>
+                <details><summary>Changed files ({task.verification.files.length})</summary>
+                    <ul>{task.verification.files.map(file => <li key={file}><code>{file}</code></li>)}</ul>
+                </details>
+            </section>}
             {task.result && <><h3 className="mb-2 mt-6 font-semibold">{item.status === "failed" ? "Failure" : "Result"}</h3>
                 <div className="prose prose-invert max-w-none"><ReactMarkdown>{task.result}</ReactMarkdown></div></>}
         </> : !error && <p role="status">Loading coding task…</p>}

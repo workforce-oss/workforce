@@ -11,7 +11,7 @@
 		"predev": "node ./scripts/sync-excalidraw-assets.mjs",
 		"dev": "PORT=3002 react-scripts start --env=dev --watch",
 		"prebuild": "node ./scripts/sync-excalidraw-assets.mjs",
-		"build": "GENERATE_SOURCEMAP=false react-scripts build --verbose",
+		"build": "BUILD_PATH=\"${WORKFORCE_EXCELSIOR_BUILD_PATH:-${BUILD_PATH:-build}}\" GENERATE_SOURCEMAP=false react-scripts build --verbose",
 		"prebuild:dev": "node ./scripts/sync-excalidraw-assets.mjs",
 		"build:dev": "GENERATE_SOURCEMAP=true react-app-rewired build",
 		"pretest": "node ./scripts/sync-excalidraw-assets.mjs",

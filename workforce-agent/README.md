@@ -32,3 +32,15 @@ Use `--provider claude` for Claude Code. In the personal installation, the workf
 Keep the agent running while work is in progress. A network disconnect can delay result delivery. An interrupted run is reported as failed when the agent restarts. Review any partial edits before retrying. Interactive terminal sessions are still available under **Coding sessions**.
 
 Open **Agent settings** in Excelsior to save a default machine and provider for your account in the selected organization. Automatic tasks wait for that machine to run with the matching `--auto-flow`. An explicit provider preference takes effect on the next claim with an updated agent. The arrow on the workspace’s right edge reopens the selected task. Its read-only run console shows recent command activity, output and file changes from the provider; the owning user can reopen it after completion. Use **Coding sessions** for an interactive terminal.
+
+### Verified local builds
+
+Set `variables.build_profile` on a Workforce Agent tool to select a named profile in the machine's registration file. Only agents advertising the requested profile can claim that job. For the built-in Workforce Development workflow, start the registered agent with `--auto-flow <workflow-UUID> --build-profile workforce-development`. This preset targets the registered checkout's `v2` branch, runs the root npm build and publishes the personal Excelsior UI. Keep the shared checkout clean before submitting a task.
+
+For another repository, a local profile can be configured alongside the existing registration fields:
+
+```json
+{"buildProfiles":{"project":{"branch":"main","command":["npm","run","build"]}}}
+```
+
+The runner records the base commit and gives the provider a temporary linked worktree in the same repository. It applies the candidate to the registered checkout only if the checkout is still clean and on the recorded revision. Build output is streamed to the task console. Failed builds leave the candidate staged for repair. If IDE changes prevent applying it, the failure includes the worktree path. Successful builds record a local commit with a `Workforce-Task` trailer. A pending receipt next to the registration file lets the same machine report that SHA after reconnecting.

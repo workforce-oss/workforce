@@ -16,8 +16,9 @@ import { ToolConfig, ToolType } from "../model.js";
 export class ToolConfigFactory {
     static variablesSchemaFor(config: ToolConfig): VariablesSchema {
         switch (config.type) {
-            case "workflow-management-tool":
             case "workforce-agent-tool":
+                return new VariablesSchema(new Map([["build_profile", {type: "string", description: "Local agent profile required to build and commit automatic jobs."}]]), "tool", config.type);
+            case "workflow-management-tool":
             case "workforce-collaboration-tool":
                 return new VariablesSchema(new Map(), "tool", config.type);
             case "mock-tool":

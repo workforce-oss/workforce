@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,7 +48,7 @@ Object.assign(process.env, {
 });
 
 const { ServerContext } = await import("../dist/context.js");
-const { FlowDb, OrgUserRelationDb, UserDb, WorkerDb, TaskDb, ChannelDb, InboxEntryDb, TaskExecutionUserDb } = await import("workforce-core");
+const { FlowDb, OrgUserRelationDb, UserDb, WorkerDb, TaskDb, ToolDb, ChannelDb, InboxEntryDb, TaskExecutionUserDb, WorkRequestDb } = await import("workforce-core");
 const server = new ServerContext(["all"]);
 await server.init(ui);
 const user = await UserDb.findOne({ where: { username: "developer" } });
@@ -90,7 +90,7 @@ if (!(await FlowDb.findByPk(flowId))) {
     const config = { id: flowId, orgId, name, description: "Develop Workforce from Excelsior.", status: "active",
         channels: [{ name, type: "native-channel", description: "Development requests and results",
             variables: { channel_name: "workforce-development", anonymous_access: false } }],
-        tools: [{ name: tool, channel: name, type: "workforce-agent-tool", description: "Run a coding task on the registered machine." }],
+        tools: [{ name: tool, channel: name, type: "workforce-agent-tool", description: "Run a coding task on the registered machine.", variables: {build_profile: "workforce-development"} }],
         tasks: [{ name: "Coordinate development", type: "simple-task", description: "Coordinate the requested development work.",
             inputs: { message: name }, triggers: [name], outputs: [name], defaultChannel: name, tools: [{ name: tool }],
             variables: { prompt_template: "{{message}}", system_message_template: coordinatorPrompt } }],
@@ -98,6 +98,15 @@ if (!(await FlowDb.findByPk(flowId))) {
     const flow = new FlowDb(config);
     await flow.loadModel(config);
     await flow.save();
+}
+const developmentTool = await ToolDb.findOne({where: {flowId, orgId, type: "workforce-agent-tool", name: "Workforce Agent"}});
+if (developmentTool) {
+    const config = developmentTool.toModel();
+    if (config.variables?.build_profile === undefined) {
+        config.variables = {...config.variables, build_profile: "workforce-development"};
+        developmentTool.loadModel(config);
+        await developmentTool.save();
+    }
 }
 // Upgrade only the original seeded coordinator. Preserve user-edited instructions.
 const coordinator = await TaskDb.findOne({ where: { flowId, name: "Coordinate development" } });
@@ -119,3 +128,30 @@ if (coordinator?.toModel().variables?.system_message_template === manualCoordina
     await coordinator.save();
 }
 console.log(`Personal Excelsior: ${origin}/excelsior/\nUsername: developer\nPassword file: ${join(directory, "login-password")}`);
+
+// Only the supervised personal server reloads itself. Wait for the coordinator
+// to finish posting its answer and for other running work to drain.
+if (process.send) {
+    const marker = join(directory, "pending-engine-reload");
+    let checking = false;
+    const timer = setInterval(async () => {
+        if (checking) return;
+        checking = true;
+        try {
+            const {id, commit} = JSON.parse(await readFile(marker, "utf8"));
+            const card = await InboxEntryDb.findByPk(id);
+            if (card?.status !== "completed" || card.state?.verification?.commit !== commit) return;
+            const origin = await WorkRequestDb.findOne({where: {taskExecutionId: card.state.taskExecutionId}});
+            if (!origin || !["complete","error"].includes(origin.status)) return;
+            if (await WorkRequestDb.count({where: {status: ["queued","in-progress"]}})) return;
+            // A newer publish may have superseded this request while the DB was read.
+            if (JSON.parse(await readFile(marker, "utf8")).commit !== commit) return;
+            await unlink(marker);
+            clearInterval(timer);
+            process.send("verified-update-ready");
+        } catch (e) {
+            if (e.code !== "ENOENT") console.error("Unable to check personal engine reload:", e.message);
+        } finally { checking = false; }
+    }, 2000);
+    timer.unref();
+}

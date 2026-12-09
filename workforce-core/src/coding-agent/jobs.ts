@@ -1,4 +1,5 @@
 import { CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./settings.js";
+import type { BuildReceipt } from "../collaboration/model.js";
 import { Transaction } from "sequelize";
 import { Router, json, type Request, type Response } from "express";
 import { CodingAgentDb, agentRoles, tokenDigest } from "./api.js";
@@ -9,13 +10,17 @@ import { TaskExecutionDb } from "../objects/task/db.task_execution.js";
 import { FlowDb } from "../objects/flow/db.js";
 import { OrgUserRelationDb } from "../identity/db.org_user.js";
 
-export async function finishCodingCard(row: InboxEntryDb, result: string, failed: boolean, sender: string, transaction: Transaction) {
+export async function finishCodingCard(row: InboxEntryDb, result: string, failed: boolean, sender: string, transaction: Transaction, verification?: BuildReceipt) {
     const state = row.state;
     if (state?.kind !== "coding") throw new InboxError(404, "Coding task unavailable.");
     const status = failed ? "failed" : "completed";
-    if (row.status === status && state.result === result) return row.publicItem();
+    if (row.status === status && state.result === result) {
+        if ((state.verification?.commit ?? null) !== (verification?.commit ?? null)) throw new InboxError(409, "Conflicting commit receipt.");
+        return row.publicItem();
+    }
     if (!["running", "open"].includes(row.status)) throw new InboxError(409, "This coding task has already finished.");
-    await row.update({ state: { ...state, result }, status }, { transaction });
+    if (state.buildProfile && !failed && !verification) throw new InboxError(400, "A verified build and commit receipt is required.");
+    await row.update({ state: { ...state, result, ...(verification && {verification}) }, status }, { transaction });
     // A blocking tool call returns its own result. Older handoffs resume via a channel receipt.
     if (!state.automatic && row.sourceKey?.startsWith("task/")) {
         await InboxEntryDb.create({ channelId: row.channelId, sender, threadId: row.threadId,
@@ -50,11 +55,21 @@ async function handle(req: Request, res: Response, action: string) {
                     throw new InboxError(400, "Invalid run output.");
                 const activity = await CodingActivityDb.findByPk(row.id, {transaction});
                 if (!activity) throw new InboxError(409, "This run does not have a console.");
-                if (row.status === "running" && sequence > activity.sequence) await activity.update({sequence, output}, {transaction});
+                if (row.status === "running" && sequence > activity.sequence) {
+                    await activity.update({sequence, output}, {transaction});
+                    if (row.state.buildProfile && ["coding","building","committing"].includes(req.body.stage))
+                        await row.update({state: {...row.state, stage: req.body.stage}}, {transaction});
+                }
                 if (action === "progress") return {};
             }
             if (typeof req.body.failed !== "boolean") throw new InboxError(400, "Missing outcome.");
-            await finishCodingCard(row, shortText(req.body.result, 12000), req.body.failed, agent.ownerId, transaction);
+            const v = req.body.verification;
+            if (v && (typeof v.branch !== "string" || !v.branch || v.branch.length > 255 || typeof v.build !== "string" || !v.build || v.build.length > 1024 ||
+                ![v.base, v.commit].every(s => typeof s === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(s)) || v.base === v.commit ||
+                !Array.isArray(v.files) || !v.files.length || v.files.length > 2000 || !v.files.every((f: unknown) => typeof f === "string" && f.length > 0)))
+                throw new InboxError(400, "Invalid build receipt.");
+            await finishCodingCard(row, shortText(req.body.result, 12000), req.body.failed, agent.ownerId, transaction,
+                v && {branch: v.branch, build: v.build, base: v.base, commit: v.commit, files: v.files});
             return {};
         }
         const consoleEnabled = req.body.consoleVersion === 1;
@@ -66,7 +81,7 @@ async function handle(req: Request, res: Response, action: string) {
         }
         const running = await InboxEntryDb.findOne({ where: { status: "running", "state.agentId": agent.id }, transaction, lock: transaction.LOCK.UPDATE });
         if (running?.state?.kind === "coding") {
-            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt, provider: running.state.provider };
+            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt, provider: running.state.provider, buildProfile: running.state.buildProfile };
             await finishCodingCard(running, "The agent restarted before it reported a result. Review the checkout before retrying.", true, agent.ownerId, transaction);
         }
         const preference = await CodingPreferenceDb.findOne({where: {orgId: agent.orgId, ownerId: agent.ownerId}, transaction});
@@ -81,6 +96,7 @@ async function handle(req: Request, res: Response, action: string) {
         const row = await InboxEntryDb.findOne({ where: { channelId: channelIds, status: "waiting-for-agent", "state.ownerId": agent.ownerId },
             order: [["createdAt","ASC"],["id","ASC"]], lock: transaction.LOCK.UPDATE, transaction });
         if (row?.state?.kind !== "coding") return {};
+        if (row.state.buildProfile && !(consoleEnabled && Array.isArray(req.body.buildProfiles) && req.body.buildProfiles.includes(row.state.buildProfile))) return {};
         const execution = await TaskExecutionDb.findOne({ where: { id: row.state.taskExecutionId, orgId: agent.orgId }, transaction });
         if (!execution || ["completed","failed","cancelled","error"].includes(execution.status)) {
             await row.update({ status: "failed", state: { ...row.state, result: "The originating task is no longer active." } }, { transaction });
@@ -90,7 +106,7 @@ async function handle(req: Request, res: Response, action: string) {
             { where: { id: row.id, status: "waiting-for-agent" }, transaction });
         if (!claimed) return {};
         if (consoleEnabled) await CodingActivityDb.create({cardId: row.id, sequence: 0, output: "", workspace, agentName: agent.name}, {transaction});
-        return {id: row.id, prompt: row.state.prompt, provider: selectedProvider};
+        return {id: row.id, prompt: row.state.prompt, provider: selectedProvider, buildProfile: row.state.buildProfile};
     });
     res.set("Cache-Control", "no-store").json(reply);
 }

@@ -10,7 +10,7 @@ import { pollJobs } from "./jobs.js";
 import { Sessions } from "./sessions.js";
 
 const help = `workforce-agent register --server <workforce-api URL> --workspace <directory>
-workforce-agent start [--auto-flow <workflow UUID> --provider codex|claude]
+workforce-agent start [--auto-flow <workflow UUID> --provider codex|claude] [--build-profile workforce-development]
 
 Use --config <file> to select a different machine registration.
 Get a pairing code from Coding sessions in Excelsior. Paste it when prompted.`;
@@ -59,12 +59,20 @@ async function register(config, options) {
 }
 
 async function run(config, options) {
-    const { server, workspace, token } = JSON.parse(await readFile(config, "utf8"));
+    const { server, workspace, token, buildProfiles = {} } = JSON.parse(await readFile(config, "utf8"));
     const url = serverUrl(server).replace(/^http/, "ws") + "/coding-agent/connect";
     if (!(await stat(workspace)).isDirectory() || !token) throw new Error("Invalid registration or missing workspace.");
     let socket, timer, stopping = false, delay = 1000;
     const flowId = options["auto-flow"];
     const provider = options.provider || "codex";
+    if (options["build-profile"]) {
+        if (options["build-profile"] !== "workforce-development") throw Error("Unknown built-in build profile.");
+        buildProfiles["workforce-development"] ??= {
+            branch: "v2", command: ["npm", "run", "build"],
+            env: {PUBLIC_URL: "/excelsior", WORKFORCE_EXCELSIOR_BUILD_PATH: join(dirname(config), "builds")},
+            publish: [process.execPath, "workforce-server/scripts/publish-personal.mjs"],
+        };
+    }
     if (flowId && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(flowId)) throw new Error("Choose a workflow UUID for --auto-flow.");
     if (!["codex", "claude"].includes(provider)) throw new Error("Choose codex or claude for --provider.");
     const controller = new AbortController();
@@ -108,12 +116,12 @@ async function run(config, options) {
     process.once("SIGINT", close);
     process.once("SIGTERM", close);
     connect();
-    if (flowId) await pollJobs({ server: serverUrl(server), token, workspace, flowId, provider, connection: () => connection, signal: controller.signal });
+    if (flowId) await pollJobs({ server: serverUrl(server), token, workspace, profiles: buildProfiles, journal: config + ".receipt", flowId, provider, connection: () => connection, signal: controller.signal });
 }
 
 try {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-        "auto-flow": { type: "string" }, provider: { type: "string" }, config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
+        "build-profile": { type: "string" }, "auto-flow": { type: "string" }, provider: { type: "string" }, config: { type: "string" }, server: { type: "string" }, workspace: { type: "string" }, help: { type: "boolean", short: "h" },
     } });
     const config = resolve(values.config || join(homedir(), ".workforce-agent", "config.json"));
     if (values.help || !positionals.length) console.log(help);

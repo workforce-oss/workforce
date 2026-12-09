@@ -15,7 +15,7 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
     const draft = buildWorkflow({ name: "Channel desk", description: "Integration test", steps: [{ name: "Inspect", instruction: "Inspect the request." }] });
     draft.status = "active";
     draft.tools = [{ name: "Collaborate", type: "workforce-collaboration-tool", description: "Request information", orgId: org }];
-    draft.tools.push({ name: "Development", type: "workforce-agent-tool", description: "Code on a registered machine", orgId: org });
+    draft.tools.push({ name: "Development", type: "workforce-agent-tool", description: "Code on a registered machine", variables: {build_profile: "verified"}, orgId: org });
     draft.tools.push({ name: "Manage test workflows", type: "workflow-management-tool", description: "Manage workflows", orgId: org });
     // Exercise message transport without dispatching paid inference in this test.
     for (const task of draft.tasks!) { task.triggers = []; }
@@ -141,7 +141,8 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
         assert.deepEqual(await (await call("/coding-agents/defaults")).json(), defaults);
         assert.deepEqual(await (await post("claim", {consoleVersion: 0})).json(), {});
         let job;
-        for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim")).json(); if (!job.id) await delay(100); }
+        for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim", {buildProfiles:["verified"]})).json(); if (!job.id) await delay(100); }
+        assert.equal(job.buildProfile, "verified");
         assert.equal(job.prompt, "Verify the checkout");
         assert.deepEqual(await (await post("claim")).json(), job);
         assert.equal(job.provider, "claude");
@@ -153,14 +154,17 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
         assert.equal((await (await call(outputPath)).json()).output, activity.output);
         assert.equal((await call(outputPath, undefined, outsider)).status, 404);
         assert(!JSON.stringify(await (await call(path + "/cards/" + job.id)).json()).includes(activity.output));
+        const verification = {branch:"v2", base:"a".repeat(40), commit:"b".repeat(40), files:["README.md"], build:"npm run build"};
         const outcome = { id: job.id, activity: {sequence: 3, output: "Finished"}, result: "Checkout verified", failed: false };
+        assert.equal((await post("finish", outcome)).status, 400);
         assert.equal((await post("finish", { ...outcome, runId: randomUUID() })).status, 404);
-        assert.equal((await post("finish", outcome)).status, 200);
-        assert.equal((await post("finish", outcome)).status, 200);
+        assert.equal((await post("finish", {...outcome, verification})).status, 200);
+        assert.equal((await post("finish", {...outcome, verification})).status, 200);
         assert.equal((await post("finish", { ...outcome, result: "different" })).status, 409);
         assert.equal((await (await call(outputPath)).json()).output, "Finished");
         const done = await automatic;
         assert.equal(done.success, true);
+        assert.deepEqual(JSON.parse(done.machine_message!).state.verification, verification);
         assert.equal(JSON.parse(done.machine_message!).state.result, outcome.result);
     } finally { await device.destroy(); }
     const result = await BrokerManager.toolBroker.execute({ ...request, toolCall: { name: "request_form", call_id: randomUUID(), arguments: {

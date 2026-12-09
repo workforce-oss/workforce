@@ -10,7 +10,7 @@
     "node": ">=20.11.0"
   },
   "scripts": {
-    "start:personal": "node scripts/personal.mjs",
+    "start:personal": "node scripts/supervise-personal.mjs",
     "start": "node index.js",
     "start:local": "npm run build && NODE_ENV=local node dist/index.js",
     "build": "tsc && node scripts/pack-agent.mjs",

@@ -1,13 +1,15 @@
+import { verifiedJob, containsCommit, localCommand } from "./verified-job.js";
 import { createInterface } from "node:readline";
 import { activityBuffer, formatActivity } from "./activity.js";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { providerCommand } from "./provider.js";
 
+const cardId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const resultSchema = JSON.stringify({
     type: "object", additionalProperties: false, required: ["outcome", "summary"],
     properties: { outcome: { type: "string", enum: ["completed", "blocked", "failed"] }, summary: { type: "string" } },
@@ -55,9 +57,31 @@ export async function runCodingJob(provider, workspace, prompt, signal, report =
     } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-export async function pollJobs({ server, token, workspace, flowId, provider, connection, signal }) {
+export async function pollJobs({ server, token, workspace, flowId, provider, connection, signal, profiles = {}, journal }) {
     const runId = randomUUID();
-    let pending;
+    let pending, recorded;
+    function environment(profile, id) {
+        const env = {...profile.env, WORKFORCE_TASK_ID: id};
+        if (env.WORKFORCE_EXCELSIOR_BUILD_PATH) env.WORKFORCE_EXCELSIOR_BUILD_PATH = join(env.WORKFORCE_EXCELSIOR_BUILD_PATH, id);
+        return env;
+    }
+    async function save(record) {
+        const temp = journal + "." + runId + ".tmp";
+        await writeFile(temp, JSON.stringify(record), {mode: 0o600});
+        await rename(temp, journal);
+        recorded = record;
+    }
+    if (journal) {
+        try { recorded = JSON.parse(await readFile(journal, "utf8")); }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
+        if (recorded) {
+            if (recorded.workspace !== workspace || recorded.flowId !== flowId || recorded.server !== server)
+                throw Error("An unfinished coding receipt belongs to another registration or checkout.");
+            pending = recorded.pending;
+            if (!pending.failed && !await containsCommit(workspace, pending.verification))
+                pending = {id: pending.id, failed: true, result: "Commit interrupted before the branch was updated. Inspect the shared checkout."};
+        }
+    }
     async function post(action, peer, data) {
         const r = await fetch(server + "/coding-agent/jobs/" + action, { method: "POST", redirect: "error",
             headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
@@ -73,21 +97,37 @@ export async function pollJobs({ server, token, workspace, flowId, provider, con
         const peer = connection();
         if (peer) try {
             if (pending) {
-                await post("finish", peer, pending);
+                if (recorded && !pending.failed && !recorded.published && profiles[recorded.profile]?.publish) {
+                    try {
+                        await localCommand(profiles[recorded.profile].publish, workspace, {...environment(profiles[recorded.profile], pending.id), WORKFORCE_COMMIT: pending.verification.commit}, signal, console.log);
+                        await save({...recorded, published: true});
+                    } catch (error) {
+                        pending = {...pending, failed: true, result: "Committed " + pending.verification.commit + "; publishing failed: " + error.message};
+                        await save({...recorded, pending});
+                    }
+                }
+                await post("finish", peer, {...pending, runId: recorded?.runId ?? runId});
+                if (recorded) {
+                    const built = profiles[recorded.profile]?.env?.WORKFORCE_EXCELSIOR_BUILD_PATH;
+                    if (built && recorded.published && cardId.test(pending.id)) await rm(join(built, pending.id), {recursive:true, force:true});
+                    await rm(journal, {force: true});
+                    recorded = undefined;
+                }
                 pending = undefined;
             } else {
-                const job = await post("claim", peer, {consoleVersion: 1, workspace});
+                const job = await post("claim", peer, {consoleVersion: 1, workspace, buildProfiles: Object.keys(profiles)});
                 if (job.id && typeof job.prompt === "string" && !signal.aborted) {
                     const selected = job.provider ?? provider;
                     const activity = activityBuffer();
                     activity.append("Starting " + selected + " in " + workspace);
+                    let stage = "coding";
                     let uploaded = 0, uploading = false;
                     async function flush() {
                         const current = connection(), snapshot = activity.snapshot();
                         if (!current || uploading || uploaded === snapshot.sequence) return;
                         uploading = true;
                         try {
-                            await post("progress", current, {id: job.id, activity: snapshot});
+                            await post("progress", current, {id: job.id, stage, activity: snapshot});
                             uploaded = snapshot.sequence;
                         } catch { /* Retry the latest snapshot after reconnecting. */ }
                         finally { uploading = false; }
@@ -95,9 +135,21 @@ export async function pollJobs({ server, token, workspace, flowId, provider, con
                     const timer = setInterval(flush, 1000);
                     void flush();
                     try {
-                        const result = await runCodingJob(selected, workspace, job.prompt, signal, activity.append);
+                        let outcome;
+                        if (job.buildProfile) {
+                            if (!cardId.test(job.id)) throw Error("Invalid verified job ID.");
+                            if (!journal || !Object.hasOwn(profiles, job.buildProfile)) throw Error("Required local build profile is unavailable.");
+                            const code = cwd => runCodingJob(selected, cwd, job.prompt +
+                                "\nWork in the current task worktree. Leave source edits for Workforce to build and commit.", signal, activity.append);
+                            outcome = await verifiedJob({workspace, profile: {...profiles[job.buildProfile], env: environment(profiles[job.buildProfile], job.id)}, id: job.id, signal, code,
+                                report: activity.append, phase: value => { stage = value; activity.append(value); void flush(); },
+                                prepare: info => save({server, workspace, flowId, runId, profile: job.buildProfile,
+                                    pending: {id: job.id, failed: false, ...info}})});
+                        } else {
+                            outcome = {result: await runCodingJob(selected, workspace, job.prompt, signal, activity.append)};
+                        }
                         activity.append("Task completed.");
-                        pending = {id: job.id, failed: false, result, activity: activity.snapshot()};
+                        pending = {id: job.id, failed: false, ...outcome, activity: activity.snapshot()};
                     } catch (e) {
                         const result = (e.message || "Provider failed").slice(0,12000);
                         activity.append("Task failed: " + result);

@@ -15,8 +15,16 @@ export interface WorkflowView {
     tasks: { id: string; name: string; inputs?: Record<string, string | string[]>; uses?: string[]; triggers: string[]; subtasks: string[]; outputs: string[] }[];
 }
 
+export interface BuildReceipt {
+    branch: string;
+    base: string;
+    commit: string;
+    build: string;
+    files: string[];
+}
+
 export type CollaborationState =
-    | { kind: "coding"; prompt: string; result?: string; automatic?: boolean; ownerId?: string; agentId?: string; runId?: string; provider?: "claude" | "codex"; taskExecutionId?: string }
+    | { kind: "coding"; prompt: string; result?: string; automatic?: boolean; buildProfile?: string; stage?: "coding" | "building" | "committing"; verification?: BuildReceipt; ownerId?: string; agentId?: string; runId?: string; provider?: "claude" | "codex"; taskExecutionId?: string }
     | { kind: "workflow"; workflow: WorkflowView }
     | { kind: "form"; title: string; fields: FormField[]; answers?: Record<string, string>; privateFields?: string[] };
 
