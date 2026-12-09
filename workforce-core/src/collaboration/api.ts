@@ -1,3 +1,4 @@
+import { CodingActivityDb } from "../coding-agent/settings.js";
 import { channelThreads } from "./threads.js";
 import { finishCodingCard } from "../coding-agent/jobs.js";
 import { providerHistory } from "./history.js";
@@ -149,6 +150,12 @@ InboxRouter.post("/channels/:channelId/cards", endpoint(async (req, res) => {
     const row = await InboxEntryDb.create({ channelId: req.params.channelId, sender: req.auth!.payload.sub!,
         threadId: body.threadId ? shortText(body.threadId) : "", status: body.kind === "form" ? "open" : "shared", state });
     res.status(201).json(row.publicItem());
+}));
+InboxRouter.get("/channels/:channelId/cards/:id/activity", endpoint(async (req, res) => {
+    const card = await InboxEntryDb.findOne({where: {channelId: req.params.channelId, id: req.params.id}});
+    if (card?.state?.kind !== "coding" || card.state.ownerId !== req.auth!.payload.sub) throw new InboxError(404, "Run activity unavailable.");
+    const activity = await CodingActivityDb.findByPk(card.id, {attributes: ["sequence","output","workspace","agentName","updatedAt"]});
+    res.json(activity ?? null);
 }));
 InboxRouter.get("/channels/:channelId/cards/:id", endpoint(async (req, res) => {
     const row = await InboxEntryDb.findOne({ where: { channelId: req.params.channelId, id: req.params.id } });

@@ -1,3 +1,4 @@
+import { CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./settings.js";
 import { Transaction } from "sequelize";
 import { Router, json, type Request, type Response } from "express";
 import { CodingAgentDb, agentRoles, tokenDigest } from "./api.js";
@@ -28,7 +29,7 @@ export const CodingJobsRouter: Router = Router();
 CodingJobsRouter.use(json({ limit: "96kb" }));
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-async function handle(req: Request, res: Response, finish: boolean) {
+async function handle(req: Request, res: Response, action: string) {
     const token = req.headers.authorization?.match(/^Bearer ([\w-]{43})$/)?.[1];
     const { flowId, provider, runId, connection } = req.body ?? {};
     if (!token) throw new InboxError(401, "Machine authentication required.");
@@ -39,19 +40,39 @@ async function handle(req: Request, res: Response, finish: boolean) {
             lock: transaction.LOCK.UPDATE, transaction });
         if (!agent || !await OrgUserRelationDb.count({ where: { orgId: agent.orgId, userId: agent.ownerId, role: agentRoles }, transaction }))
             throw new InboxError(403, "Machine connection unavailable.");
-        if (finish) {
+        if (action !== "claim") {
             const row = uuid.test(req.body.id) && await InboxEntryDb.findByPk(req.body.id, { transaction, lock: transaction.LOCK.UPDATE });
             if (!row || row.state?.kind !== "coding" || row.state.agentId !== agent.id || row.state.runId !== runId)
                 throw new InboxError(404, "Coding task unavailable.");
+            if (action === "progress" || req.body.activity) {
+                const {sequence, output} = req.body.activity ?? {};
+                if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > 2147483647 || typeof output !== "string" || output.length > 12000)
+                    throw new InboxError(400, "Invalid run output.");
+                const activity = await CodingActivityDb.findByPk(row.id, {transaction});
+                if (!activity) throw new InboxError(409, "This run does not have a console.");
+                if (row.status === "running" && sequence > activity.sequence) await activity.update({sequence, output}, {transaction});
+                if (action === "progress") return {};
+            }
             if (typeof req.body.failed !== "boolean") throw new InboxError(400, "Missing outcome.");
             await finishCodingCard(row, shortText(req.body.result, 12000), req.body.failed, agent.ownerId, transaction);
             return {};
         }
+        const consoleEnabled = req.body.consoleVersion === 1;
+        const workspace = consoleEnabled ? shortText(req.body.workspace, 2048) : "";
+        if (consoleEnabled) {
+            const runner = await CodingRunnerDb.findByPk(agent.id, {transaction});
+            if (!runner || runner.connection !== connection || runner.flowId !== flowId || runner.workspace !== workspace || runner.provider !== provider)
+                await CodingRunnerDb.upsert({agentId: agent.id, connection, flowId, workspace, provider}, {transaction});
+        }
         const running = await InboxEntryDb.findOne({ where: { status: "running", "state.agentId": agent.id }, transaction, lock: transaction.LOCK.UPDATE });
         if (running?.state?.kind === "coding") {
-            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt };
+            if (running.state.runId === runId) return { id: running.id, prompt: running.state.prompt, provider: running.state.provider };
             await finishCodingCard(running, "The agent restarted before it reported a result. Review the checkout before retrying.", true, agent.ownerId, transaction);
         }
+        const preference = await CodingPreferenceDb.findOne({where: {orgId: agent.orgId, ownerId: agent.ownerId}, transaction});
+        if (preference?.agentId && preference.agentId !== agent.id) return {};
+        const selectedProvider = preference?.provider ?? provider;
+        if (!consoleEnabled && selectedProvider !== provider) return {};
         const flow = await FlowDb.findOne({ where: { id: flowId, orgId: agent.orgId, status: "active" }, transaction });
         if (!flow) return {};
         const channels = await ChannelDb.findAll({ where: { flowId, orgId: agent.orgId, type: "native-channel" }, transaction });
@@ -65,11 +86,13 @@ async function handle(req: Request, res: Response, finish: boolean) {
             await row.update({ status: "failed", state: { ...row.state, result: "The originating task is no longer active." } }, { transaction });
             return {};
         }
-        const [claimed] = await InboxEntryDb.update({ status: "running", state: { ...row.state, agentId: agent.id, runId, provider } },
+        const [claimed] = await InboxEntryDb.update({ status: "running", state: { ...row.state, agentId: agent.id, runId, provider: selectedProvider } },
             { where: { id: row.id, status: "waiting-for-agent" }, transaction });
-        return claimed ? { id: row.id, prompt: row.state.prompt } : {};
+        if (!claimed) return {};
+        if (consoleEnabled) await CodingActivityDb.create({cardId: row.id, sequence: 0, output: "", workspace, agentName: agent.name}, {transaction});
+        return {id: row.id, prompt: row.state.prompt, provider: selectedProvider};
     });
     res.set("Cache-Control", "no-store").json(reply);
 }
-for (const action of ["claim","finish"]) CodingJobsRouter.post("/" + action, (req, res, next) =>
-    handle(req, res, action === "finish").catch(e => e instanceof InboxError ? res.status(e.status).json({ message: e.message }) : next(e)));
+for (const action of ["claim","progress","finish"]) CodingJobsRouter.post("/" + action, (req, res, next) =>
+    handle(req, res, action).catch(e => e instanceof InboxError ? res.status(e.status).json({ message: e.message }) : next(e)));

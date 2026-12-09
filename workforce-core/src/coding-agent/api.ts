@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Router, json, Request, RequestHandler } from "express";
 import { DATE, Op, STRING, UUID } from "sequelize";
 import { Column, Model, Table } from "sequelize-typescript";
+import { CodingPreferenceDb, CodingRunnerDb } from "./settings.js";
 import { AuthorizationHelper } from "../identity/authorization_helper.js";
 
 export const agentRoles = ["admin", "maintainer", "developer"];
@@ -32,10 +33,35 @@ CodingAgentsRouter.use((_req, res, next) => { res.set("Cache-Control", "no-store
 CodingAgentsRouter.get("/", (req: Request, res, next) => {
     CodingAgentDb.findAll({ where: { orgId: req.params.orgId, ownerId: req.auth!.payload.sub },
         attributes: ["id", "name", "lastSeen", "pairingExpires", "connection"], order: [["createdAt", "ASC"]] })
-        .then(rows => res.json(rows.map(row => ({
-            id: row.id, name: row.name, status: row.pairingExpires ? (row.pairingExpires > new Date() ? "pairing" : "expired")
-                : row.connection && Number(row.lastSeen) > Date.now() - heartbeatWindow ? "online" : "offline",
-        })))).catch(next);
+        .then(async rows => {
+            const runners = await CodingRunnerDb.findAll({where: {agentId: rows.map(r => r.id)}});
+            res.json(rows.map(row => {
+                const runner = runners.find(r => r.agentId === row.id);
+                return {id: row.id, name: row.name, status: row.pairingExpires ? (row.pairingExpires > new Date() ? "pairing" : "expired")
+                    : row.connection && Number(row.lastSeen) > Date.now() - heartbeatWindow ? "online" : "offline",
+                    runner: runner && {flowId: runner.flowId, workspace: runner.workspace, provider: runner.provider, connected: runner.connection === row.connection}};
+            }));
+        }).catch(next);
+});
+
+CodingAgentsRouter.get("/defaults", (req: Request, res, next) => {
+    CodingPreferenceDb.findOne({where: {orgId: req.params.orgId, ownerId: req.auth!.payload.sub}, attributes: ["agentId", "provider"]})
+        .then(row => res.json(row ?? {agentId: null, provider: null})).catch(next);
+});
+CodingAgentsRouter.post("/defaults", async (req: Request, res, next) => {
+    try {
+        const orgId = req.params.orgId, ownerId = req.auth!.payload.sub!;
+        const {agentId, provider} = req.body ?? {};
+        if (!(provider === null || provider === "codex" || provider === "claude") ||
+            !(agentId === null || typeof agentId === "string" && /^[0-9a-f-]{36}$/i.test(agentId))) {
+            res.status(400).json({message: "Choose a registered machine and provider."}); return;
+        }
+        if (agentId && !await CodingAgentDb.count({where: {id: agentId, orgId, ownerId, pairingExpires: null}})) {
+            res.status(404).json({message: "Machine unavailable."}); return;
+        }
+        await CodingPreferenceDb.upsert({orgId, ownerId, agentId, provider});
+        res.json({agentId, provider});
+    } catch (e) {next(e);}
 });
 CodingAgentsRouter.post("/", (req: Request, res, next) => {
     const name = req.body?.name;

@@ -7,14 +7,14 @@ import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 export interface WorkspaceChannel { id: string; name: string; type: string; flowId: string; flowName: string; active: boolean; management?: boolean }
 interface Thread { id: string; title: string; executionIds: string[] }
 
-type Props = {orgId: string; selectedChannel: string; sessionId: string; onOpenCoding: (id: string) => void};
+type Props = {orgId: string; selectedChannel: string; sessionId: string; onDiscoverCoding: (id: string) => void; onOpenCoding: (id: string) => void};
 export function ChannelTree({channels, ...props}: Props & {channels: WorkspaceChannel[]}) {
     return <aside aria-label="Channels and tasks" className="max-h-[35vh] overflow-auto border-border-100 bg-bg-100 px-3 py-3 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-r">
         <h2 className="mb-2 font-medium">Channels</h2>
         <ul>{channels.map(channel => <ChannelBranch key={channel.id} channel={channel} {...props} />)}</ul>
     </aside>;
 }
-function ChannelBranch({channel, orgId, selectedChannel, sessionId, onOpenCoding}: Props & {channel: WorkspaceChannel}) {
+function ChannelBranch({channel, orgId, selectedChannel, sessionId, onDiscoverCoding, onOpenCoding}: Props & {channel: WorkspaceChannel}) {
     const current = channel.id === selectedChannel;
     const [expanded, setExpanded] = useState(current);
     const [threads, setThreads] = useState<Thread[]>();
@@ -25,19 +25,24 @@ function ChannelBranch({channel, orgId, selectedChannel, sessionId, onOpenCoding
     const base = "/orgs/" + orgId + "/inbox/channels/" + channel.id;
     const url = (threadId?: string, card?: string) => "?" + new URLSearchParams({ orgId, channelId: channel.id, ...(threadId && {threadId}), ...(card && {card}) });
     useEffect(() => {
-        if (!expanded) return;
+        if (!expanded && !current) return;
         const ctrl = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
         async function refresh() {
             try {
                 const [threads, cards] = await Promise.all([call<Thread[]>(base + "/threads", {signal:ctrl.signal}), call<CodingItem[]>(base + "/coding-tasks", {signal:ctrl.signal})]);
-                if (!ctrl.signal.aborted) { setThreads(threads); setCards(cards); setError(""); }
+                if (!ctrl.signal.aborted) { setThreads(threads); setCards(cards); setError("");
+                    if (current) {
+                        const task = cards.find(c => c.threadId === sessionId) ?? (!new URLSearchParams(location.search).has("threadId")
+                            ? cards.find(c => c.status === "running" || c.status === "waiting-for-agent") : undefined);
+                        if (task) onDiscoverCoding(task.id);
+                    } }
             } catch (e) { if (!ctrl.signal.aborted) setError((e as Error).message); }
             if (!ctrl.signal.aborted) timer = setTimeout(refresh, 4000);
         }
         refresh();
         return () => {ctrl.abort(); clearTimeout(timer);};
-    }, [expanded, base]);
+    }, [expanded, base, current, sessionId, onDiscoverCoding]);
     return <li className="mb-2">
         <div className={'flex items-baseline gap-1 rounded px-1 py-1 ' + (current ? 'bg-bg-300' : '')}>
             <button onClick={() => setExpanded(!expanded)} aria-label={(expanded ? "Collapse " : "Expand ") + channel.name} aria-expanded={expanded} className="w-5 shrink-0">{expanded ? "▾" : "▸"}</button>

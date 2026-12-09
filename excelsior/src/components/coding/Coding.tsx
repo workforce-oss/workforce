@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { InboxItem } from "workforce-core/model";
 import { base, call } from "../inbox/api";
 import { TerminalPanel } from "./TerminalPanel";
 import "../inbox/inbox.css";
 import "./coding.css";
 
-type Agent = { id: string; name: string; status: "online" | "offline" | "pairing" | "expired" };
+type Defaults = {agentId: string | null; provider: "codex" | "claude" | null};
+type Agent = { runner?: {workspace: string; flowId: string; provider: string; connected: boolean}; id: string; name: string; status: "online" | "offline" | "pairing" | "expired" };
 type Org = { orgId: string; role: string };
 const query = new URLSearchParams(window.location.search);
 const requestedOrg = query.get("orgId");
@@ -23,10 +24,34 @@ function Machines({ org }: { org: string }) {
     const [loadError, setLoadError] = useState("");
     const [busy, setBusy] = useState(false);
     const [loaded, setLoaded] = useState(false);
+    const [defaults, setDefaults] = useState<Defaults>();
+    const [draft, setDraft] = useState<Defaults>({agentId: null, provider: null});
+    const [saved, setSaved] = useState(false);
+    const selectedOnce = useRef(false);
+    useEffect(() => {
+        const ctrl = new AbortController();
+        call<Defaults>(path + "/defaults", {signal: ctrl.signal}).then(value => {
+            if (!ctrl.signal.aborted) {setDraft(value); setDefaults(value);}
+        }).catch(e => { if (!ctrl.signal.aborted) setError(e.message); });
+        return () => ctrl.abort();
+    }, [path]);
+    useEffect(() => {
+        if (selectedOnce.current || !loaded || !defaults) return;
+        selectedOnce.current = true;
+        if (defaults.agentId && agents.some(a => a.id === defaults.agentId)) setId(defaults.agentId);
+    }, [agents, defaults, loaded]);
+    async function saveDefaults() {
+        setBusy(true); setError(""); setSaved(false);
+        try {
+            const value = await call<Defaults>(path + "/defaults", {body: draft});
+            setDefaults(value); setSaved(true);
+            if (value.agentId) setId(value.agentId);
+        } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    }
     const [prompt, setPrompt] = useState("");
     const [showPair, setShowPair] = useState(false);
     const fromTask = org === requestedOrg && !!channel && !!card;
-    const back = fromTask ? "?" + new URLSearchParams({ orgId: org, channelId: channel!, card: card! }) : "?orgId=" + encodeURIComponent(org);
+    const back = fromTask ? "?" + new URLSearchParams({ orgId: org, channelId: channel!, card: card! }) : "?" + new URLSearchParams({orgId:org, ...(channel && requestedOrg === org && {channelId:channel}), ...(query.get("threadId") && {threadId:query.get("threadId")!})});
     const refresh = useCallback(async (signal?: AbortSignal) => {
         const list = await call<Agent[]>(path, { signal });
         if (signal?.aborted) return;
@@ -55,6 +80,7 @@ function Machines({ org }: { org: string }) {
         return () => ctrl.abort();
     }, [org, fromTask]);
     const agent = agents.find(a => a.id === id);
+    const preferred = agents.find(a => a.id === draft.agentId);
     useEffect(() => {
         if (pair && agents.some(a => a.id === pair.id && a.status !== "pairing")) setPair(undefined);
     }, [pair, agents]);
@@ -78,12 +104,33 @@ function Machines({ org }: { org: string }) {
             <button className="pair-toggle" onClick={() => setShowPair(true)}>+ Register machine</button></aside>
         <main className="coding-main">
             {(error || loadError) && <p role="alert">{error || loadError}</p>}
+            <form id="defaults" className="coding-setup" onSubmit={e => {e.preventDefault(); saveDefaults();}}>
+                <h2>Agent settings</h2>
+                <div className="coding-actions">
+                    <label>Default machine<select disabled={!defaults || !loaded || busy} value={draft.agentId ?? ""} onChange={e => {setSaved(false); const agentId = e.target.value || null; setDraft(previous => ({...previous, agentId}));}}>
+                        <option value="">Any eligible machine</option>
+                        {draft.agentId && !agents.some(a => a.id === draft.agentId) && <option value={draft.agentId}>Unavailable machine</option>}
+                        {agents.filter(a => a.status === "online" || a.status === "offline").map(a =>
+                            <option value={a.id} key={a.id}>{a.name} · {a.status}{a.runner?.connected ? " · automatic runner" : ""}</option>)}
+                    </select></label>
+                    <label>Default provider<select disabled={!defaults || !loaded || busy} value={draft.provider ?? ""} onChange={e => {setSaved(false); const provider = e.target.value as Defaults["provider"] || null; setDraft(previous => ({...previous, provider}));}}>
+                        <option value="">Use agent preference</option><option value="codex">Codex</option><option value="claude">Claude Code</option>
+                    </select></label>
+                    <button className="inbox-primary" disabled={!defaults || busy}>Save defaults</button>
+                </div>
+                {preferred?.runner && <p>Checkout <code>{preferred.runner.workspace}</code><br/>
+                    Workflow <code>{preferred.runner.flowId}</code> · {preferred.runner.provider}</p>}
+                {preferred && (!preferred.runner?.connected || (query.get("flowId") && query.get("flowId") !== preferred.runner.flowId)) &&
+                    <p>To run automatic tasks for this workflow, start the paired agent with <code>--auto-flow {query.get("flowId") || "<workflow UUID>"}</code>.</p>}
+                <small>New tasks wait for the selected machine to be online and enabled for their workflow.</small>
+                {saved && <p role="status">Defaults saved</p>}
+            </form>
             {fromTask && <section className="coding-task"><strong>Coding task</strong><p className="message-text">{prompt || "Loading task…"}</p></section>}
             {(showPair || (loaded && !agents.length)) && <form className="coding-pair" onSubmit={e => { e.preventDefault(); register(); }}>
                 <h2>Register a machine</h2><label>Machine name<input required autoFocus maxLength={80} value={name} placeholder="Development laptop" onChange={e => setName(e.target.value)} /></label>
                 <button className="inbox-primary" disabled={busy || !name.trim()}>Create pairing code</button></form>}
             {agent && !showPair && <>{agent.status === "online" && (!fromTask || prompt)
-                ? <TerminalPanel key={agent.id} org={org} agent={agent.id} name={agent.name} prompt={prompt || undefined} />
+                ? <TerminalPanel key={agent.id} defaultProvider={defaults?.provider} org={org} agent={agent.id} name={agent.name} prompt={prompt || undefined} />
                 : <section className="coding-setup"><h2>{agent.name}</h2>
                     {agent.status === "pairing" && <><p>Install the agent on your coding machine with Node.js 20.17 or later.</p>
                         <pre>npm install --global {apiUrl}/coding-agent/workforce-agent.tgz</pre>

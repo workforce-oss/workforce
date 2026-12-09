@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NativeChatSocketAPI, TaskExecutionAPI, TaskExecutionWatchAPI, WorkforceAPIClient } from "workforce-api-client";
 import { Auth, AuthSession, ChatBoxMessage, ChatBoxState, TaskExecutionDataState, ToolState, chatStore, taskExecutionDataStore, toolStore, uuidv4 } from "workforce-ui-core";
 import { shallow } from "zustand/shallow";
@@ -81,7 +81,14 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
     }, [history, selectedMessages]);
     const [codingId, setCodingId] = useState<string | null>(new URLSearchParams(location.search).get("card"));
     const [toolOutputHidden, setToolOutputHidden] = useState(!codingId);
-    function openCoding(id: string) { setCodingId(id); setToolOutputHidden(false); }
+    const discovered = useRef<string>();
+    const panelPinned = useRef(!!codingId);
+    const discoverCoding = useCallback((id: string) => {
+        if (discovered.current === id) return;
+        discovered.current = id;
+        if (!panelPinned.current) { setCodingId(id); setToolOutputHidden(false); }
+    }, []);
+    function openCoding(id: string) { panelPinned.current = true; setCodingId(id); setToolOutputHidden(false); }
     const [chatSocketApi, setChatSocketAPI] = useState<NativeChatSocketAPI | undefined>(undefined);
     const [taskExecutionApi, setTaskExecutionAPI] = useState<TaskExecutionAPI | undefined>(undefined);
     const [taskExecutionSocketAPI, setTaskExecutionSocketAPI] = useState<TaskExecutionWatchAPI | undefined>(undefined);
@@ -183,7 +190,7 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                     if (message.toolCalls.length > 0) {
                         selectToolSession(message.toolCalls[0].sessionId);
                     }
-                    if (message.toolCalls.some(call => call.humanState?.type)) { setCodingId(null); setToolOutputHidden(false); }
+                    if (!panelPinned.current && message.toolCalls.some(call => call.humanState?.type && call.humanState?.name !== "Coding task")) { setCodingId(null); setToolOutputHidden(false); }
                 }
                 selectSession(sessionId);
                 if (message.taskExecutionId) selectTaskExecutionData(message.taskExecutionId);
@@ -274,9 +281,12 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
 
     return (
         <div className="flex flex-col h-[100dvh] overflow-hidden w-full text-text-100">
-            <nav className="flex shrink-0 items-center gap-4 px-4 py-2 border-b border-border-100 bg-bg-100 text-sm">
+            <nav className="flex flex-wrap shrink-0 items-center gap-4 px-4 py-2 border-b border-border-100 bg-bg-100 text-sm">
                 <a className="font-excelsior italic text-2xl" href="?">Excelsior</a>
                 <span className="flex-1 truncate">{channelName}</span>
+                {nativeChat && <button className="rounded border border-border-100 px-2 py-1" aria-controls="task-panel" aria-expanded={!toolOutputHidden}
+                    onClick={() => setToolOutputHidden(value => !value)}>{toolOutputHidden ? "Show task panel" : "Hide task panel"}</button>}
+                <a href={"?" + new URLSearchParams({view: "coding", orgId, channelId, ...(channel && {flowId:channel.flowId}), ...(new URLSearchParams(location.search).has("threadId") && {threadId:sessionId})}) + "#defaults"}>Agent settings</a>
                 {canReadInbox && <a href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
                 <a href={`?view=coding&orgId=${orgId}`}>Coding sessions</a>
             </nav>
@@ -287,7 +297,7 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                     </div>
                     {authSession?.userId ?
                         <div id="main-content" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:flex-row">
-                            {canReadInbox ? <ChannelTree channels={channels} orgId={orgId} selectedChannel={channelId} sessionId={sessionId} onOpenCoding={openCoding} /> : <TaskExecutionListComponent
+                            {canReadInbox ? <ChannelTree channels={channels} orgId={orgId} selectedChannel={channelId} sessionId={sessionId} onDiscoverCoding={discoverCoding} onOpenCoding={openCoding} /> : <TaskExecutionListComponent
                                 canReadInbox={canReadInbox} onOpenCoding={openCoding} selectedTaskExecutionId={selectedTaskExecutionId} orgId={orgId} channelId={channelId}
                             />}
 
@@ -300,6 +310,7 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                                     placeholder={channel?.management ? "Describe a workflow to build or manage…" : undefined}
                                     onMessageInput={(message) => {
                                         try {
+                                            panelPinned.current = false;
                                             const messageId = uuidv4();
                                             const timestamp = Date.now();
                                             chatSocketApi.sendChatMessage({
@@ -333,7 +344,7 @@ const App = ({ orgId, channelId, channelName, canReadInbox, channels, channel }:
                             {nativeChat && chatSocketApi && <ToolOutputComponent
                                 hidden={toolOutputHidden}
                                 codingUrl={codingId ? "?" + new URLSearchParams({ orgId, channelId, card: codingId }) : undefined}
-                                onHideClick={() => { setToolOutputHidden(!toolOutputHidden); if (codingId) setCodingId(null); }}
+                                onHideClick={() => setToolOutputHidden(true)}
                                 chatSocketApi={chatSocketApi}
                             />}
                         </div>

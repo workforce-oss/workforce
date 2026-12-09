@@ -120,19 +120,34 @@ export async function testInbox(org: string, jwt: string, outsider: string) {
         name: "run_coding_task", call_id: randomUUID(), arguments: { prompt: "Verify the checkout" } } });
     const post = (action: string, extra: object = {}, token = deviceToken) => fetch(Configuration.BaseUrl + "/coding-agent/jobs/" + action, {
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ flowId: flow.id, connection, runId, provider: "codex", ...extra }) });
+        body: JSON.stringify({ flowId: flow.id, connection, runId, provider: "codex", consoleVersion: 1, workspace: "/checkout", ...extra }) });
     try {
         assert.equal((await post("claim", {}, "unregistered")).status, 401);
         assert.deepEqual(await (await post("claim", {flowId: randomUUID()})).json(), {});
+        const defaults = {agentId: device.id, provider: "claude"};
+        assert.equal((await call("/coding-agents/defaults", {...defaults, agentId: randomUUID()})).status, 404);
+        assert.equal((await call("/coding-agents/defaults", defaults)).status, 200);
+        assert.deepEqual(await (await call("/coding-agents/defaults")).json(), defaults);
+        assert.deepEqual(await (await post("claim", {consoleVersion: 0})).json(), {});
         let job;
         for (let i = 0; i < 50 && !job?.id; i++) { job = await (await post("claim")).json(); if (!job.id) await delay(100); }
         assert.equal(job.prompt, "Verify the checkout");
         assert.deepEqual(await (await post("claim")).json(), job);
-        const outcome = { id: job.id, result: "Checkout verified", failed: false };
+        assert.equal(job.provider, "claude");
+        const outputPath = path + "/cards/" + job.id + "/activity";
+        const activity = {output: "$ pwd\n/checkout", sequence: 2};
+        assert.equal((await post("progress", {id: job.id, runId: randomUUID(), activity})).status, 404);
+        assert.equal((await post("progress", {id: job.id, activity})).status, 200);
+        await post("progress", {id: job.id, activity: {sequence: 1, output: "stale"}});
+        assert.equal((await (await call(outputPath)).json()).output, activity.output);
+        assert.equal((await call(outputPath, undefined, outsider)).status, 404);
+        assert(!JSON.stringify(await (await call(path + "/cards/" + job.id)).json()).includes(activity.output));
+        const outcome = { id: job.id, activity: {sequence: 3, output: "Finished"}, result: "Checkout verified", failed: false };
         assert.equal((await post("finish", { ...outcome, runId: randomUUID() })).status, 404);
         assert.equal((await post("finish", outcome)).status, 200);
         assert.equal((await post("finish", outcome)).status, 200);
         assert.equal((await post("finish", { ...outcome, result: "different" })).status, 409);
+        assert.equal((await (await call(outputPath)).json()).output, "Finished");
         const done = await automatic;
         assert.equal(done.success, true);
         assert.equal(JSON.parse(done.machine_message!).state.result, outcome.result);

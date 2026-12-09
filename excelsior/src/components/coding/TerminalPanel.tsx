@@ -7,7 +7,7 @@ import { accessToken, base } from "../inbox/api";
 type Session = { id: string; provider: string; started: string };
 const providerName = (provider: string) => provider === "claude" ? "Claude Code" : "Codex";
 
-export function TerminalPanel({ org, agent, name, prompt }: { org: string; agent: string; name: string; prompt?: string }) {
+export function TerminalPanel({ org, agent, name, prompt, defaultProvider }: { defaultProvider?: string | null; org: string; agent: string; name: string; prompt?: string }) {
     const host = useRef<HTMLDivElement>(null);
     const terminal = useRef<Terminal>();
     const socket = useRef<WebSocket>();
@@ -15,7 +15,8 @@ export function TerminalPanel({ org, agent, name, prompt }: { org: string; agent
     const [sessions, setSessions] = useState<Session[]>([]);
     const [workspace, setWorkspace] = useState("");
     const [status, setStatus] = useState("Connecting…");
-    const [provider, setProvider] = useState("claude");
+    const [provider, setProvider] = useState(defaultProvider || "claude");
+    useEffect(() => { setProvider(defaultProvider || "claude"); }, [defaultProvider]);
     const [attached, setAttached] = useState("");
     const [busy, setBusy] = useState(false);
     const [attempt, setAttempt] = useState(0);

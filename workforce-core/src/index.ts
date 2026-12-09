@@ -167,3 +167,5 @@ export { readPrivateFormValues } from "./collaboration/state.js";
 export { CodingAgentDb, CodingAgentsRouter, registerCodingAgent, agentRoles, heartbeatWindow, tokenDigest } from "./coding-agent/api.js";
 
 export { CodingJobsRouter } from "./coding-agent/jobs.js";
+
+export { CodingPreferenceDb, CodingActivityDb, CodingRunnerDb } from "./coding-agent/settings.js";
