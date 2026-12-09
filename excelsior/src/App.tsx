@@ -3,7 +3,8 @@ import { NativeChatSocketAPI, TaskExecutionWatchAPI, WorkforceAPIClient } from "
 import type { Form, InboxMessage, ToolCall } from "workforce-core/model";
 import { ChatBoxMessage, ChatBoxState, FORM_HUMAN_STATE_TYPE, TaskExecutionDataState, ToolState, chatStore, isFormEvent, taskExecutionDataStore, toolStore, uuidv4 } from "workforce-ui-core";
 import { shallow } from "zustand/shallow";
-import { alertClass } from "./components/_layout/classes";
+import { alertClass, navLinkClass } from "./components/_layout/classes";
+import { TopBarComponent } from "./components/_layout/TopBar";
 import { ChatComponent } from "./components/chat/ChatComponent";
 import { ConversationComponent } from "./components/inbox/Inbox";
 import { ChannelTreeComponent } from "./components/task/ChannelTree";
@@ -198,9 +199,6 @@ const App = (props: {
         return [...history.filter((message) => !liveIds.has(message.messageId)), ...selectedMessages];
     }, [history, selectedMessages]);
 
-    const clean = visibleMessages.length === 0;
-    const cleanHeaderClasses = clean ? "hidden" : "opacity-100 w-full border-b-0.5 border-border-100 z-10";
-
     useEffect(() => {
         if (!nativeChat || !userId || !apiVersion) {
             return;
@@ -208,7 +206,6 @@ const App = (props: {
         const socketApi = WorkforceAPIClient.NativeChatSocketAPI(`${orgId}/${channelId}/chat`);
         setChatSocketAPI(socketApi);
         return () => {
-            console.log("Closing Chat Socket API");
             socketApi.close();
         };
     }, [apiVersion, nativeChat, orgId, channelId, userId]);
@@ -290,7 +287,6 @@ const App = (props: {
         const taskExecutionWatchAPI = WorkforceAPIClient.TaskExecutionWatchAPI("watch/task-executions");
         setTaskExecutionSocketAPI(taskExecutionWatchAPI);
         return () => {
-            console.log("Closing Task Execution Watch API");
             taskExecutionWatchAPI.close();
         };
     }, [apiVersion, userId]);
@@ -344,28 +340,23 @@ const App = (props: {
         });
     };
 
-    const agentSettingsQuery = new URLSearchParams({ view: "coding", orgId, channelId });
+    // The coding page links back to this channel and thread.
+    const codingQuery = new URLSearchParams({ view: "coding", orgId, channelId });
     if (flowId) {
-        agentSettingsQuery.set("flowId", flowId);
+        codingQuery.set("flowId", flowId);
     }
     if (threadParam) {
-        agentSettingsQuery.set("threadId", sessionId);
+        codingQuery.set("threadId", sessionId);
     }
 
     return (
-        <div className="flex h-[100dvh] w-full flex-col overflow-hidden text-text-100">
-            <nav className="flex shrink-0 flex-wrap items-center gap-4 border-b border-border-100 bg-bg-100 px-4 py-2 text-sm">
-                <a className="font-excelsior text-2xl italic" href="?">Excelsior</a>
-                <span className="flex-1 truncate">{channelName}</span>
-                <a href={"?" + agentSettingsQuery.toString() + "#defaults"}>Agent settings</a>
-                {canReadInbox && <a href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
-                <a href={`?view=coding&orgId=${orgId}`}>Coding sessions</a>
-            </nav>
+        <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-bg-100 text-text-100">
+            <TopBarComponent title={channelName}>
+                {canReadInbox && <a className={navLinkClass} href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
+                <a className={navLinkClass} href={"?" + codingQuery.toString()}>Coding &amp; agent settings</a>
+            </TopBarComponent>
             <div className="min-h-0 w-full min-w-0 flex-1">
                 <div className="flex h-full w-full flex-col overflow-hidden">
-                    <div className={`sticky top-0 flex h-14 items-center gap-3 bg-bg-100 transition-[margin,height,width] duration-1000 ease-in-out ${cleanHeaderClasses}`}>
-                        <h1 className="mx-auto font-excelsior text-4xl italic lg:text-6xl">Excelsior</h1>
-                    </div>
                     {userId ? (
                         <div id="main-content" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden lg:flex-row">
                             {canReadInbox ? (
@@ -389,7 +380,7 @@ const App = (props: {
                                 <ConversationComponent orgId={orgId} channel={channel} threadId={threadParam ?? undefined} />
                             ) : (
                                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                                    {historyError && <p role="alert" className={alertClass}>{historyError}</p>}
+                                    {historyError && <p role="alert" className={alertClass + " mx-auto w-full max-w-3xl px-5 pt-3"}>{historyError}</p>}
                                     {chatSocketApi && (
                                         <ChatComponent
                                             localSenderId={userId}
@@ -420,8 +411,8 @@ const App = (props: {
                             )}
                         </div>
                     ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center">
-                            <h1 className="text-4xl">Loading...</h1>
+                        <div className="flex h-full w-full items-center justify-center">
+                            <p role="status" className="text-text-400">Signing in…</p>
                         </div>
                     )}
                 </div>

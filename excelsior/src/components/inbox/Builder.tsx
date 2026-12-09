@@ -3,7 +3,7 @@ import { WorkforceAPIClient } from "workforce-api-client";
 import type { FlowConfig } from "workforce-core/model";
 import { WorkflowBuilderComponent } from "workforce-ui-core";
 import { sessionStore } from "../../state/store.session";
-import { linkClass } from "../_layout/classes";
+import { TopBarComponent } from "../_layout/TopBar";
 
 const saveDraft = async (orgId: string, flow: FlowConfig): Promise<void> => {
     const result = await WorkforceAPIClient.FlowAPI.create(flow, {
@@ -25,9 +25,11 @@ export const BuilderComponent = () => {
     }, [signIn]);
 
     return (
-        <main className="mx-auto w-full max-w-4xl p-6 text-text-100">
-            <a className={"mb-4 block " + linkClass} href={home}>Excelsior workspace</a>
-            <WorkflowBuilderComponent onSaveDraft={orgId ? (flow: FlowConfig) => saveDraft(orgId, flow) : undefined} />
-        </main>
+        <div className="min-h-[100dvh] w-full bg-bg-100 text-text-100">
+            <TopBarComponent home={home} title={<h1 className="inline">Workflow builder</h1>} />
+            <main className="mx-auto w-full max-w-4xl p-6">
+                <WorkflowBuilderComponent onSaveDraft={orgId ? (flow: FlowConfig) => saveDraft(orgId, flow) : undefined} />
+            </main>
+        </div>
     );
 };

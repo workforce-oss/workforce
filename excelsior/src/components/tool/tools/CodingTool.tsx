@@ -155,7 +155,7 @@ export const CodingRunDetailsComponent = (props: { orgId: string, runId: string,
             {run.result && (
                 <>
                     <h3 className="mb-2 mt-6 font-semibold">{run.status === "failed" ? "Failure" : "Result"}</h3>
-                    <div className="prose prose-invert max-w-none">
+                    <div className="prose prose-invert max-w-none prose-code:before:content-none prose-code:after:content-none">
                         <ReactMarkdown>{run.result}</ReactMarkdown>
                     </div>
                 </>

@@ -20,7 +20,7 @@ const toolRenderers = new Map<string, ComponentType<ToolProps>>([
     ["excalidraw", ExcalidrawToolComponent],
 ]);
 
-const handleClass = "absolute right-full top-1/2 z-10 flex h-11 w-8 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-border-300 bg-bg-000 text-text-200 shadow-sm hover:bg-bg-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-main-100";
+const handleClass = "absolute right-full top-1/2 z-10 flex h-11 w-6 -translate-y-1/2 items-center justify-center rounded-l-lg border border-r-0 border-border-100 bg-bg-000 text-text-400 hover:bg-bg-200 hover:text-text-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-main-100";
 const openPanelClass = "absolute inset-y-2 left-8 right-2 z-20 lg:relative lg:inset-auto lg:m-2 lg:w-[clamp(18rem,var(--panel-width),55vw)] lg:shrink-0";
 const hiddenPanelClass = "absolute inset-y-0 right-0 z-20 w-0";
 
@@ -61,7 +61,7 @@ export const ToolOutputComponent = (props: Omit<ToolProps, "output"> & {
                 id="task-panel"
                 aria-label="Task panel"
                 hidden={hidden}
-                className={hidden ? "hidden" : "flex h-full min-h-0 flex-col rounded-xl border border-border-300 bg-bg-000 shadow-lg"}
+                className={hidden ? "hidden" : "flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-100 bg-bg-000 shadow-lg"}
             >
                 <div
                     className="absolute -left-2 top-0 hidden h-full w-3 cursor-ew-resize touch-none lg:block"
@@ -72,18 +72,18 @@ export const ToolOutputComponent = (props: Omit<ToolProps, "output"> & {
                         }
                     }}
                 />
-                <ToolOutputHeaderComponent type={output?.type || "document"} outputName={output?.name || "Task panel"} />
+                <ToolOutputHeaderComponent outputName={output?.name || "Task panel"} />
                 <div className="relative min-h-0 flex-1 bg-bg-300">
-                    <Suspense fallback={<p role="status">Loading tool…</p>}>
+                    <Suspense fallback={<p role="status" className="p-5 text-text-400">Loading…</p>}>
                         {(!hidden || hasOpened) && output && (
                             <Tool output={output} orgId={orgId} outputEvent={outputEvent} chatSocketApi={chatSocketApi} />
                         )}
                         {(!hidden || hasOpened) && !output && (
-                            <p className="p-5">Open a coding task in the channel tree to see its console and result.</p>
+                            <p className="p-5 text-sm text-text-400">Open a coding task from the sidebar to see its console and result here.</p>
                         )}
                     </Suspense>
                 </div>
-                {output?.directUrl && <ToolOutputFooterComponent hidden={false} openUrl={output.directUrl} />}
+                {output?.directUrl && <ToolOutputFooterComponent openUrl={output.directUrl} />}
             </aside>
         </div>
     );

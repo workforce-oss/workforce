@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { CodingRun } from "workforce-core/model";
 import { taskExecutionDataStore } from "workforce-ui-core";
 import { codingStore } from "../../state/store.coding";
-import { alertClass } from "../_layout/classes";
+import { alertClass, mutedClass, sidebarClass, sidebarTitleClass } from "../_layout/classes";
 import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 
 const noRuns: CodingRun[] = [];
@@ -35,9 +35,9 @@ export const TaskExecutionListComponent = (props: {
     }, [orgId, channelId, canReadInbox, loadRuns, taskExecutions]);
 
     return (
-        <aside aria-label="Task tracking" className="max-h-[30vh] overflow-auto border-border-100 bg-bg-100 px-3 py-4 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-r">
-            <h2 className="mb-2 text-lg font-medium">Tasks</h2>
-            {error && <p role="alert" className={alertClass}>{error}</p>}
+        <aside aria-label="Task tracking" className={sidebarClass + " max-h-[30vh] border-b px-2 py-3 lg:max-h-full lg:w-72 lg:shrink-0 lg:border-b-0 lg:border-r"}>
+            <h2 className={sidebarTitleClass}>Tasks</h2>
+            {error && <p role="alert" className={"px-2 text-xs " + alertClass}>{error}</p>}
             {sorted.map((root) => (
                 <TaskExecutionNodeComponent
                     key={root.data.id}
@@ -47,7 +47,7 @@ export const TaskExecutionListComponent = (props: {
                     onOpenCoding={onOpenCoding}
                 />
             ))}
-            {!roots.length && <p className="text-sm">Tasks appear here when you send a request.</p>}
+            {!roots.length && <p className={"px-2 " + mutedClass}>Tasks appear here when you send a request.</p>}
         </aside>
     );
 };

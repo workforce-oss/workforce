@@ -4,7 +4,8 @@ import type { CodingAgent, CodingAgentPairing } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { workforceApiUrl } from "../../config";
 import { CodingState, codingStore } from "../../state/store.coding";
-import { alertClass, buttonClass, inputClass, linkClass, panelClass, primaryButtonClass } from "../_layout/classes";
+import { HiArrowPath, HiChevronLeft, HiPlus } from "react-icons/hi2";
+import { alertClass, buttonClass, iconButtonClass, inputClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
 import { CodingPreferencesComponent } from "./Preferences";
 import { TerminalPanelComponent } from "./TerminalPanel";
 
@@ -20,13 +21,20 @@ const codingSelector = (state: CodingState) => {
     };
 };
 
-const preClass = "block select-all whitespace-pre-wrap break-all bg-bg-200 p-3";
+const preClass = "block select-all whitespace-pre-wrap break-all rounded-md bg-bg-200 p-3 font-mono text-sm";
+
+const agentDotClass = (status: CodingAgent["status"]): string => {
+    if (status === "online") {
+        return "bg-accent-secondary-000";
+    }
+    return "bg-text-500";
+};
 
 const MachineSetupComponent = (props: { agent: CodingAgent, pairing?: CodingAgentPairing }) => {
     const { agent, pairing } = props;
     return (
-        <section className={panelClass + " mb-4 space-y-2"}>
-            <h2 className="font-excelsior text-3xl">{agent.name}</h2>
+        <section className={panelClass + " space-y-2"}>
+            <h2 className={panelTitleClass}>{agent.name}</h2>
             {agent.status === "pairing" && (
                 <>
                     <p>Install the agent on your coding machine with Node.js 20.17 or later.</p>
@@ -62,9 +70,9 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
         setName("");
     };
     return (
-        <form className={panelClass + " mb-4 grid max-w-xl justify-items-start gap-4"} onSubmit={submit}>
-            <h2 className="font-excelsior text-3xl">Register a machine</h2>
-            <label className="w-full">
+        <form className={panelClass + " grid max-w-xl justify-items-start gap-4"} onSubmit={submit}>
+            <h2 className={panelTitleClass}>Register a machine</h2>
+            <label className="grid w-full gap-1 text-sm font-medium">
                 Machine name
                 <input
                     required
@@ -194,10 +202,18 @@ export const MachinesComponent = (props: { orgId: string }) => {
 
     return (
         <>
-            <aside className="border-b border-border-100 bg-bg-200 px-4 py-6 md:border-b-0 md:border-r">
-                <a className={linkClass} href={"?" + backQuery.toString()}>{runId ? "← Back to coding task" : "← Workspace"}</a>
-                <h2 className="mb-2 mt-6 font-semibold">Machines</h2>
-                <nav aria-label="Registered machines" className="grid gap-1">
+            <aside className={sidebarClass + " border-b px-3 py-4 md:border-b-0 md:border-r"}>
+                <a className={navLinkClass + " -ml-1 inline-flex items-center gap-1 text-sm"} href={"?" + backQuery.toString()}>
+                    <HiChevronLeft aria-hidden="true" size={14} />
+                    {runId ? "Back to coding task" : "Back to workspace"}
+                </a>
+                <div className="mb-1 mt-5 flex items-center justify-between">
+                    <h2 className={sidebarTitleClass + " mb-0"}>Machines</h2>
+                    <button className={iconButtonClass} aria-label="Refresh machines" title="Refresh" onClick={refreshAgents}>
+                        <HiArrowPath aria-hidden="true" size={14} />
+                    </button>
+                </div>
+                <nav aria-label="Registered machines" className="grid gap-0.5">
                     {agents.map((a) => (
                         <button
                             key={a.id}
@@ -206,20 +222,23 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 setSelectedId(a.id);
                                 setShowPair(false);
                             }}
-                            className="grid w-full rounded-md p-2.5 text-left hover:bg-bg-000 aria-[current=page]:bg-bg-000"
+                            className={sidebarItemClass}
                         >
-                            <strong>{a.name}</strong>
-                            <small className="capitalize text-text-400">{a.status}</small>
+                            <span className="truncate text-sm font-medium">{a.name}</span>
+                            <span className="flex items-center gap-1.5 text-xs capitalize text-text-400">
+                                <span aria-hidden="true" className={"h-1.5 w-1.5 rounded-full " + agentDotClass(a.status)} />
+                                {a.status}
+                            </span>
                         </button>
                     ))}
                 </nav>
-                <div className="mt-4 flex flex-wrap gap-2">
-                    <button className={buttonClass} onClick={() => setShowPair(true)}>+ Register machine</button>
-                    <button className={buttonClass} onClick={refreshAgents}>Refresh</button>
-                </div>
+                <button className={buttonClass + " mt-2 inline-flex items-center gap-1.5 text-sm"} onClick={() => setShowPair(true)}>
+                    <HiPlus aria-hidden="true" size={14} />
+                    Register machine
+                </button>
             </aside>
-            <main className="min-w-0 p-[clamp(15px,3vw,38px)]">
-                {error && <p role="alert" className={alertClass + " mb-4"}>{error}</p>}
+            <main className="min-w-0 space-y-4 p-[clamp(15px,3vw,32px)]">
+                {error && <p role="alert" className={alertClass}>{error}</p>}
                 <CodingPreferencesComponent
                     orgId={orgId}
                     flowId={flowId}
@@ -230,8 +249,8 @@ export const MachinesComponent = (props: { orgId: string }) => {
                     }}
                 />
                 {runId && (
-                    <section className={panelClass + " mb-4"}>
-                        <strong>Coding task</strong>
+                    <section className={panelClass}>
+                        <h2 className="text-sm font-semibold text-text-300">Coding task</h2>
                         <p className="mt-1 whitespace-pre-wrap">{prompt || "Loading task…"}</p>
                     </section>
                 )}
@@ -249,12 +268,12 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 defaultModels={preferences?.models}
                             />
                         ) : <MachineSetupComponent agent={agent} pairing={pairing} />}
-                        <button className={buttonClass + " mt-3 text-sm text-danger-100"} disabled={busy} onClick={revoke}>
+                        <button className={buttonClass + " text-sm text-danger-100"} disabled={busy} onClick={revoke}>
                             Revoke registration
                         </button>
                     </>
                 )}
-                {!agentsLoaded && !error && <p role="status">Loading machines…</p>}
+                {!agentsLoaded && !error && <p role="status" className="text-text-400">Loading machines…</p>}
             </main>
         </>
     );

@@ -27,16 +27,29 @@ export const ChatOutputComponent = (props: {
     const feed = useRef<HTMLDivElement>(null);
     const follow = useRef(true);
     useEffect(() => {
-        if (feed.current && follow.current) feed.current.scrollTop = feed.current.scrollHeight;
+        if (feed.current && follow.current) {
+            feed.current.scrollTop = feed.current.scrollHeight;
+        }
     }, [messages]);
-    if (!messages.length) return null;
-    return <div ref={feed} role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 pt-1"
-        onScroll={() => {
-            const el = feed.current;
-            if (el) follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
-        }}>
-        {chatMessages(messages, localSenderId, { chatSocketApi, threadId }, taskExecutions)}
-    </div>;
+    if (!messages.length) {
+        return null;
+    }
+    return (
+        <div
+            ref={feed}
+            role="log"
+            aria-label="Conversation"
+            className="min-h-0 flex-1 overflow-y-auto px-2 pt-2"
+            onScroll={() => {
+                const el = feed.current;
+                if (el) {
+                    follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 64;
+                }
+            }}
+        >
+            {chatMessages(messages, localSenderId, { chatSocketApi, threadId }, taskExecutions)}
+        </div>
+    );
 }
 
 type ChatBoxMessageItem = {
@@ -62,33 +75,12 @@ const latestForm = (current: ChatForm | undefined, next: ChatForm): ChatForm => 
 
 
 function chatMessages(messages: ChatBoxMessage[], localSenderId: string, formContext: FormContext, taskExecutions?: TaskExecution[]): JSX.Element[] {
-    if (!messages) {
-        return [(<div className="mb-1 mt-1">
-            <div className="group relative inline-flex gap-2 bg-gradient-to-b from-bg-300 from-50%  to-bg-400 rounded-xl ml-px pl-2.5 py-2.5 break-words text-text-200 transition-all max-w-[75ch] flex-col shadow-[0_2px_16px_rgba(0,0,0,0.025)] min-w-[16ch] pr-6">
-                <div className="flex flex-row gap-2">
-                    <div className="shrink-0">
-                        <div className="flex shrink-0 items-center justify-center rounded-full font-bold h-7 w-7 text-[12px] bg-text-200 text-bg-100">You</div>
-                    </div>
-                    {/* <Markdown
-                        remarkPlugins={[remarkGfm]}
-                        className="font-user-message  prose dark:prose-invert max-w-none"
-                    >
-                        {`${formatMessage(message.message)}`}
-                    </Markdown> */}
-                    {/* <div className="font-user-message grid grid-cols-1 gap-2 py-0.5 text-[0.9375rem] leading-6"><p className="whitespace-pre-wrap break-words">{formatMessage(message.message)}</p></div> */}
-                </div>
-            </div>
-        </div>)];
-    }
-
     try {
         const components: JSX.Element[] = [];
         let messageMap = new Map<string, ChatBoxMessageItem>();
         const taskNameMap = new Map<string, string>();
         for (let i = 0; i < messages.length; i++) {
             if (messages[i].taskExecutionId && !taskNameMap.has(messages[i].taskExecutionId)) {
-                console.log("taskExecutions", taskExecutions);
-                console.log("messageTaskExecutionId")
                 const taskExecution = taskExecutions?.find((taskExecution) => taskExecution?.id === messages[i].taskExecutionId);
                 if (taskExecution) {
                     taskNameMap.set(messages[i].taskExecutionId, taskExecution.taskName);
@@ -160,16 +152,7 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, formCon
         messageArray.sort((a, b) => a.timestamp - b.timestamp);
 
         for (let i = 0; i < messageArray.length; i++) {
-            const message = messageArray[i];
-            // if (message.done && message.senderId !== localSenderId) {
-            //     console.log(`not adding message ${message.message}`)
-            //     continue;
-            // }
-            components.push(
-                (
-                    chatMessage(message, localSenderId, formContext, i)
-                )
-            );
+            components.push(chatMessage(messageArray[i], localSenderId, formContext, i));
         }
         return components;
     } catch (e) {
@@ -178,87 +161,58 @@ function chatMessages(messages: ChatBoxMessage[], localSenderId: string, formCon
     }
 }
 
+const streamingIndicator = (
+    <div role="status" aria-label="Working" className="mt-3 flex gap-1">
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-400" />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-400 [animation-delay:150ms]" />
+        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-text-400 [animation-delay:300ms]" />
+    </div>
+);
+
 function chatMessage(message: ChatBoxMessageItem, localSenderId: string, formContext: FormContext, index: number) {
-    let senderName = message.senderName;
-
+    if (message.senderId === localSenderId) {
+        return (
+            <div key={`message-wrapper-${index}`} className="my-4">
+                <div className="inline-flex min-w-[5rem] max-w-[75ch] break-words rounded-xl bg-bg-300 px-4 py-2 text-text-200">
+                    <Markdown
+                        remarkPlugins={[remarkGfm]}
+                        className="font-user-message max-w-none"
+                        children={formatMessage(message.message)}
+                    />
+                </div>
+            </div>
+        );
+    }
+    const showTask = message.taskName && message.taskName !== "unknown" && message.taskName !== message.senderName;
     return (
-
-        <div key={`message-wrapper-${index}`} className="mb-4 mt-4">
-            {message.senderId === localSenderId ? (
-                <div >
-                    {/* <div className="flex flex-row gap-0 z-[500]">
-
-                        <div className="border-0.5 border-border-100 z-[500] bg-bg-200 -mt-1 ml-4 pl-3 pr-3 pb-1 pt-0.5 rounded-full">
-                            <div className="w-auto inline-block z-[500] font-bold">
-                                You
-                            </div>å
-                        </div>
-                    </div> */}
-                    <div className="group relative inline-flex border-0.5 border-border-100 bg-gradient-to-b from-bg-300 from-80%  to-bg-300 rounded-xl py-2 px-4 break-words text-text-200 transition-all max-w-[75ch] shadow-[0_2px_16px_rgba(0,0,0,0.025)] min-w-[5.125rem]">
-                        <div className="flex flex-row gap-2">
-                            <Markdown
-                                remarkPlugins={[remarkGfm]}
-                                className="font-user-message max-w-none transition-all duration-500"
-                                children={formatMessage(message.message)}
-                            >
-
-                            </Markdown>
-                            {/* <div className="font-user-message grid grid-cols-1 gap-2 py-0.5 text-[0.9375rem] leading-6"><p className="whitespace-pre-wrap break-words">{formatMessage(message.message)}</p></div> */}
-                        </div>
+        <div key={`message-wrapper-${index}`} className="my-5">
+            <div className="mb-1.5 flex items-baseline gap-1.5 text-sm">
+                <span className="font-semibold text-text-200">{message.senderName ?? "Assistant"}</span>
+                {showTask && <span className="truncate text-text-500">· {message.taskName}</span>}
+            </div>
+            <div data-is-streaming={!message.done} className="-tracking-[0.015em]">
+                {message.form ? (
+                    <ChatFormMessageComponent
+                        form={message.form}
+                        chatSocketApi={formContext.chatSocketApi}
+                        senderId={localSenderId}
+                        threadId={formContext.threadId}
+                    />
+                ) : (
+                    <div className="font-excelsior-message prose dark:prose-invert max-w-none prose-code:before:content-none prose-code:after:content-none">
+                        <Markdown
+                            components={{
+                                a: renderLink
+                            }}
+                            remarkPlugins={[remarkGfm]}
+                            children={formatMessage(message.message)}
+                        />
                     </div>
-                </div>
-            ) : (
-                <div>
-                    <div className="flex flex-row gap-0 z-[500]">
-                        {/* <div className="border-t-0.5 border-border-100 w-4 mt-3 rounded-l-lg z-[500]"></div> */}
-                        {/* <div className="border-0.5 border-border-100 z-[500] bg-bg-200 -mt-1 pl-3 pr-3 pb-1 pt-0.5 rounded-full">
-                        <div className="w-auto inline-block z-[500] font-bold font-shadow">
-                            {new Date(message.timestamp).toLocaleTimeString()}
-                        </div>
-                        </div> */}
-                        <div className="border-0.5 border-border-100 z-[500] bg-bg-300 -mt-1 ml-4 pl-3 pr-3 pb-1 pt-0.5 rounded-full">
-                            <div className="w-auto inline-block z-[500] font-bold">
-                                {message.senderName ?? "Assistant"}
-                            </div>
-                        </div>
-                        {(message.taskName && message.taskName !== "unknown" && message.taskName !== message.senderName) && (
-                            <div className="border-0.5 border-border-100 z-[500] bg-bg-300 -mt-1 ml-4 pl-3 pr-3 pb-1 pt-0.5 rounded-full">
-                                <div className="w-auto inline-block z-[500] font-bold">
-                                    {message.taskName}
-                                </div>
-                            </div>
-                        )}
-                        {/* <div className="border-t-0.5 border-border-100 grow mt-3 rounded-r-lg z-[500]"></div> */}
-                    </div>
-                    <div data-is-streaming={!message.done} className="-mt-4 group border-0.5 rounded-lg border-border-100 relative  pt-6  pb-[1.125rem]  px-4  relative  -tracking-[0.015em]  bg-[linear-gradient(to_bottom,_hsla(var(--bg-000)/50%)_10%,_hsla(var(--bg-000)_/_0)_100%)]  ">
-                        {message.form ? (
-                            <ChatFormMessageComponent
-                                form={message.form}
-                                chatSocketApi={formContext.chatSocketApi}
-                                senderId={localSenderId}
-                                threadId={formContext.threadId}
-                            />
-                        ) : (
-                            <div className="font-excelsior-message prose dark:prose-invert max-w-none">
-                                <Markdown
-                                    components={{
-                                        a: renderLink
-                                    }}
-                                    remarkPlugins={[remarkGfm]}
-                                    children={formatMessage(message.message)}
-                                />
-                            </div>
-                        )}
-                        {(!message.done) && (
-                            <div className="mt-3 left-0">
-                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-border-400"></div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
+                )}
+                {!message.done && streamingIndicator}
+            </div>
         </div>
-    )
+    );
 }
 
 const renderLink = ({ node, ...props }) => {
@@ -285,7 +239,6 @@ const renderLink = ({ node, ...props }) => {
                     }
                 }
                 bc.onmessage = (ev) => {
-                    console.log(ev.data);
                     if (ev.data === 'auth') {
                         authPopup?.close();
                         bc.close();
@@ -297,8 +250,6 @@ const renderLink = ({ node, ...props }) => {
             }
         }}>{props.children}</a>;
     } else {
-        console.log("renderLink props", JSON.stringify(props, null, 2));
-        console.log("renderLink node", JSON.stringify(node, null, 2));
         if (node.children && node.children.length > 0) {
             const href = node.children[0].value;
             if (href.startsWith("vscode://")) {
@@ -311,7 +262,7 @@ const renderLink = ({ node, ...props }) => {
 }
 
 
-// Format replaces all instances of "<number>." with "\n\n<number>."
+// Turns vscode:// URLs into markdown links and trims surrounding whitespace.
 function formatMessage(message?: string): string {
     if (!message) {
         return "";
@@ -320,8 +271,6 @@ function formatMessage(message?: string): string {
     //Turn vscode:// urls into markdown links
     replaced = replaced.replace(/(vscode:\/\/)([^?]*)([^\s]*)/g, "[$1$2$3]($1$2$3)");
 
-    // let replaced = message.replace(/(\d+\.\s)/g, "\n\n$1");
-    // now strip leading and trailing whitespace
     replaced = replaced.replace(/^\s+|\s+$/g, "");
     return replaced;
 }

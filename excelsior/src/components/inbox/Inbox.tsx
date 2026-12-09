@@ -4,7 +4,8 @@ import type { InboxMessage } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { SessionState, sessionStore } from "../../state/store.session";
 import { inboxRoles, WorkspaceChannel, WorkspaceState, workspaceStore } from "../../state/store.workspace";
-import { alertClass, buttonClass, inputClass, linkClass, mutedClass, primaryButtonClass } from "../_layout/classes";
+import { HiArrowPath } from "react-icons/hi2";
+import { alertClass, buttonClass, iconButtonClass, inputClass, linkClass, mutedClass, navLinkClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
 import { ToolOutputComponent } from "../tool/ToolOutputComponent";
 import { workforceOutput } from "../tool/tools/workforceLink";
 import { CardComponent } from "./Card";
@@ -54,6 +55,19 @@ const navigate = (orgId: string, channelId?: string): void => {
     window.history.replaceState({}, "", url);
 };
 
+const uuidPattern = /^[a-f0-9-]{36}$/i;
+
+// Workers post under their id; people and remote senders post under a readable name.
+const senderName = (senderId: string, userId?: string): string => {
+    if (senderId === userId) {
+        return "You";
+    }
+    if (uuidPattern.test(senderId)) {
+        return "Worker";
+    }
+    return senderId;
+};
+
 const InboxMessageComponent = (props: {
     orgId: string,
     channel: WorkspaceChannel,
@@ -64,11 +78,12 @@ const InboxMessageComponent = (props: {
     onLoadThreadHistory: (threadId: string) => void,
 }) => {
     const { orgId, channel, message, remote, historyBusy } = props;
+    const userId = sessionStore((state) => state.userId);
     const plain = !message.card;
     return (
         <article id={"entry-" + message.id} className="border-b border-border-100 py-3.5">
             <header className="flex flex-wrap items-baseline gap-2.5">
-                <strong className="text-sm">{message.senderId}</strong>
+                <strong className="text-sm">{senderName(message.senderId, userId)}</strong>
                 <time className={mutedClass} dateTime={new Date(message.timestamp).toISOString()}>
                     {new Date(message.timestamp).toLocaleString()}
                 </time>
@@ -76,13 +91,13 @@ const InboxMessageComponent = (props: {
             {message.card
                 ? <CardComponent orgId={orgId} flowId={channel.flowId} message={message} />
                 : <p className="mt-1 whitespace-pre-wrap">{message.text}</p>}
-            <footer className="mt-2 flex flex-wrap items-baseline gap-2.5 text-xs">
-                <small className={mutedClass}>{message.status}</small>
+            <footer className="mt-1.5 flex flex-wrap items-center gap-1 text-xs">
+                <small className={mutedClass + " mr-1"}>{message.status}</small>
                 {plain && message.threadId && (
-                    <button className={buttonClass} onClick={() => props.onReply(message)}>Reply in thread</button>
+                    <button className={buttonClass + " px-2 py-1"} onClick={() => props.onReply(message)}>Reply in thread</button>
                 )}
                 {remote && plain && message.threadId && (
-                    <button className={buttonClass} disabled={historyBusy} onClick={() => props.onLoadThreadHistory(message.threadId)}>
+                    <button className={buttonClass + " px-2 py-1"} disabled={historyBusy} onClick={() => props.onLoadThreadHistory(message.threadId)}>
                         Load thread history
                     </button>
                 )}
@@ -93,6 +108,7 @@ const InboxMessageComponent = (props: {
 
 export const ConversationComponent = (props: { orgId: string, channel: WorkspaceChannel, threadId?: string }) => {
     const { orgId, channel, threadId } = props;
+    const userId = sessionStore((state) => state.userId);
     const flows = workspaceStore((state) => state.flows);
     const [messages, setMessages] = useState<InboxMessage[]>([]);
     const [hasOlder, setHasOlder] = useState(false);
@@ -257,13 +273,15 @@ export const ConversationComponent = (props: { orgId: string, channel: Workspace
         <div className="relative flex min-h-0 min-w-0 flex-1">
             <main className="flex min-h-0 min-w-0 flex-1 flex-col">
                 <header className="flex items-center justify-between gap-4 border-b border-border-100 px-[clamp(18px,4vw,64px)] py-3.5">
-                    <div>
+                    <div className="min-w-0">
                         <small className={mutedClass}>{channel.flowName}</small>
-                        <h2 className="font-excelsior text-3xl">{channel.name}</h2>
+                        <h2 className="truncate font-excelsior text-2xl">{channel.name}</h2>
                     </div>
-                    <div className="flex items-center gap-3">
-                        <button className={buttonClass} onClick={() => refresh()}>Refresh</button>
-                        {channel.type === "native-channel" && <a className={linkClass} href={nativeUrl}>Native workspace ↗</a>}
+                    <div className="flex shrink-0 items-center gap-1">
+                        {channel.type === "native-channel" && <a className={navLinkClass + " text-sm"} href={nativeUrl}>Open as chat</a>}
+                        <button className={iconButtonClass} aria-label="Refresh" title="Refresh" onClick={() => refresh()}>
+                            <HiArrowPath aria-hidden="true" size={16} />
+                        </button>
                     </div>
                 </header>
                 <div
@@ -288,7 +306,7 @@ export const ConversationComponent = (props: { orgId: string, channel: Workspace
                         </div>
                     )}
                     {hasOlder && <button className={buttonClass} disabled={olderBusy} onClick={loadOlder}>Load older messages</button>}
-                    {loading && <p role="status">Loading messages…</p>}
+                    {loading && <p role="status" className="p-6 text-text-400">Loading messages…</p>}
                     {!loading && !visible.length && <p className="p-6 text-text-300">No messages in this channel yet.</p>}
                     {visible.map((message) => (
                         <InboxMessageComponent
@@ -307,9 +325,9 @@ export const ConversationComponent = (props: { orgId: string, channel: Workspace
                     ))}
                 </div>
                 <div className="border-t border-border-100 px-[clamp(18px,4vw,64px)] py-3.5">
-                    {error && <p role="alert" className={alertClass}>{error}</p>}
-                    <details>
-                        <summary className="cursor-pointer">Share a workflow</summary>
+                    {error && <p role="alert" className={alertClass + " mb-2"}>{error}</p>}
+                    <details className="mb-2">
+                        <summary className="cursor-pointer text-sm text-text-400 hover:text-text-100">Share a workflow</summary>
                         <div className="mt-2 flex items-center gap-3">
                             <select aria-label="Workflow to share" value={shareFlowId} onChange={(e) => setShareFlowId(e.target.value)} className={inputClass}>
                                 {flows.map((flow) => <option key={flow.id} value={flow.id}>{flow.name}</option>)}
@@ -318,10 +336,10 @@ export const ConversationComponent = (props: { orgId: string, channel: Workspace
                         </div>
                     </details>
                     {reply && (
-                        <p>
-                            Replying to {reply.senderId}
+                        <p className="flex items-center gap-2 text-sm text-text-300">
+                            Replying to <strong className="font-medium text-text-100">{senderName(reply.senderId, userId)}</strong>
                             <button
-                                className={buttonClass}
+                                className={buttonClass + " px-2 py-1 text-xs"}
                                 onClick={() => {
                                     setReply(undefined);
                                     requestId.current = undefined;
@@ -332,7 +350,7 @@ export const ConversationComponent = (props: { orgId: string, channel: Workspace
                         </p>
                     )}
                     <form
-                        className="mt-2 flex items-center gap-3"
+                        className="mt-2 flex items-end gap-3"
                         onSubmit={(e) => {
                             e.preventDefault();
                             send().catch((err: Error) => console.error(err));
@@ -439,11 +457,13 @@ export const InboxComponent = () => {
 
     return (
         <div className="grid h-[100dvh] w-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-bg-100 text-text-100 md:grid-cols-[clamp(220px,25vw,330px)_minmax(0,1fr)] md:grid-rows-1">
-            <aside className="max-h-[30dvh] overflow-auto border-b border-border-100 bg-bg-200 px-4 py-2 md:max-h-none md:border-b-0 md:border-r md:px-4 md:py-6">
-                <h1 className="mb-8 font-excelsior text-4xl italic">Excelsior</h1>
-                <a className={"mb-3 mr-3 inline-block " + linkClass} href={"?view=coding" + orgQuery}>Coding sessions</a>
-                <a className={"mb-3 mr-3 inline-block " + linkClass} href={"?view=build" + orgQuery}>Build a workflow</a>
-                <h2 className="mb-2.5 font-semibold">Channels</h2>
+            <aside className={sidebarClass + " max-h-[30dvh] border-b px-3 py-3 md:max-h-none md:border-b-0 md:border-r md:py-4"}>
+                <h1 className="mb-3 px-2 font-excelsior text-3xl italic">Excelsior</h1>
+                <nav aria-label="Excelsior" className="mb-5 flex flex-wrap gap-1 text-sm">
+                    <a className={navLinkClass} href={"?view=build" + orgQuery}>Workflow builder</a>
+                    <a className={navLinkClass} href={"?view=coding" + orgQuery}>Coding &amp; agent settings</a>
+                </nav>
+                <h2 className={sidebarTitleClass}>Channels</h2>
                 {visibleOrgs.length > 1 && (
                     <select
                         aria-label="Organization"
@@ -471,22 +491,27 @@ export const InboxComponent = () => {
                         <button
                             key={c.id}
                             aria-current={c.id === selected ? "page" : undefined}
-                            className="grid w-full rounded-md p-2.5 text-left hover:bg-bg-000 aria-[current=page]:bg-bg-000 aria-[current=page]:shadow-[inset_3px_0_hsl(18_56.8%_43.5%)]"
+                            className={sidebarItemClass}
                             onClick={() => {
                                 setSelected(c.id);
                                 navigate(orgId, c.id);
                             }}
                         >
-                            <strong>{c.name}</strong>
+                            <span className="truncate text-sm font-medium">{c.name}</span>
                             <small className={mutedClass}>{c.type.replace("-channel", "")} · {c.flowName}</small>
                         </button>
                     ))}
                 </nav>
             </aside>
             {channel ? <ConversationComponent key={orgId + selected} orgId={orgId} channel={channel} /> : (
-                <main className="p-6 text-text-300">
+                <main className="flex flex-col items-start gap-2 p-6 text-text-300">
                     <h2 className="font-excelsior text-2xl">{emptyTitle}</h2>
                     {shownError && <p role="alert" className={alertClass}>{shownError}</p>}
+                    {!loading && !shownError && !channels.length && (
+                        <p className="text-sm text-text-400">
+                            Channels come from workflows in this organization. <a className={linkClass} href={"?view=build" + orgQuery}>Build a workflow</a> with a chat channel to start a conversation.
+                        </p>
+                    )}
                     {!loading && !shownError && requestedChannel && (
                         <a className={linkClass} href={"?" + new URLSearchParams({ orgId: params().get("orgId") ?? "", channelId: requestedChannel }).toString()}>
                             Open native workspace

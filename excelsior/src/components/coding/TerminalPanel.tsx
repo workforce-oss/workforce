@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { CodingAgentTerminalEvent, CodingAgentTerminalSocketAPI, WorkforceAPIClient } from "workforce-api-client";
-import { alertClass, buttonClass, inputClass, primaryButtonClass } from "../_layout/classes";
+import { alertClass, buttonClass, inputClass, panelTitleClass, primaryButtonClass } from "../_layout/classes";
 
 type Session = { id: string, provider: string, model?: string, started: string };
 
@@ -214,7 +214,7 @@ export const TerminalPanelComponent = (props: {
         <section>
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="font-excelsior text-3xl">{name}</h2>
+                    <h2 className={panelTitleClass}>{name}</h2>
                     {workspace && <code className="break-all text-text-400">{workspace}</code>}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">

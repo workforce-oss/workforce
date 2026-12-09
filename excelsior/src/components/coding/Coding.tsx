@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { shallow } from "zustand/shallow";
 import { SessionState, sessionStore } from "../../state/store.session";
 import { codingRoles, workspaceStore } from "../../state/store.workspace";
-import { alertClass, inputClass, linkClass, panelClass } from "../_layout/classes";
+import { inputClass, linkClass } from "../_layout/classes";
+import { PageStatusComponent, TopBarComponent } from "../_layout/TopBar";
 import { MachinesComponent } from "./Machines";
 
 const sessionSelector = (state: SessionState) => {
@@ -44,17 +45,13 @@ export const CodingComponent = () => {
     const shownError = error || sessionError;
 
     return (
-        <div className="min-h-[100dvh] w-full min-w-0 bg-bg-100 text-text-100">
-            <header className="flex items-center justify-between gap-3 border-b border-border-100 bg-bg-000 px-[clamp(18px,3vw,44px)] py-4">
-                <div>
-                    <span className="font-excelsior text-lg italic text-text-400">Excelsior</span>
-                    <h1 className="font-excelsior text-3xl">Coding sessions</h1>
-                </div>
+        <div className="flex min-h-[100dvh] w-full min-w-0 flex-col bg-bg-100 text-text-100">
+            <TopBarComponent title={<h1 className="inline">Coding sessions</h1>}>
                 {orgIds.length > 1 && (
                     <select
                         aria-label="Organization"
                         value={orgId}
-                        className={inputClass + " max-w-[40vw]"}
+                        className={inputClass + " max-w-[40vw] py-1"}
                         onChange={(e) => {
                             window.location.search = new URLSearchParams({ view: "coding", orgId: e.target.value }).toString();
                         }}
@@ -63,16 +60,15 @@ export const CodingComponent = () => {
                         {orgIds.map((id) => <option key={id}>{id}</option>)}
                     </select>
                 )}
-            </header>
+            </TopBarComponent>
             {orgId ? (
-                <div className="grid min-h-[calc(100dvh-102px)] grid-cols-1 md:grid-cols-[clamp(220px,25vw,330px)_minmax(0,1fr)]">
+                <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[clamp(220px,22vw,300px)_minmax(0,1fr)]">
                     <MachinesComponent key={orgId} orgId={orgId} />
                 </div>
             ) : (
-                <main className={panelClass + " m-6"}>
-                    {shownError ? <p role="alert" className={alertClass}>{shownError}</p> : <p>Loading organizations…</p>}
-                    <a className={linkClass} href="?">Channel inbox</a>
-                </main>
+                <PageStatusComponent error={!!shownError} message={shownError || "Loading organizations…"}>
+                    <a className={linkClass} href="?">Back to workspace</a>
+                </PageStatusComponent>
             )}
         </div>
     );

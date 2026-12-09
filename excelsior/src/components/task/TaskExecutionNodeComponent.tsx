@@ -1,11 +1,24 @@
+import { HiCommandLine } from "react-icons/hi2";
 import type { CodingRun } from "workforce-core/model";
 import { TaskExecutionTreeNode, taskExecutionDataStore } from "workforce-ui-core";
 
 const runStatusLabel = (run: CodingRun): string => {
     if (run.status === "queued") {
-        return "Waiting for agent";
+        return "waiting for agent";
     }
     return run.status;
+};
+
+// Task executions are "started", "complete" or "error".
+const statusDotClass = (status?: string): string => {
+    switch (status) {
+        case "started":
+            return "animate-pulse bg-accent-secondary-000";
+        case "error":
+            return "bg-danger-100";
+        default:
+            return "bg-text-500";
+    }
 };
 
 export const TaskExecutionNodeComponent = (props: {
@@ -21,35 +34,45 @@ export const TaskExecutionNodeComponent = (props: {
     const select = () => taskExecutionDataStore.getState().selectTaskExecutionData(node.data.id);
 
     return (
-        <div className="mb-2">
-            <button className="w-full rounded-lg border border-border-100 px-3 py-2 text-left text-sm" aria-pressed={selected} onClick={select}>
-                <strong className="line-clamp-2">{node.data.taskName || brief || "Task"}</strong>
-                <span className="block text-xs text-text-400">{node.data.status}</span>
+        <div className="mb-0.5">
+            <button
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-bg-000 aria-pressed:bg-bg-000"
+                aria-pressed={selected}
+                onClick={select}
+            >
+                <span aria-hidden="true" className={"mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full " + statusDotClass(node.data.status)} />
+                <span className="min-w-0">
+                    <span className="line-clamp-2 font-medium">{node.data.taskName || brief || "Task"}</span>
+                    <span className="block text-xs text-text-500">{node.data.status}</span>
+                </span>
             </button>
             {nodeRuns.map((run) => (
                 <button
                     key={run.id}
-                    className="ml-3 mt-1 rounded-lg bg-bg-200 p-2 text-left text-sm underline"
+                    className="ml-5 mt-0.5 flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-accent-main-000 hover:bg-bg-000"
                     onClick={() => {
                         select();
                         onOpenCoding(run.id);
                     }}
                 >
+                    <HiCommandLine aria-hidden="true" size={14} />
                     Coding task · {runStatusLabel(run)}
                 </button>
             ))}
-            {selected && !nodeRuns.length && brief && <p className="px-3 py-2 text-sm">{brief}</p>}
-            <div className="ml-3">
-                {node.children.map((child) => (
-                    <TaskExecutionNodeComponent
-                        key={child.data.id}
-                        taskExecutionTreeNode={child}
-                        selectedTaskExecutionId={selectedTaskExecutionId}
-                        runs={runs}
-                        onOpenCoding={onOpenCoding}
-                    />
-                ))}
-            </div>
+            {selected && !nodeRuns.length && brief && <p className="ml-5 px-2 py-1 text-xs text-text-300">{brief}</p>}
+            {node.children.length > 0 && (
+                <div className="ml-3 border-l border-border-100 pl-1">
+                    {node.children.map((child) => (
+                        <TaskExecutionNodeComponent
+                            key={child.data.id}
+                            taskExecutionTreeNode={child}
+                            selectedTaskExecutionId={selectedTaskExecutionId}
+                            runs={runs}
+                            onOpenCoding={onOpenCoding}
+                        />
+                    ))}
+                </div>
+            )}
         </div>
     );
 };

@@ -1,8 +1,11 @@
+import { ThemeProvider } from '@mui/material/styles';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import { SignInComponent } from './components/auth/SignIn';
 import { InboxComponent } from './components/inbox/Inbox';
+import { muiTheme } from './components/_layout/theme';
+import { PageStatusComponent } from './components/_layout/TopBar';
 import reportWebVitals from './reportWebVitals';
 
 const BuilderComponent = React.lazy(() => import('./components/inbox/Builder').then((module) => ({ default: module.BuilderComponent })));
@@ -18,13 +21,13 @@ const page = (): React.ReactNode => {
   switch (view) {
     case "coding":
       return (
-        <React.Suspense fallback={<p>Loading coding sessions…</p>}>
+        <React.Suspense fallback={<PageStatusComponent message="Loading coding sessions…" />}>
           <CodingComponent />
         </React.Suspense>
       );
     case "build":
       return (
-        <React.Suspense fallback={<p>Loading builder…</p>}>
+        <React.Suspense fallback={<PageStatusComponent message="Loading builder…" />}>
           <BuilderComponent />
         </React.Suspense>
       );
@@ -32,7 +35,7 @@ const page = (): React.ReactNode => {
       return <InboxComponent />;
     default:
       return (
-        <React.Suspense fallback={<p>Loading workspace…</p>}>
+        <React.Suspense fallback={<PageStatusComponent message="Loading workspace…" />}>
           <WorkspaceHomeComponent />
         </React.Suspense>
       );
@@ -44,7 +47,9 @@ const root = ReactDOM.createRoot(
 );
 root.render(
   <React.StrictMode>
-    {page()}
+    <ThemeProvider theme={muiTheme}>
+      {page()}
+    </ThemeProvider>
   </React.StrictMode>
 );
 

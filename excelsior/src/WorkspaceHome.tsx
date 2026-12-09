@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ToolCall } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import App from "./App";
-import { alertClass } from "./components/_layout/classes";
+import { PageStatusComponent } from "./components/_layout/TopBar";
 import { InboxComponent } from "./components/inbox/Inbox";
 import { workforceOutput } from "./components/tool/tools/workforceLink";
 import { SessionState, sessionStore } from "./state/store.session";
@@ -142,10 +142,8 @@ export const WorkspaceHomeComponent = () => {
         return <App {...route} />;
     }
     const shownError = error || sessionError;
-    return (
-        <main className="flex h-screen flex-col items-center justify-center gap-4 bg-bg-100 text-text-100">
-            <h1 className="font-excelsior text-5xl italic">Excelsior</h1>
-            {shownError ? <p role="alert" className={alertClass}>{shownError}</p> : <p role="status">Opening workspace…</p>}
-        </main>
-    );
+    if (shownError) {
+        return <PageStatusComponent error message={shownError} />;
+    }
+    return <PageStatusComponent message="Opening workspace…" />;
 };
