@@ -9,7 +9,7 @@ import { TASK_COMPLETE_FUNCTION_NAME } from "../base/model.js";
 import { Worker } from "./base.js";
 import { WorkerBroker } from "./broker.js";
 import { WorkerSessionDb } from "./db.worker_session.js";
-import { WorkRequestData, WorkerSessionResult } from "./model.js";
+import { WorkRequestData, WorkerSessionPrompt, WorkerSessionResult } from "./model.js";
 
 // Subtasks and coding runs can take this long; the harness holds its MCP request open meanwhile.
 const DEFAULT_CALL_TIMEOUT_MS = 2 * 60 * 60_000;
@@ -141,16 +141,42 @@ export class WorkerSessionManager {
         });
     }
 
-    // Sends a message to the harness. Returns the prompt's id, which the turn's events carry.
+    /**
+     * Sends a message to the harness. It stays pending until the harness
+     * ends the turn, so a machine that drops before then gets it again when
+     * it reconnects. Returns the prompt's id, which the turn's events carry.
+     */
     static async prompt(session: WorkerSessionDb, text: string, promptId: string = randomUUID()): Promise<string> {
+        session.pendingPrompt = jsonStringify({ promptId, text });
+        await session.save();
+        await this.sendPrompt(session, { promptId, text });
+        return promptId;
+    }
+
+    // Sends the session's unanswered message again. The machine ignores one it already has.
+    static async resendPrompt(session: WorkerSessionDb): Promise<void> {
+        const pending = session.toModel().pendingPrompt;
+        if (pending) {
+            await this.sendPrompt(session, pending);
+        }
+    }
+
+    // The harness ended the turn, so its message is no longer pending.
+    static async turnEnded(session: WorkerSessionDb, promptId: string): Promise<void> {
+        if (session.toModel().pendingPrompt?.promptId === promptId) {
+            session.pendingPrompt = null;
+            await session.save();
+        }
+    }
+
+    private static async sendPrompt(session: WorkerSessionDb, prompt: WorkerSessionPrompt): Promise<void> {
         await this.send({
             type: "session-prompt",
             agentId: session.agentId!,
             sessionId: session.id,
-            promptId,
-            text,
+            promptId: prompt.promptId,
+            text: prompt.text,
         });
-        return promptId;
     }
 
     static async cancel(session: WorkerSessionDb): Promise<void> {
@@ -172,6 +198,7 @@ export class WorkerSessionManager {
             return;
         }
         session.status = "closed";
+        session.pendingPrompt = null;
         await session.save();
         if (session.agentId) {
             await this.send({

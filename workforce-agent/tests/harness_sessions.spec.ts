@@ -97,6 +97,19 @@ describe("HarnessSessions", () => {
         expect(prompts).to.deep.equal(["first", "second"]);
     });
 
+    it("answers a message Workforce sends again only once", async () => {
+        const sessionId = randomUUID();
+        open(sessionId);
+        sessions.prompt(sessionId, { promptId: "p1", text: "first" });
+        sessions.prompt(sessionId, { promptId: "p1", text: "first" });
+        await until(() => events.some((e) => e.type === "session-turn-ended"));
+        await delay(100);
+        sessions.prompt(sessionId, { promptId: "p1", text: "first" });
+        await delay(100);
+        expect((await calls()).filter((c) => c.method === "session/prompt")).to.have.length(1);
+        expect(events.filter((e) => e.type === "session-turn-ended")).to.have.length(1);
+    });
+
     it("cancels the running turn", async () => {
         const sessionId = randomUUID();
         open(sessionId);

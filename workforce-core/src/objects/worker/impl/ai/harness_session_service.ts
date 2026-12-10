@@ -74,10 +74,6 @@ export class HarnessSessionService implements AIService {
             if (!prompt.trim()) {
                 return { ...reply, cancelled: true };
             }
-            // A command sent to a machine that is not connected is lost, so don't wait on one.
-            if (machine.status() !== "online") {
-                throw new Error(`${machine.name} is offline. Start workforce-agent on it to continue.`);
-            }
             if (!session.harnessSessionId) {
                 await this.open(session, controller.signal);
             }

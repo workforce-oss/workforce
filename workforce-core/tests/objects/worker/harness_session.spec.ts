@@ -175,11 +175,53 @@ describe("Harness session AI service", () => {
         expect(commands).to.deep.equal([]);
     });
 
-    it("does not send anything to a machine that is offline", async () => {
-        machine.connectionId = null;
-        await machine.save();
-        const error = await service().inference({ chatSession, functions: [completion] }).then(() => undefined, (e: Error) => e);
-        expect(error?.message).to.equal("Laptop is offline. Start workforce-agent on it to continue.");
-        expect(commands).to.deep.equal([]);
+    it("sends the open and the message again when an offline machine reconnects", async () => {
+        let online = false;
+        machineBehavior = (command, emit) => {
+            if (online) {
+                answersEcho(command, emit);
+            }
+        };
+        const reply = service().inference({ chatSession, functions: [completion] });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const session = (await WorkerSessionDb.findOne({ where: { taskExecutionId: chatSession.taskExecutionId } }))!;
+        expect(session.harnessSessionId ?? null).to.equal(null);
+
+        online = true;
+        await CodingAgentRelay.resumeSessions(machine, []);
+        expect((await reply).text).to.equal("Working on it.");
+        expect((await WorkerSessionDb.findByPk(session.id))?.toModel().pendingPrompt).to.equal(undefined);
+    });
+
+    it("sends a message lost while the machine was disconnected when it reconnects", async () => {
+        await service().inference({ chatSession, functions: [completion] });
+        let online = false;
+        machineBehavior = (command, emit) => {
+            if (online) {
+                answersEcho(command, emit);
+            }
+        };
+        chatSession.messages.push(message("worker", "Working on it."), message("user", "Are you done?"));
+        const reply = service().inference({ chatSession, functions: [completion] });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const session = (await WorkerSessionDb.findOne({ where: { taskExecutionId: chatSession.taskExecutionId } }))!;
+        expect(session.toModel().pendingPrompt?.text).to.equal("Are you done?");
+
+        online = true;
+        await CodingAgentRelay.resumeSessions(machine, [session.id]);
+        expect((await reply).text).to.equal("Working on it.");
+        const prompts = commands.filter((c) => c.type === "session-prompt");
+        expect(prompts).to.have.length(3);
+        expect(prompts[1]).to.deep.equal(prompts[2]);
+        expect(commands.filter((c) => c.type === "session-open")).to.have.length(1);
+    });
+
+    it("keeps the message pending until the turn ends, and resends only that", async () => {
+        await service().inference({ chatSession, functions: [completion] });
+        const session = (await WorkerSessionDb.findOne({ where: { taskExecutionId: chatSession.taskExecutionId } }))!;
+        expect(session.toModel().pendingPrompt).to.equal(undefined);
+        const before = commands.length;
+        await CodingAgentRelay.resumeSessions(machine, [session.id]);
+        expect(commands.length).to.equal(before);
     });
 });

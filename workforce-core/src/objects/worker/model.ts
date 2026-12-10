@@ -129,6 +129,13 @@ export interface WorkerSession {
 	// Fixed for the session: some harnesses ignore tools added later.
 	functions: FunctionDocument[];
 	harnessSessionId?: string;
+	// The message the harness has not finished answering, sent again if the machine reconnects.
+	pendingPrompt?: WorkerSessionPrompt;
+}
+
+export interface WorkerSessionPrompt {
+	promptId: string;
+	text: string;
 }
 
 // A call to one of the task's functions, from the MCP endpoint to the engine that runs the worker.

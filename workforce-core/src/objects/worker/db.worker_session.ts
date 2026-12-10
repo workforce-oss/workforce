@@ -7,7 +7,7 @@ import { jsonParse, jsonStringify } from "../../util/json.js";
 import { FunctionDocument } from "../../util/openapi.js";
 import { TaskExecutionDb } from "../task/db.task_execution.js";
 import { WorkerDb } from "./db.js";
-import { WorkerSession, WorkerSessionStatus } from "./model.js";
+import { WorkerSession, WorkerSessionPrompt, WorkerSessionStatus } from "./model.js";
 
 interface WorkerSessionAttributes {
     id: string;
@@ -20,6 +20,7 @@ interface WorkerSessionAttributes {
     tokenDigest: string;
     functions: string;
     harnessSessionId?: string | null;
+    pendingPrompt?: string | null;
 }
 
 type WorkerSessionCreationAttributes = Optional<WorkerSessionAttributes, "id">
@@ -115,6 +116,12 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
     })
     declare harnessSessionId?: string | null;
 
+    @Column({
+        type: JSON,
+        allowNull: true,
+    })
+    declare pendingPrompt?: string | null;
+
     public toModel(): WorkerSession {
         const model: WorkerSession = {
             id: this.id,
@@ -133,6 +140,10 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
         if (this.harnessSessionId) {
             model.harnessSessionId = this.harnessSessionId;
         }
+        const pendingPrompt = this.pendingPrompt ? jsonParse<WorkerSessionPrompt>(this.pendingPrompt) : undefined;
+        if (pendingPrompt) {
+            model.pendingPrompt = pendingPrompt;
+        }
         return model;
     }
 
@@ -146,6 +157,7 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
         this.status = model.status;
         this.functions = jsonStringify(model.functions);
         this.harnessSessionId = model.harnessSessionId ?? null;
+        this.pendingPrompt = model.pendingPrompt ? jsonStringify(model.pendingPrompt) : null;
         return this;
     }
 }

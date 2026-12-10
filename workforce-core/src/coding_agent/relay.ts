@@ -309,6 +309,8 @@ export class CodingAgentRelay {
         if (event.type === "session-opened") {
             session.harnessSessionId = event.harnessSessionId;
             await session.save();
+        } else if (event.type === "session-turn-ended") {
+            await WorkerSessionManager.turnEnded(session, event.promptId);
         }
         const events = await CodingAgentBroker.sessionEvents();
         events.next({
@@ -319,9 +321,11 @@ export class CodingAgentRelay {
     }
 
     /**
-     * A machine reports the sessions it still runs when it connects. Its other
-     * active sessions are opened again, with new tokens, resuming the harness's
-     * own session where it has one.
+     * A machine reports the sessions it still runs when it connects, after
+     * sending the events it held while disconnected. Its other active sessions
+     * are opened again, with new tokens, resuming the harness's own session
+     * where it has one. Any message a harness has not answered is sent again;
+     * the machine ignores one it already has.
      */
     static async resumeSessions(agent: CodingAgentDb, held: string[]): Promise<void> {
         const sessions = await WorkerSessionDb.findAll({
@@ -331,9 +335,13 @@ export class CodingAgentRelay {
             },
         });
         for (const session of sessions) {
-            if (!held.includes(session.id) && session.harness) {
+            if (!session.harness) {
+                continue;
+            }
+            if (!held.includes(session.id)) {
                 await WorkerSessionManager.start(session);
             }
+            await WorkerSessionManager.resendPrompt(session);
         }
     }
 

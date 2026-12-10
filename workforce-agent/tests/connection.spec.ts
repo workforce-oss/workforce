@@ -167,6 +167,29 @@ describe("AgentConnection", () => {
         expect(received[0]).to.deep.equal({ type: "session-text", sessionId, promptId: "p1", text: "hi" });
     });
 
+    it("holds session events while disconnected and sends them before the sessions it holds", async () => {
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
+        };
+        const runner = new RunnerStub();
+        const held = randomUUID();
+        const agent = connect(runner, () => undefined, undefined, { handle: () => undefined, ids: () => [held] });
+        await until(() => received.length === 1);
+        received.length = 0;
+
+        sockets[0].terminate();
+        await until(() => runner.disconnects === 1);
+        agent.sendSessionEvent({ type: "session-text", sessionId: held, promptId: "p1", text: "while away" });
+        agent.sendSessionEvent({ type: "session-turn-ended", sessionId: held, promptId: "p1", stopReason: "end_turn" });
+
+        await until(() => received.length === 3);
+        expect(received).to.deep.equal([
+            { type: "session-text", sessionId: held, promptId: "p1", text: "while away" },
+            { type: "session-turn-ended", sessionId: held, promptId: "p1", stopReason: "end_turn" },
+            { type: "sessions-held", sessionIds: [held] },
+        ]);
+    });
+
     it("reconnects after the server refuses a second connection", async () => {
         let attempts = 0;
         accept = (ws) => {

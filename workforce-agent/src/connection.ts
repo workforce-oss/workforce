@@ -6,6 +6,8 @@ import { HarnessSessions } from "./harness_sessions.js";
 import { CodingAgentSessionCommand, CodingAgentSessionEvent } from "workforce-core/model";
 
 const sessionCommands = ["session-open", "session-prompt", "session-cancel", "session-close"];
+// Session events held while disconnected; the oldest are dropped beyond this.
+const MAX_HELD_EVENTS = 2000;
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_PAYLOAD_BYTES = 256 * 1024;
@@ -53,6 +55,8 @@ export class AgentConnection {
     private reconnectTimer?: NodeJS.Timeout;
     private reconnectDelay = MIN_RECONNECT_DELAY_MS;
     private stopping = false;
+    private authenticated = false;
+    private held: CodingAgentSessionEvent[] = [];
 
     constructor(private readonly options: AgentConnectionOptions) {
         this.log = options.log ?? ((message) => console.error(message));
@@ -72,8 +76,18 @@ export class AgentConnection {
         });
     }
 
-    // Reports what a harness session did to Workforce. Dropped while disconnected.
+    /**
+     * Reports what a harness session did to Workforce. Events are held while
+     * the relay is disconnected and sent, in order, when it reconnects.
+     */
     sendSessionEvent(event: CodingAgentSessionEvent): void {
+        if (!this.authenticated || this.socket?.readyState !== WebSocket.OPEN) {
+            this.held.push(event);
+            if (this.held.length > MAX_HELD_EVENTS) {
+                this.held.shift();
+            }
+            return;
+        }
         this.write(event);
     }
 
@@ -98,7 +112,7 @@ export class AgentConnection {
             maxPayload: MAX_PAYLOAD_BYTES,
         });
         this.socket = socket;
-        let authenticated = false;
+        this.authenticated = false;
         let lastContact = Date.now();
         const watchdog = setInterval(() => {
             if (Date.now() - lastContact > SILENCE_LIMIT_MS) {
@@ -121,14 +135,18 @@ export class AgentConnection {
                 socket.close(1002, "Invalid relay message");
                 return;
             }
-            if (!authenticated) {
+            if (!this.authenticated) {
                 if (message.success === true && typeof message.connectionId === "string") {
-                    authenticated = true;
+                    this.authenticated = true;
                     this.reconnectDelay = MIN_RECONNECT_DELAY_MS;
                     this.log(`Connected · ${workspace}`);
                     runner?.connected(message.connectionId);
                     turns?.connected(message.connectionId);
                     if (harnessSessions) {
+                        // Events first, so Workforce knows which messages were answered before it resends any.
+                        const held = this.held;
+                        this.held = [];
+                        held.forEach((event) => this.write(event));
                         this.write({
                             type: "sessions-held",
                             sessionIds: harnessSessions.ids(),
@@ -167,6 +185,7 @@ export class AgentConnection {
         });
         socket.on("close", (code) => {
             clearInterval(watchdog);
+            this.authenticated = false;
             runner?.disconnected();
             turns?.disconnected();
             sessions.detach();

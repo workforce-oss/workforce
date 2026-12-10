@@ -32,6 +32,8 @@ interface HarnessSession {
     loading: boolean;
     queue: Prompt[];
     current?: Prompt;
+    // Every message this session has taken, so a message Workforce sends again after a reconnect is not answered twice.
+    seen: Set<string>;
     ready: Promise<void>;
 }
 
@@ -103,6 +105,7 @@ export class HarnessSessions {
             harnessSessionId,
             loading: false,
             queue,
+            seen: previous?.seen ?? new Set(queue.map((prompt) => prompt.promptId)),
             ready: Promise.resolve(),
         };
         this.sessions.set(command.sessionId, session);
@@ -131,6 +134,10 @@ export class HarnessSessions {
             this.fail(sessionId, "The session is not open on this machine.");
             return;
         }
+        if (session.seen.has(prompt.promptId)) {
+            return;
+        }
+        session.seen.add(prompt.promptId);
         session.queue.push(prompt);
         session.ready.then(() => this.next(session)).catch(() => undefined);
     }

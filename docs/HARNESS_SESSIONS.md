@@ -18,7 +18,7 @@ This replaces the turn queue (`coding_turns`), in which Workforce sent the whole
 ## Contract
 
 1. **Which workers.** An AI worker on `subscription-anthropic` (Claude Code) or `subscription-openai` (Codex) with a machine uses `HarnessSessionService`. `subscription-google` still answers turn by turn until Antigravity's ACP support is checked.
-2. **Opening.** On the task's first turn the worker stores the task's functions (the same list an AI worker gets: tool functions, `query_documentation`, subtask functions and the completion function) in a session with a new token's digest, and asks the worker's machine to open it. The token travels only to that machine. Nothing is sent to a machine that is offline: the turn fails at once.
+2. **Opening.** On the task's first turn the worker stores the task's functions (the same list an AI worker gets: tool functions, `query_documentation`, subtask functions and the completion function) in a session with a new token's digest, and asks the worker's machine to open it. The token travels only to that machine. A machine that is offline gets the open, and any unanswered message, when it reconnects.
 3. **The harness session.** The machine starts the harness's ACP program in the registered workspace and calls `session/new` with one MCP server, `workforce`, at `<api>/worker-sessions/mcp` with `Authorization: Bearer <token>`. It turns off the harness's own extras:
     - Claude Code (`claude-agent-acp`): the server in `session/new`, and `_meta.claudeCode.options = { settingSources: [], strictMcpConfig: true }`.
     - Codex (`codex-acp`): Codex only takes a tool timeout from its configuration, so the server is defined in `CODEX_CONFIG` (`mcp_servers.workforce` with `url`, `http_headers` and `tool_timeout_sec`) instead of `session/new`. The same configuration turns off apps, plugins, image generation and web search.
@@ -29,7 +29,7 @@ This replaces the turn queue (`coding_turns`), in which Workforce sent the whole
 7. **Completion.** Calling the completion function ends the task with its arguments as the output and closes the session, however the task ends. A closed session's token stops working, the machine stops the harness, and the worker's wait for the turn ends without a reply.
 8. **Messages.** The first prompt carries short instructions (use the `workforce` MCP server's tools; finish with the completion function), the task's system message and its prompt. Later prompts carry only the channel messages since the worker's last reply. The turn's text becomes the worker's reply in the channel when the turn ends. A message that arrives mid-turn waits for the turn to end.
 9. **Ownership.** A session runs only on its worker's machine and only for tasks whose only participant is the machine's owner, as subscription turns do today.
-10. **Resuming.** Workforce keeps the harness's session id. When a machine connects it reports the sessions it still runs (`sessions-held`); Workforce reopens its other active sessions with new tokens. The machine starts a new harness process and calls `session/load`, without relaying the replayed history. If loading fails it starts a new harness session.
+10. **Resuming.** Workforce keeps the harness's session id and the message the harness has not finished answering. While its relay connection is down, a machine holds its session events. When it reconnects it sends them, in order, and then reports the sessions it still runs (`sessions-held`). Workforce reopens its other active sessions with new tokens and sends each unanswered message again; a machine ignores a message it already has. The machine starts a new harness process and calls `session/load`, without relaying the replayed history. If loading fails it starts a new harness session.
 11. **Order.** The relay publishes each machine's session events one at a time, so a turn's text arrives before its end.
 
 ## Installing harnesses
@@ -45,7 +45,8 @@ npm install --global opencode-ai                             # opencode, with it
 ## Known limits
 
 - Long-running functions (subtasks, coding runs) hold the MCP request open, for up to two hours. Codex's default MCP tool timeout is 60 seconds; the machine raises it to two hours (checked with a 75-second call). Claude Code gets `MCP_TOOL_TIMEOUT`.
-- Events a machine reports while its relay connection is down are lost, and so is a prompt sent just before a machine drops: that turn waits until its three-hour limit.
+- A machine holds at most 2000 session events while disconnected, and none across a restart of `workforce-agent`: a message whose turn ended just before a restart is answered again in the resumed session.
+- A machine that never comes back leaves the turn waiting until its limit (30 minutes to open, three hours for a turn).
 - Replies are posted when the turn ends, not streamed.
 - Several engines would each answer a session call. The deployments today run one engine.
 - The harness's own tool use is not recorded in Workforce; only calls to Workforce functions are.
