@@ -4,8 +4,8 @@ import type { CodingAgent, CodingAgentPairing } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { workforceApiUrl } from "../../config";
 import { CodingState, codingStore } from "../../state/store.coding";
-import { HiArrowPath, HiChevronLeft, HiPlus } from "react-icons/hi2";
-import { alertClass, buttonClass, iconButtonClass, inputClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
+import { HiArrowPath, HiCheck, HiChevronLeft, HiOutlineClipboard, HiPlus } from "react-icons/hi2";
+import { alertClass, buttonClass, iconButtonClass, inputClass, mutedClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
 import { CodingPreferencesComponent } from "./Preferences";
 import { TerminalPanelComponent } from "./TerminalPanel";
 
@@ -21,7 +21,9 @@ const codingSelector = (state: CodingState) => {
     };
 };
 
-const preClass = "block select-all whitespace-pre-wrap break-all rounded-md bg-bg-200 p-3 font-mono text-sm";
+const preClass = "block select-all whitespace-pre-wrap break-all font-mono text-sm";
+
+const stepClass = "grid gap-2 border-l-2 border-border-100 pl-4";
 
 const agentDotClass = (status: CodingAgent["status"]): string => {
     if (status === "online") {
@@ -30,33 +32,73 @@ const agentDotClass = (status: CodingAgent["status"]): string => {
     return "bg-text-500";
 };
 
-const MachineSetupComponent = (props: { agent: CodingAgent, pairing?: CodingAgentPairing }) => {
+/**
+ * A command or code to type on the coding machine, with a copy button.
+ */
+const CopyableComponent = (props: { text: string, label: string }) => {
+    const [copied, setCopied] = useState(false);
+    const copy = () => {
+        navigator.clipboard.writeText(props.text).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        }).catch((e: Error) => console.error(`copy() error=${e.message}`));
+    };
+    return (
+        <div className="flex items-start gap-2 rounded-md bg-bg-200 py-1.5 pl-3 pr-1.5">
+            <code className={preClass + " min-w-0 flex-1 py-1.5"}>{props.text}</code>
+            <button type="button" className={iconButtonClass} aria-label={copied ? "Copied" : "Copy " + props.label} title={copied ? "Copied" : "Copy"} onClick={copy}>
+                {copied ? <HiCheck aria-hidden="true" size={16} /> : <HiOutlineClipboard aria-hidden="true" size={16} />}
+            </button>
+        </div>
+    );
+};
+
+const registerCommand = `workforce-agent register --server ${workforceApiUrl} --workspace . && workforce-agent start`;
+
+const MachineSetupComponent = (props: { agent: CodingAgent, pairing?: CodingAgentPairing, onRefresh: () => void }) => {
     const { agent, pairing } = props;
     return (
-        <section className={panelClass + " space-y-2"}>
-            <h2 className={panelTitleClass}>{agent.name}</h2>
+        <section className={panelClass + " max-w-3xl space-y-5"}>
+            <div>
+                <h2 className={panelTitleClass}>{agent.name}</h2>
+                {agent.status === "pairing" && <p className={mutedClass}>Finish these steps on the machine you named.</p>}
+            </div>
             {agent.status === "pairing" && (
-                <>
-                    <p>Install the agent on your coding machine with Node.js 20.17 or later.</p>
-                    <pre className={preClass}>npm install --global {workforceApiUrl}/coding-agent/workforce-agent.tgz</pre>
-                    <p>From the directory where you want Claude Code or Codex to work, run</p>
-                    <pre className={preClass}>workforce-agent register --server {workforceApiUrl} --workspace .</pre>
-                    {pairing?.id === agent.id ? (
-                        <>
-                            <p>Enter this single-use code at the prompt within ten minutes.</p>
-                            <code className={preClass}>{pairing.code}</code>
-                        </>
-                    ) : (
-                        <p>Use the code shown when this registration was created. If you lost it, revoke this registration and create another.</p>
-                    )}
-                </>
+                <ol className="grid gap-5">
+                    <li className={stepClass}>
+                        <p><span className="font-semibold">1. Install the agent.</span> It needs Node.js 20.17 or later, plus Claude Code or Codex.</p>
+                        <CopyableComponent label="install command" text={`npm install --global ${workforceApiUrl}/coding-agent/workforce-agent.tgz`} />
+                    </li>
+                    <li className={stepClass}>
+                        <p><span className="font-semibold">2. Register and start it</span> from the folder where coding should happen.</p>
+                        <CopyableComponent label="register command" text={registerCommand} />
+                    </li>
+                    <li className={stepClass}>
+                        <p><span className="font-semibold">3. Enter the pairing code</span> when it asks.</p>
+                        {pairing?.id === agent.id ? (
+                            <>
+                                <CopyableComponent label="pairing code" text={pairing.code} />
+                                <p className={mutedClass}>It works once, for ten minutes.</p>
+                            </>
+                        ) : (
+                            <p className={mutedClass}>The code was shown once, when you created this registration. If you no longer have it, revoke this registration and register the machine again.</p>
+                        )}
+                    </li>
+                </ol>
             )}
-            {agent.status === "expired" && <p>The pairing code expired. Revoke this registration and register again.</p>}
-            {(agent.status === "offline" || agent.status === "pairing") && (
-                <>
-                    <p>After registration, keep the agent running on the machine.</p>
-                    <pre className={preClass}>workforce-agent start</pre>
-                </>
+            {agent.status === "expired" && <p>The pairing code expired before the machine used it. Revoke this registration and register the machine again.</p>}
+            {agent.status === "offline" && (
+                <div className={stepClass}>
+                    <p>This machine is registered but not connected. On it, start the agent and leave it running.</p>
+                    <CopyableComponent label="start command" text="workforce-agent start" />
+                    <p className={mutedClass}>If you registered with --config, pass the same --config here.</p>
+                </div>
+            )}
+            {(agent.status === "pairing" || agent.status === "offline") && (
+                <p className={mutedClass + " flex flex-wrap items-center gap-2"}>
+                    This page checks again when you come back to it.
+                    <button type="button" className={buttonClass + " text-sm"} onClick={props.onRefresh}>Check now</button>
+                </p>
             )}
         </section>
     );
@@ -71,7 +113,15 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
     };
     return (
         <form className={panelClass + " grid max-w-xl justify-items-start gap-4"} onSubmit={submit}>
-            <h2 className={panelTitleClass}>Register a machine</h2>
+            <div className="grid gap-2">
+                <h2 className={panelTitleClass}>Register a machine</h2>
+                <p>Run Claude Code or Codex on your own computer from Excelsior chats and coding tasks.</p>
+                <ol className="list-inside list-decimal space-y-0.5 text-sm text-text-300">
+                    <li>Name the machine to get a single-use pairing code.</li>
+                    <li>On that machine, install the agent and run one command.</li>
+                    <li>Enter the code when the agent asks for it.</li>
+                </ol>
+            </div>
             <label className="grid w-full gap-1 text-sm font-medium">
                 Machine name
                 <input
@@ -84,7 +134,7 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
                     className={inputClass}
                 />
             </label>
-            <button className={primaryButtonClass} disabled={props.busy || !name.trim()}>Create pairing code</button>
+            <button className={primaryButtonClass} disabled={props.busy || !name.trim()}>Get pairing code</button>
         </form>
     );
 };
@@ -267,7 +317,7 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 defaultProvider={preferences?.provider}
                                 defaultModels={preferences?.models}
                             />
-                        ) : <MachineSetupComponent agent={agent} pairing={pairing} />}
+                        ) : <MachineSetupComponent agent={agent} pairing={pairing} onRefresh={refreshAgents} />}
                         <button className={buttonClass + " text-sm text-danger-100"} disabled={busy} onClick={revoke}>
                             Revoke registration
                         </button>
