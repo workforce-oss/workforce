@@ -21,7 +21,7 @@ Made on 2026-12-10:
 1. Each task gets a **git worktree** of the machine's checkout of the flow's repository, not a fresh clone. It's quick and needs no repository credentials in Workforce.
 2. **Registered machines replace the container** (remote mode, the Kubernetes operator and the extension server). The machine is the worker's `machine` setting.
 3. **`workforce-agent-tool` is folded into the coding tool** and then retired, together with coding runs (`coding_runs`) and their UI.
-4. **No pull requests.** The coding tool stops at the pushed branch. Pull requests belong to the pull request tool and the engine.
+4. **No pull requests.** The coding tool stops at the pushed branch. Pull requests belong to the pull request resources and the engine, including Workforce's own ([Native Git](NATIVE_GIT.md)).
 5. **Build profiles lose `branch`** when coding runs are retired. In a task worktree only `command`, `env` and `publish` matter.
 6. **A machine serves several repositories.** Registration changes to allow it (see [Repositories](#repositories)).
 
