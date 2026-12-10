@@ -141,6 +141,11 @@ export class HarnessSessionService implements AIService {
         ].join("\n");
     }
 
+    // Harnesses title calls to an MCP server's tools "<server>: <tool>". Their own tools (shell, edits, reviews) are not shown.
+    private isWorkforceCall(title: string): boolean {
+        return title.startsWith("workforce: ");
+    }
+
     private async open(session: WorkerSessionDb, signal: AbortSignal): Promise<void> {
         await this.waitFor(session, signal, OPEN_TIMEOUT_MS, "did not open the session in time. Check that workforce-agent is running there.", (event, done) => {
             if (event.type === "session-opened") {
@@ -159,7 +164,7 @@ export class HarnessSessionService implements AIService {
             if (event.type === "session-text" && event.promptId === promptId) {
                 chunks.push(event.text);
                 stream.add(event.text);
-            } else if (event.type === "session-tool" && event.promptId === promptId && event.title && (event.status === "pending" || event.status === "in_progress")) {
+            } else if (event.type === "session-tool" && event.promptId === promptId && this.isWorkforceCall(event.title) && (event.status === "pending" || event.status === "in_progress")) {
                 stream.add(`\n\n_${event.title}…_\n\n`);
             } else if (event.type === "session-failed") {
                 failure = event.message;

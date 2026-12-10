@@ -225,10 +225,11 @@ describe("Harness session AI service", () => {
         expect(commands.length).to.equal(before);
     });
 
-    it("streams the reply and the functions the harness calls as the turn runs", async () => {
+    it("streams the reply and the Workforce functions the harness calls as the turn runs", async () => {
         machineBehavior = (command, emit) => {
             if (command.type === "session-prompt") {
                 emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "Checking. " });
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t0", title: "Guardian Review", status: "in_progress" });
                 emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: run_coding_task", status: "in_progress" });
                 emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "", status: "completed" });
                 setTimeout(() => {
