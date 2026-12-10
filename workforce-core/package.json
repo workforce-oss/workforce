@@ -106,6 +106,7 @@
     "@google/generative-ai": "^0.22.0",
     "@keycloak/keycloak-admin-client": "^26.0.0",
     "@kubernetes/client-node": "^0.22.1",
+    "@modelcontextprotocol/sdk": "^1.25.0",
     "@octokit/auth-token": "^4.0.0",
     "@octokit/core": "^6.1.2",
     "@octokit/graphql": "^8.1.1",

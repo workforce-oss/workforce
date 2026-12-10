@@ -88,26 +88,7 @@ export class AIWorker extends Worker {
 		cancel?: BehaviorSubject<boolean>
 	): Promise<void> {
 		const { chatSession, workRequest, toolSchemas, messageOutputSubject, singleMessage, intermediateCallback, username } = args;
-		const functions: FunctionDocument[] = [];
-		if (workRequest.completionFunction) {
-			functions.push(workRequest.completionFunction);
-		}
-		if (!singleMessage) {
-			for (const functionList of Object.values(toolSchemas)) {
-				functions.push(...functionList);
-			}
-		}
-		if (workRequest.documentation) {
-			functions.push(DocumentRepository.functionSchema());
-		}
-		const task = BrokerManager.taskBroker.getObject(workRequest.taskId);
-		if (task?.config.subtasks) {
-			const subTaskFunctions = await task.getSubtaskFunctionSchema();
-			if (subTaskFunctions) {
-				functions.push(...subTaskFunctions);
-			}
-
-		}
+		const functions: FunctionDocument[] = await this.taskFunctions(workRequest, toolSchemas, !singleMessage);
 		this.logger.debug(
 			`inference() singleMessage: ${singleMessage}, explainFunctions: ${this.explainFunctions}, functions: ${functions.length}`
 		);

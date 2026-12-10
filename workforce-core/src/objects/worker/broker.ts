@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { Subject, Subscription } from "rxjs";
 import { Logger } from "../../logging/logger.js";
 import { BrokerManager } from "../../manager/broker_manager.js";
-import { SubjectFactory } from "../../manager/impl/subject_factory.js";
+import { BrokerMode, SubjectFactory } from "../../manager/impl/subject_factory.js";
 import { jsonParse, jsonStringify } from "../../util/json.js";
 import { BaseBroker, BrokerConfig } from "../base/broker.js";
 import { ChannelMessageDataKey, ChannelType } from "../channel/model.js";
@@ -10,7 +10,8 @@ import { CredentialHelper } from "../credential/helper.js";
 import { Worker } from "./base.js";
 import { WorkRequestDb } from "./db.work_request.js";
 import { WorkerChatSessionDb } from "./db.worker_chat_session.js";
-import { WorkRequest, WorkResponse, WorkerConfig } from "./model.js";
+import { WorkRequest, WorkResponse, WorkerConfig, WorkerSessionCall, WorkerSessionResult } from "./model.js";
+import { Configuration } from "../../config/configuration.js";
 import { QueueService } from "./service.queue.js";
 import { ObjectType } from "../base/factory/types.js";
 
@@ -23,6 +24,9 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 	private workRequestSubject = new Subject<WorkRequest>();
 	private workResponseSubject = new Subject<WorkResponse>();
 	private removeTaskExecutionSubject = new Subject<string>();
+	private sessionCallSubject = new Subject<WorkerSessionCall>();
+	private sessionResultSubject = new Subject<WorkerSessionResult>();
+	private sessionCallSubscription?: Subscription;
 	private flushDaemons = new Map<string, NodeJS.Timeout>();
 
 	constructor(
@@ -30,8 +34,27 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		workRequestSubject?: Subject<WorkRequest>,
 		workResponseSubject?: Subject<WorkResponse>,
 		removeTaskExecutionSubject?: Subject<string>,
+		sessionCallSubject?: Subject<WorkerSessionCall>,
+		sessionResultSubject?: Subject<WorkerSessionResult>,
 	) {
 		super(config);
+
+		if (sessionCallSubject) {
+			this.sessionCallSubject = sessionCallSubject;
+		}
+		if (sessionResultSubject) {
+			this.sessionResultSubject = sessionResultSubject;
+		}
+		this.sessionCallSubscription = this.sessionCallSubject.subscribe({
+			next: (call: WorkerSessionCall) => {
+				this.handleSessionCall(call).catch((error: Error) => {
+					this.logger.error(`constructor() callId=${call.callId} error handling session call error=${error.message}`);
+				});
+			},
+			error: (error: Error) => {
+				this.logger.error(`constructor() error handling session call error=${error}`);
+			},
+		});
 
 		if (workRequestSubject) {
 			this.workRequestSubject = workRequestSubject;
@@ -84,7 +107,51 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 			channel: SubjectFactory.REMOVE_TASK_EXECUTION,
 			mode,
 		});
-		return new WorkerBroker(config, workRequestSubject, workResponseSubject, removeTaskExecutionSubject);
+		const sessionCallSubject = await this.sessionCalls(mode);
+		const sessionResultSubject = await this.sessionResults(mode);
+		return new WorkerBroker(config, workRequestSubject, workResponseSubject, removeTaskExecutionSubject, sessionCallSubject, sessionResultSubject);
+	}
+
+	/**
+	 * Calls from harness sessions arrive at the REST API, which may not be the
+	 * engine that runs the worker.
+	 */
+	static async sessionCalls(mode?: BrokerMode): Promise<Subject<WorkerSessionCall>> {
+		return SubjectFactory.createSubject<WorkerSessionCall>({
+			channel: SubjectFactory.WORKER_SESSION_CALL,
+			mode: mode ?? this.defaultMode(),
+		});
+	}
+
+	static async sessionResults(mode?: BrokerMode): Promise<Subject<WorkerSessionResult>> {
+		return SubjectFactory.createSubject<WorkerSessionResult>({
+			channel: SubjectFactory.WORKER_SESSION_RESULT,
+			mode: mode ?? this.defaultMode(),
+		});
+	}
+
+	private static defaultMode(): BrokerMode {
+		return (Configuration.BrokerMode || "in-memory") as BrokerMode;
+	}
+
+	/*
+	 * Runs a session's function call on the worker, if this engine runs it.
+	 */
+	private async handleSessionCall(call: WorkerSessionCall): Promise<void> {
+		const worker = this.objects.get(call.workerId);
+		if (!worker) {
+			this.logger.debug(`handleSessionCall() workerId=${call.workerId} not running here`);
+			return;
+		}
+		const result = await worker.callSessionFunction(call).catch((error: Error): WorkerSessionResult => {
+			this.logger.error(`handleSessionCall() callId=${call.callId} name=${call.name} error=${error.message}`);
+			return {
+				callId: call.callId,
+				success: false,
+				text: `Error calling "${call.name}": ${error.message}`,
+			};
+		});
+		this.sessionResultSubject.next(result);
 	}
 
 	async register(worker: Worker): Promise<void> {
@@ -499,6 +566,7 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		await Promise.all(Array.from(this.objects.keys()).map((objectId) => this.remove(objectId)));
 		this.workRequestSubject.complete();
 		this.workResponseSubject.complete();
+		this.sessionCallSubscription?.unsubscribe();
 		this.flushDaemons.forEach((daemon) => {
 			clearInterval(daemon);
 		});

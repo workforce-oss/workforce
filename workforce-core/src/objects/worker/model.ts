@@ -106,3 +106,41 @@ export interface WorkerConfig extends BaseConfig {
 	 */
 	wipLimit?: number;
 }
+
+/*
+ * A task a worker does in an agent harness (Claude Code, Codex, ...) on its
+ * machine. The harness reaches the task's functions through the session's
+ * MCP endpoint, authenticated by the session token.
+ *
+ * active: the harness may call the task's functions
+ * closed: the task ended; the token no longer works
+ */
+export type WorkerSessionStatus = "active" | "closed";
+
+export interface WorkerSession {
+	id: string;
+	orgId: string;
+	workerId: string;
+	taskExecutionId: string;
+	agentId?: string;
+	status: WorkerSessionStatus;
+	// Fixed for the session: some harnesses ignore tools added later.
+	functions: FunctionDocument[];
+	harnessSessionId?: string;
+}
+
+// A call to one of the task's functions, from the MCP endpoint to the engine that runs the worker.
+export interface WorkerSessionCall {
+	callId: string;
+	sessionId: string;
+	workerId: string;
+	taskExecutionId: string;
+	name: string;
+	arguments: Record<string, unknown>;
+}
+
+export interface WorkerSessionResult {
+	callId: string;
+	success: boolean;
+	text: string;
+}

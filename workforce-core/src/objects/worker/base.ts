@@ -12,11 +12,12 @@ import { ToolRequest, ToolResponse } from "../tool/model.js";
 import { WorkRequestDb } from "./db.work_request.js";
 import { WorkerChatMessageDb } from "./db.worker_chat_message.js";
 import { WorkerChatSessionDb } from "./db.worker_chat_session.js";
-import { ChatMessage, ChatSession, WorkRequest, WorkRequestData, WorkResponse, WorkerConfig } from "./model.js";
+import { ChatMessage, ChatSession, WorkRequest, WorkRequestData, WorkResponse, WorkerConfig, WorkerSessionCall, WorkerSessionResult } from "./model.js";
 import { QueueService } from "./service.queue.js";
 import { TaskExecutionUserDb } from "../task/db.task_execution_users.js";
 import { RetrievalScopeType, TokenFillStrategyType } from "../documentation/model.js";
 import { FunctionDocument, FunctionDocuments, FunctionParameters } from "../../util/openapi.js";
+import { DocumentRepository } from "../document_repository/base.js";
 
 // TODO: Validate that function calling and recursion is doing what we want
 
@@ -1199,6 +1200,92 @@ export abstract class Worker extends BaseObject<WorkerConfig> {
         const shouldBeFromTool = response?.toolCalls !== undefined && !response.toolCalls.some(tc => tc.result);
         this.logger.debug(`nextMessageShouldBeFromTool() shouldBeFromTool=${shouldBeFromTool}`);
         return shouldBeFromTool;
+    }
+
+    /**
+     * The functions a worker may call for a task: its tools' functions,
+     * documentation search, one function per subtask and the completion function.
+     */
+    public async taskFunctions(workRequest: WorkRequest, toolSchemas: Record<string, ToolCall[]>, includeTools = true): Promise<FunctionDocument[]> {
+        const functions: FunctionDocument[] = [];
+        if (workRequest.completionFunction) {
+            functions.push(workRequest.completionFunction);
+        }
+        if (includeTools) {
+            for (const functionList of Object.values(toolSchemas)) {
+                functions.push(...functionList);
+            }
+        }
+        if (workRequest.documentation) {
+            functions.push(DocumentRepository.functionSchema());
+        }
+        const task = BrokerManager.taskBroker.getObject(workRequest.taskId);
+        if (task?.config.subtasks) {
+            const subTaskFunctions = await task.getSubtaskFunctionSchema();
+            if (subTaskFunctions) {
+                functions.push(...subTaskFunctions);
+            }
+        }
+        return functions;
+    }
+
+    /**
+     * Runs a function a harness session called through the task's MCP
+     * endpoint, as an AI worker's function call would run. The completion
+     * function ends the task.
+     */
+    public async callSessionFunction(call: WorkerSessionCall): Promise<WorkerSessionResult> {
+        const db = await WorkRequestDb.findOne({
+            where: {
+                taskExecutionId: call.taskExecutionId,
+                workerId: this.config.id!,
+            },
+        });
+        const workRequest = db?.toModel();
+        if (!workRequest?.request) {
+            return {
+                callId: call.callId,
+                success: false,
+                text: "This task is no longer active.",
+            };
+        }
+        const toolCall: ToolCall = {
+            name: call.name,
+            arguments: call.arguments,
+            call_id: call.callId,
+        };
+        if (call.name === TASK_COMPLETE_FUNCTION_NAME) {
+            this.handleWorkResponse({
+                workerId: this.config.id!,
+                taskId: workRequest.request.taskId,
+                taskExecutionId: call.taskExecutionId,
+                timestamp: Date.now(),
+                output: toolCall,
+            });
+            return {
+                callId: call.callId,
+                success: true,
+                text: "The task is complete.",
+            };
+        }
+        const existing = await WorkerChatSessionDb.findOne({
+            where: {
+                taskExecutionId: call.taskExecutionId,
+            },
+        });
+        const chatSession: ChatSession = existing?.toModel() ?? {
+            id: call.sessionId,
+            taskExecutionId: call.taskExecutionId,
+            channelId: workRequest.request.channelId,
+            messages: [],
+        };
+        const response = await this.toolCalls([toolCall], chatSession, workRequest);
+        const result = response.toolCalls?.[0]?.result;
+        return {
+            callId: call.callId,
+            success: true,
+            text: typeof result === "string" ? result : jsonStringify(result ?? `No response found for "${call.name}"`),
+        };
     }
 
     public async loadTools(tools: string[]): Promise<Record<string, FunctionDocument[]>> {

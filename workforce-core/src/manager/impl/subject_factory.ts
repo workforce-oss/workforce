@@ -22,6 +22,8 @@ export class SubjectFactory {
 
     public static readonly WORK_REQUEST: string = "worker.request";
     public static readonly WORK_RESPONSE: string = "worker.response";
+    public static readonly WORKER_SESSION_CALL: string = "worker.session.call";
+    public static readonly WORKER_SESSION_RESULT: string = "worker.session.result";
     public static readonly REMOVE_TASK_EXECUTION: string = "task.execution.remove";
 
 

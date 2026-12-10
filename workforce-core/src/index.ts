@@ -157,11 +157,14 @@ export { Tracker } from "./objects/tracker/base.js";
 export { TicketRequestDb } from "./objects/tracker/db.ticket_request.js";
 
 export { WorkerRouter } from "./objects/worker/api.js";
+export { WorkerSessionMcpRouter } from "./objects/worker/api.session_mcp.js";
 export { WorkerBroker } from "./objects/worker/broker.js";
 export { WorkerDb } from "./objects/worker/db.js";
 export { Worker } from "./objects/worker/base.js";
 
 export { WorkRequestDb } from "./objects/worker/db.work_request.js";
+export { WorkerSessionDb } from "./objects/worker/db.worker_session.js";
+export { WorkerSessionManager } from "./objects/worker/session_manager.js";
 
 export { WorkerChatSessionDb } from "./objects/worker/db.worker_chat_session.js";
 export { WorkerChatMessageDb } from "./objects/worker/db.worker_chat_message.js";

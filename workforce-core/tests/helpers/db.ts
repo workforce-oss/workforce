@@ -28,6 +28,7 @@ import { Outbox } from "../../src/objects/base/outbox.js";
 import { ToolRequestDb } from "../../src/objects/tool/db.tool_request.js";
 import { TicketRequestDb } from "../../src/objects/tracker/db.ticket_request.js";
 import { WorkRequestDb } from "../../src/objects/worker/db.work_request.js";
+import { WorkerSessionDb } from "../../src/objects/worker/db.worker_session.js";
 import { ResourceVersionDb } from "../../src/objects/resource/db.resource_version.js";
 import { ResourceWriteDb } from "../../src/objects/resource/db.resource_write.js";
 import { CredentialDb } from "../../src/objects/credential/db.js";
@@ -79,6 +80,7 @@ export function newDb(): Sequelize {
             TicketRequestDb,
             WorkerDb,
             WorkRequestDb,
+            WorkerSessionDb,
             WorkerChatSessionDb,
             WorkerChatMessageDb,
             UserDb,
