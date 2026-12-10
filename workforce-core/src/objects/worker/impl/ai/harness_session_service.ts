@@ -134,6 +134,7 @@ export class HarnessSessionService implements AIService {
         return [
             "You are doing a task in Workforce. Workforce's functions are the tools of the MCP server named \"workforce\".",
             `When the task is done, call its ${TASK_COMPLETE_FUNCTION_NAME} tool with the required arguments. Your replies are posted in the task's channel, where the task's owner can answer.`,
+            `When you finish, call ${TASK_COMPLETE_FUNCTION_NAME} without writing a reply first: its completion message is posted in the channel, so a reply before it repeats the same news.`,
             ...(instructions.length ? ["", "Instructions:", ...instructions] : []),
             "",
             "Task:",

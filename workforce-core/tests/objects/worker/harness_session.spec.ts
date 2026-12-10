@@ -105,6 +105,7 @@ describe("Harness session AI service", () => {
         const [first] = prompts();
         expect(first).to.contain("MCP server named \"workforce\"");
         expect(first).to.contain(`call its ${TASK_COMPLETE_FUNCTION_NAME} tool`);
+        expect(first).to.contain("without writing a reply first");
         expect(first).to.contain("Instructions:\nBe brief.");
         expect(first).to.contain("Task:\nSummarize the plan");
         const session = await WorkerSessionDb.findOne({ where: { taskExecutionId: chatSession.taskExecutionId } });
