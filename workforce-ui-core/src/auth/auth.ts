@@ -14,6 +14,7 @@ export class Auth {
     issuerUri: string;
     token_endpoint?: string;
     authorization_endpoint?: string;
+    end_session_endpoint?: string;
     client_id: string;
     scope: string;
 
@@ -55,6 +56,7 @@ export class Auth {
         });
         this.token_endpoint = json.token_endpoint;
         this.authorization_endpoint = json.authorization_endpoint;
+        this.end_session_endpoint = json.end_session_endpoint;
     }
 
     private async handleRedirect(): Promise<void> {
@@ -199,6 +201,37 @@ export class Auth {
 
         localStorage.setItem("session", JSON.stringify(session));
         Auth.instance.refreshTokenCallback?.(Auth.instance.session);
+    }
+
+    /**
+     * Forgets this browser's tokens and leaves through the provider's logout page when it has one,
+     * since a provider with its own login session would otherwise sign the user straight back in.
+     */
+    public static async signOut(returnUrl: string): Promise<void> {
+        if (!Auth.instance) {
+            throw new Error("Auth not initialized");
+        }
+        if (Auth.instance.tokenExpiryTimeout) {
+            clearTimeout(Auth.instance.tokenExpiryTimeout);
+        }
+        Auth.instance.session = undefined;
+        localStorage.removeItem("session");
+        localStorage.removeItem("codeVerifier");
+        localStorage.removeItem("state");
+        sessionStorage.removeItem("workforceRedirectUri");
+
+        await Auth.instance.fetchOpenIdConfiguration().catch((err) => {
+            console.error(err);
+        });
+        const endSession = Auth.instance.end_session_endpoint;
+        if (!endSession) {
+            window.location.assign(returnUrl);
+            return;
+        }
+        const url = new URL(endSession);
+        url.searchParams.set("client_id", Auth.instance.client_id);
+        url.searchParams.set("post_logout_redirect_uri", returnUrl);
+        window.location.assign(url.href);
     }
 
     public static setRefreshTokenCallback(callback: (session: AuthSession) => void): void {

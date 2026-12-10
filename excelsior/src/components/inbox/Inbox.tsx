@@ -6,6 +6,7 @@ import { SessionState, sessionStore } from "../../state/store.session";
 import { inboxRoles, WorkspaceChannel, WorkspaceState, workspaceStore } from "../../state/store.workspace";
 import { HiArrowPath } from "react-icons/hi2";
 import { alertClass, buttonClass, iconButtonClass, inputClass, linkClass, mutedClass, navLinkClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
+import { SignOutButtonComponent } from "../_layout/TopBar";
 import { ToolOutputComponent } from "../tool/ToolOutputComponent";
 import { workforceOutput } from "../tool/tools/workforceLink";
 import { CardComponent } from "./Card";
@@ -462,6 +463,7 @@ export const InboxComponent = () => {
                 <nav aria-label="Excelsior" className="mb-5 flex flex-wrap gap-1 text-sm">
                     <a className={navLinkClass} href={"?view=build" + orgQuery}>Workflow builder</a>
                     <a className={navLinkClass} href={"?view=coding" + orgQuery}>Coding &amp; agent settings</a>
+                    <SignOutButtonComponent />
                 </nav>
                 <h2 className={sidebarTitleClass}>Channels</h2>
                 {visibleOrgs.length > 1 && (

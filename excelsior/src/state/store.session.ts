@@ -9,6 +9,7 @@ export type SessionState = {
     apiVersion: number;
     error?: string;
     signIn: () => Promise<void>;
+    signOut: () => Promise<void>;
 };
 
 let signingIn: Promise<void> | undefined;
@@ -68,5 +69,10 @@ export const sessionStore = create<SessionState>()((set, get) => ({
             }
         })();
         return signingIn;
+    },
+    signOut: async () => {
+        Auth.init(workforceAuthUrl, "workforce-ui");
+        // Come back to the workspace home, which starts a fresh sign-in.
+        await Auth.signOut(window.location.origin + window.location.pathname);
     },
 }));
