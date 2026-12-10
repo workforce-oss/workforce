@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { Subject, Subscription } from "rxjs";
+import { Subject, Subscription, filter, merge, take } from "rxjs";
 import { Logger } from "../../logging/logger.js";
 import { BrokerManager } from "../../manager/broker_manager.js";
 import { ConversationManager } from "../../manager/conversation/conversation_manager.js";
@@ -28,6 +28,8 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 	private triggerSubscriptions = new Map<string, Subscription>();
 	private resourceSubscriptions = new Map<string, Subscription>();
 	private channelSubscriptions = new Map<string, Subscription>();
+	// Triggers and trackers a task waits for, because they weren't registered yet when it was.
+	private pendingSubscriptions = new Map<string, Subscription>();
 
 	constructor(
 		config: BrokerConfig,
@@ -131,8 +133,39 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 			}
 		}
 
+		for (const [key, pending] of this.pendingSubscriptions) {
+			if (key.startsWith(`${taskId}-`)) {
+				pending.unsubscribe();
+				this.pendingSubscriptions.delete(key);
+			}
+		}
+
 		this.objects.delete(taskId);
 		return Promise.resolve();
+	}
+
+	/*
+	 * Objects of a flow register in no fixed order. A task whose trigger or
+	 * tracker isn't registered yet subscribes to it as soon as it is, rather
+	 * than failing until the next sync.
+	 */
+	private whenRegistered(task: Task, objectId: string, brokers: { registrations: Subject<string> }[], attach: () => Promise<void>): void {
+		const key = `${task.config.id!}-${objectId}`;
+		this.pendingSubscriptions.get(key)?.unsubscribe();
+		this.logger.info(`whenRegistered() task ${task.config.name} waits for ${objectId} to register`);
+		const pending = merge(...brokers.map((broker) => broker.registrations))
+			.pipe(filter((id) => id === objectId), take(1))
+			.subscribe(() => {
+				this.pendingSubscriptions.delete(key);
+				// A task removed or replaced meanwhile has its own subscriptions.
+				if (this.objects.get(task.config.id!) !== task) {
+					return;
+				}
+				attach().catch((error: Error) => {
+					this.logger.error(`whenRegistered() task ${task.config.id} error subscribing to ${objectId} error=${error.message}`);
+				});
+			});
+		this.pendingSubscriptions.set(key, pending);
 	}
 
 	async destroy(): Promise<void> {
@@ -456,6 +489,10 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 	}
 
 	private async manageTrackerSubscriptions(task: Task): Promise<void> {
+		if (task.config.tracker && !BrokerManager.trackerBroker.getObject(task.config.tracker)) {
+			this.whenRegistered(task, task.config.tracker, [BrokerManager.trackerBroker], () => this.manageTrackerSubscriptions(task));
+			return;
+		}
 		if (task.config.tracker) {
 			const subscription = await TaskSubscriptionManager.trackerSubscription(
 				task,
@@ -486,9 +523,9 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 		}
 	}
 
-	private async manageTriggerSubscriptions(task: Task): Promise<void> {
+	private async manageTriggerSubscriptions(task: Task, only?: string): Promise<void> {
 		if (task.config.triggers) {
-			for (const objectId of task.config.triggers) {
+			for (const objectId of task.config.triggers.filter((id) => !only || id === only)) {
 				if (BrokerManager.resourceBroker.getObject(objectId)) {
 					const subscription = await TaskSubscriptionManager.resourceSubscription(
 						task,
@@ -545,8 +582,7 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 						this.channelSubscriptions.set(`${task.config.id!}-${objectId}`, channelSubscription);
 					}
 				} else {
-					this.logger.error(`manageTriggerSubscriptions() No object found for ${objectId}`);
-					throw new Error(`No object found for ${objectId}`);
+					this.whenRegistered(task, objectId, [BrokerManager.resourceBroker, BrokerManager.channelBroker], () => this.manageTriggerSubscriptions(task, objectId));
 				}
 			}
 		}

@@ -155,6 +155,7 @@ describe("Workforce repository resources", function () {
         await git("push", "-q", GitStorage.path(repository), "main");
         await resource.handlePush({ orgId, repositoryId: repository.id, userId, updates: [{ ref: "refs/heads/main", before, after }], timestamp: Date.now() });
         expect(versions.map((version) => version.objectNames)).to.deep.equal([["docs/intro.md"]]);
+        expect(versions[0].metadata.users).to.deep.equal([userId]);
         const object = await resource.fetchObject(versions[0]);
         expect(object).to.include({ name: "docs/intro.md", content: "# Intro\n" });
 
@@ -181,6 +182,8 @@ describe("Workforce repository resources", function () {
         // The resource follows pull request events itself.
         await until(() => versions.length === 1);
         expect(versions.map((version) => version.objectNames)).to.deep.equal([[`${opened.number}`]]);
+        // The person who opened it takes part in the task it triggers.
+        expect(versions[0].metadata.users).to.deep.equal([userId]);
 
         await resource.write({ resourceId: resource.config.id!, requestId: randomUUID(), message: "", data: { pullRequestId: `${opened.number}`, content: "Looks good to me." }, taskExecutionId });
         await until(() => events.length === 2);

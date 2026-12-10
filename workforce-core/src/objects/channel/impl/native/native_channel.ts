@@ -261,14 +261,15 @@ export class NativeChannel extends Channel {
             this.logger.debug(`establishSession() Task execution ${taskExecutionId} already has a session`);
             return;
         }
-        const threadId = originalMessageData?.threadId;
-        if (!threadId) {
-            this.logger.error(`establishSession() No threadId found for task execution`, taskExecutionId);
-            throw new Error(`establishSession() threadId not found in originalMessageData=${JSON.stringify(originalMessageData)}`);
-        }
+        // A task started by a message continues its thread; one started otherwise, by a resource or a
+        // tracker, gets a thread of its own in the channel, named after the task.
+        const threadId = originalMessageData?.threadId ?? taskExecutionId;
         this.logger.debug(`establishSession() taskExecutionId=${taskExecutionId} threadId=${threadId}`);
         await this.dataCache.sessionThreads.set(taskExecutionId, threadId);
         await this.dataCache.threadSessions.set(threadId, taskExecutionId);
+        if (!originalMessageData?.threadId) {
+            return;
+        }
 
         WebhookRouteManager.getInstance().then((manager) => {
             manager.sendWebhookEvent({

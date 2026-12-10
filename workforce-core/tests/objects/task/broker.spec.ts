@@ -7,6 +7,9 @@ import { SUBTASK_SUMMARY_FUNCTION_NAME, TASK_COMPLETE_FUNCTION_NAME } from "../.
 import { ChannelMessageEvent } from "../../../src/objects/channel/model.js";
 import { ResourceObject, ResourceVersion } from "../../../src/objects/resource/model.js";
 import { TaskExecutionDb } from "../../../src/objects/task/db.task_execution.js";
+import { TaskExecutionRequest } from "../../../src/objects/task/model.js";
+import { SubjectFactory } from "../../../src/manager/impl/subject_factory.js";
+import { Subscription } from "rxjs";
 import { TicketEvent } from "../../../src/objects/tracker/model.js";
 import { jsonStringify } from "../../../src/util/json.js";
 import {
@@ -32,6 +35,64 @@ describe("Task Broker", () => {
 		await sequelize.sync({ force: true })
 		await BrokerManager.reset();
 		await createOrg(orgId);
+	});
+
+	describe("triggers that register in any order", () => {
+		const requests: TaskExecutionRequest[] = [];
+		let subscription: Subscription | undefined;
+
+		beforeEach(async () => {
+			requests.splice(0);
+			subscription = (await SubjectFactory.createSubject<TaskExecutionRequest>({ channel: SubjectFactory.TASK_EXECUTION_REQUEST, mode: "in-memory" }))
+				.subscribe((request) => requests.push(request));
+		});
+
+		afterEach(() => subscription?.unsubscribe());
+
+		const version = (resourceId: string): ResourceVersion => ({ resourceId, eventId: randomUUID(), versionId: randomUUID(), timestamp: Date.now(), objectNames: ["x"], metadata: {} });
+		const until = async (check: () => boolean) => {
+			for (let i = 0; i < 100 && !check(); i++) {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+		};
+
+		it("subscribes a task to a trigger resource that registers after it", async () => {
+			const flow = await createBasicFlow(orgId);
+			const resourceDb = await createBasicResource(orgId, flow.id);
+			const taskDb = await createBasicTask(orgId, flow.id);
+			taskDb.triggers = [resourceDb.id];
+			await taskDb.save();
+
+			await BrokerManager.taskBroker.syncObject(await taskDb.toModel());
+			expect(BrokerManager.taskBroker.getObject(taskDb.id)).to.not.equal(undefined);
+			await BrokerManager.resourceBroker.syncObject(resourceDb.toModel());
+
+			BrokerManager.resourceBroker.getObject(resourceDb.id)!.versions.next(version(resourceDb.id));
+			await until(() => requests.length > 0);
+			expect(requests.map((request) => request.taskId)).to.deep.equal([taskDb.id]);
+		});
+
+		it("keeps a task subscribed when its trigger resource registers again", async () => {
+			const flow = await createBasicFlow(orgId);
+			const resourceDb = await createBasicResource(orgId, flow.id);
+			const taskDb = await createBasicTask(orgId, flow.id);
+			taskDb.triggers = [resourceDb.id];
+			await taskDb.save();
+			await BrokerManager.resourceBroker.syncObject(resourceDb.toModel());
+			await BrokerManager.taskBroker.syncObject(await taskDb.toModel());
+
+			// A changed resource is removed and registered again.
+			resourceDb.description = "changed";
+			await resourceDb.save();
+			await BrokerManager.resourceBroker.syncObject(resourceDb.toModel());
+			// The mock resource publishes a version when it starts; only the next one is checked.
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			requests.splice(0);
+
+			BrokerManager.resourceBroker.getObject(resourceDb.id)!.versions.next(version(resourceDb.id));
+			await until(() => requests.length > 0);
+			expect(requests.map((request) => request.taskId)).to.deep.equal([taskDb.id]);
+		});
 	});
 
 	it("should register a task and perform work in response to a ticket", async () => {

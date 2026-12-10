@@ -108,6 +108,8 @@ export class GitRepoResource extends Resource {
                     commit: update.after,
                     ref,
                     timestamp: event.timestamp,
+                    // The person who pushed takes part in the task it triggers.
+                    ...(event.userId ? { users: [event.userId] } : {}),
                 },
             });
         }

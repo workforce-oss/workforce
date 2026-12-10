@@ -75,6 +75,8 @@ export class GitPullRequestResource extends Resource {
                 pullRequestId: event.number,
                 event: event.type,
                 timestamp: event.timestamp,
+                // The person who acted takes part in the task it triggers.
+                ...(event.userId ? { users: [event.userId] } : {}),
             },
         });
     }

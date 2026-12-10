@@ -58,13 +58,11 @@ export class TrackerBroker extends BaseBroker<TrackerConfig, Tracker<TrackerConf
 
     async register(tracker: Tracker<TrackerConfig>): Promise<void> {
         await super.register(tracker);
-        const subject = new Subject<TicketEvent>();
-
-        if (this.trackerTicketEventSubjects.has(tracker.config.id!)) {
-            this.trackerTicketEventSubjects.get(tracker.config.id!)?.unsubscribe();
-            this.trackerTicketEventSubjects.delete(tracker.config.id!);
+        // A tracker registered again keeps its subject, so tasks it triggers stay subscribed.
+        const existing = this.trackerTicketEventSubjects.get(tracker.config.id!);
+        if (!existing || existing.closed) {
+            this.trackerTicketEventSubjects.set(tracker.config.id!, new Subject<TicketEvent>());
         }
-        this.trackerTicketEventSubjects.set(tracker.config.id!, subject);
         await this.manageWatches(tracker);
     }
 
@@ -166,8 +164,12 @@ export class TrackerBroker extends BaseBroker<TrackerConfig, Tracker<TrackerConf
         this.objects.delete(trackerId);
         this.watches.get(trackerId)?.unsubscribe();
         this.watches.delete(trackerId);
-        this.trackerTicketEventSubjects.get(trackerId)?.unsubscribe();
-        this.trackerTicketEventSubjects.delete(trackerId);
+        // Tasks still subscribed get the subject back when the tracker is registered again.
+        const subject = this.trackerTicketEventSubjects.get(trackerId);
+        if (subject && !subject.observed) {
+            subject.unsubscribe();
+            this.trackerTicketEventSubjects.delete(trackerId);
+        }
     }
 
     async destroy(): Promise<void> {

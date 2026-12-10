@@ -1,4 +1,4 @@
-import { Subscription } from "rxjs";
+import { Subject, Subscription } from "rxjs";
 import { CredentialHelper } from "../credential/helper.js";
 import { SecretReferenceHelper } from "../credential/secret_reference_helper.js";
 import { BaseConfig } from "./model.js";
@@ -16,6 +16,8 @@ import { MapFactory } from "../../manager/impl/map_factory.js";
 export abstract class BaseBroker<TConfig extends BaseConfig, T extends BaseObject<TConfig>, TObjectEvent> {
 	config: BrokerConfig;
 	objects = new Map<string, T>();
+	// The id of each object once it is registered and ready to subscribe to.
+	readonly registrations = new Subject<string>();
 	configCache?: AsyncMap<TConfig>;
 	abstract logger: Logger;
 	abstract objectType: ObjectType;
@@ -136,6 +138,7 @@ export abstract class BaseBroker<TConfig extends BaseConfig, T extends BaseObjec
 			const { ObjectFactory } = await import("./factory/object_factory.js");
 			const newObject = ObjectFactory.create<TConfig, T>(merged, this.objectType, this.onFailure.bind(this));
 			await this.register(newObject);
+			this.registrations.next(config.id);
 			CustomMetrics.getInstance().setMetricObjectCount(this.objectType, config.type, getSubtypeCount(this.objects, config.type));
 		}
 	}

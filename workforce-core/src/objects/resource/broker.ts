@@ -53,13 +53,11 @@ export class ResourceBroker extends BaseBroker<ResourceConfig, Resource, object>
 
 	async register(resource: Resource): Promise<void> {
 		await super.register(resource);
-		const subject = new Subject<ResourceVersion>();
-
-		if (this.resourceVersionSubjects.has(resource.config.id!)) {
-			this.resourceVersionSubjects.get(resource.config.id!)?.unsubscribe();
-			this.resourceVersionSubjects.delete(resource.config.id!);
+		// A resource registered again keeps its subject, so tasks it triggers stay subscribed.
+		const existing = this.resourceVersionSubjects.get(resource.config.id!);
+		if (!existing || existing.closed) {
+			this.resourceVersionSubjects.set(resource.config.id!, new Subject<ResourceVersion>());
 		}
-		this.resourceVersionSubjects.set(resource.config.id!, subject);
 		await this.manageWatches(resource);
 	}
 
@@ -148,8 +146,12 @@ export class ResourceBroker extends BaseBroker<ResourceConfig, Resource, object>
 		this.objects.delete(resourceId);
 		this.watches.get(resourceId)?.unsubscribe();
 		this.watches.delete(resourceId);
-		this.resourceVersionSubjects.get(resourceId)?.unsubscribe();
-		this.resourceVersionSubjects.delete(resourceId);
+		// Tasks still subscribed get the subject back when the resource is registered again.
+		const subject = this.resourceVersionSubjects.get(resourceId);
+		if (subject && !subject.observed) {
+			subject.unsubscribe();
+			this.resourceVersionSubjects.delete(resourceId);
+		}
 	}
 
 	async destroy(): Promise<void> {
