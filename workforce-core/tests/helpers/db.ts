@@ -22,6 +22,9 @@ import { SecretReferenceDb } from "../../src/objects/credential/db.secret_refere
 import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingAgentRepositoryDb } from "../../src/coding_agent/db.coding_agent_repository.js";
 import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
+import { GitPullRequestDb } from "../../src/git/db.git_pull_request.js";
+import { GitPullRequestCommentDb } from "../../src/git/db.git_pull_request_comment.js";
+import { GitPullRequestReviewDb } from "../../src/git/db.git_pull_request_review.js";
 import { UserAccessTokenDb } from "../../src/identity/db.user_access_token.js";
 import { CodingPreferenceDb } from "../../src/coding_agent/db.coding_preference.js";
 import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
@@ -96,6 +99,9 @@ export function newDb(): Sequelize {
             CodingAgentDb,
             CodingAgentRepositoryDb,
             GitRepositoryDb,
+            GitPullRequestDb,
+            GitPullRequestCommentDb,
+            GitPullRequestReviewDb,
             UserAccessTokenDb,
             CodingPreferenceDb,
             CodingRunDb,

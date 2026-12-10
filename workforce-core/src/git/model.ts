@@ -37,3 +37,118 @@ export interface GitPushEvent {
     updates: GitRefUpdate[];
     timestamp: number;
 }
+
+export type GitPullRequestStatus = "open" | "merged" | "closed";
+
+/*
+ * A request to merge one branch of a repository into another. Numbered
+ * per repository, from 1.
+ */
+export interface GitPullRequest {
+    id: string;
+    orgId: string;
+    repositoryId: string;
+    number: number;
+    title: string;
+    body?: string;
+    sourceBranch: string;
+    targetBranch: string;
+    // The source branch's commit when the pull request was opened or last updated.
+    sourceCommit?: string;
+    authorId: string;
+    authorName?: string;
+    status: GitPullRequestStatus;
+    mergeCommit?: string;
+    createdAt?: number;
+    updatedAt?: number;
+}
+
+export interface GitPullRequestRequest {
+    title: string;
+    body?: string;
+    sourceBranch: string;
+    targetBranch: string;
+}
+
+/*
+ * A comment on a pull request. A line comment names a file, a line of the
+ * source side and the commit it was made on, so it stays with that version.
+ */
+export interface GitPullRequestComment {
+    id: string;
+    pullRequestId: string;
+    authorId: string;
+    authorName?: string;
+    body: string;
+    path?: string;
+    line?: number;
+    commit?: string;
+    createdAt?: number;
+}
+
+export type GitReviewState = "approved" | "changes_requested";
+
+export interface GitPullRequestReview {
+    id: string;
+    pullRequestId: string;
+    authorId: string;
+    authorName?: string;
+    state: GitReviewState;
+    body?: string;
+    commit?: string;
+    createdAt?: number;
+}
+
+// Whether the source branch merges into the target without conflicts, checked when asked.
+export interface GitMergeability {
+    mergeable: boolean;
+    conflicts?: string[];
+    // The source branch is gone, or already part of the target.
+    reason?: string;
+}
+
+export interface GitPullRequestDetail extends GitPullRequest {
+    comments: GitPullRequestComment[];
+    reviews: GitPullRequestReview[];
+    mergeability?: GitMergeability;
+}
+
+export type GitDiffFileStatus = "added" | "modified" | "deleted" | "renamed";
+
+export interface GitDiffFile {
+    path: string;
+    oldPath?: string;
+    status: GitDiffFileStatus;
+    additions: number;
+    deletions: number;
+    binary: boolean;
+    // The file's unified diff hunks, without the file header. Missing when the diff is too large to show.
+    patch?: string;
+}
+
+export interface GitDiff {
+    base: string;
+    head: string;
+    files: GitDiffFile[];
+    truncated: boolean;
+}
+
+export interface GitBranch {
+    name: string;
+    commit: string;
+}
+
+export type GitPullRequestEventType = "opened" | "updated" | "commented" | "reviewed" | "merged" | "closed" | "reopened";
+
+export interface GitPullRequestEvent {
+    type: GitPullRequestEventType;
+    orgId: string;
+    repositoryId: string;
+    pullRequestId: string;
+    number: number;
+    // Who acted: a person, or a machine's owner.
+    userId: string;
+    commentId?: string;
+    reviewId?: string;
+    timestamp: number;
+}

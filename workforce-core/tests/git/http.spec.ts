@@ -26,7 +26,9 @@ import { createOrg, createUser, newDb } from "../helpers/db.js";
 
 const execute = promisify(execFile);
 
-describe("Git over HTTP", () => {
+describe("Git over HTTP", function () {
+    // Each test runs real Git commands.
+    this.timeout(20_000);
     const app = express();
     let server: Server;
     let baseUrl: string;

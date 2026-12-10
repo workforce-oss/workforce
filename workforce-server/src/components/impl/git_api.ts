@@ -1,7 +1,7 @@
 import expressWs from "express-ws";
 import { RequestHandler } from "express";
 import { ModelCtor } from "sequelize-typescript";
-import { CodingAgentDb, CodingAgentRepositoryDb, GitHttpRouter, GitRepositoryDb, GitRepositoryRouter, OrgDb, OrgUserRelationDb, SpaceDb, SpaceUserRelationDb, UserAccessTokenDb, UserDb, WorkforceClient } from "workforce-core";
+import { CodingAgentDb, CodingAgentRepositoryDb, GitHttpRouter, GitPullRequestCommentDb, GitPullRequestDb, GitPullRequestReviewDb, GitPullRequestRouter, GitRepositoryDb, GitRepositoryRouter, PullRequestManager, OrgDb, OrgUserRelationDb, SpaceDb, SpaceUserRelationDb, UserAccessTokenDb, UserDb, WorkforceClient } from "workforce-core";
 import { BaseComponent } from "../base.js";
 import { WorkforceComponent } from "../model.js";
 
@@ -16,6 +16,8 @@ export class GitApiComponent extends BaseComponent {
     }
 
     async init(_app: expressWs.WithWebsocketMethod): Promise<void> {
+        // Pushes update and merge pull requests.
+        await PullRequestManager.listen();
         this.logger.info(`${this.componentName} is ready`);
     }
 
@@ -30,6 +32,9 @@ export class GitApiComponent extends BaseComponent {
             CodingAgentRepositoryDb,
             UserAccessTokenDb,
             GitRepositoryDb,
+            GitPullRequestDb,
+            GitPullRequestCommentDb,
+            GitPullRequestReviewDb,
         ];
     }
 
@@ -42,6 +47,11 @@ export class GitApiComponent extends BaseComponent {
             // Git clients authenticate with HTTP Basic credentials, checked by the router.
             "/git": [
                 GitHttpRouter,
+            ],
+            "/orgs/:orgId/git-repositories/:repositoryId/pull-requests": [
+                cors,
+                auth,
+                GitPullRequestRouter,
             ],
             "/orgs/:orgId/git-repositories": [
                 cors,

@@ -1,10 +1,11 @@
-import { GitRepository } from "workforce-core/model";
+import { GitBranch, GitDiff, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitRepository, GitReviewState } from "workforce-core/model";
 import { RestApiInstanceOptions } from "./base/rest_api.js";
-import { OrgSubResourceAPI } from "./org_api.subresource.js";
+import { OrgSubResourceAPI, OrgSubResourceCallOptions } from "./org_api.subresource.js";
 
 /**
  * The organization's Git repositories: /orgs/:orgId/git-repositories
- * Members read them; admins create, change and delete them.
+ * Members read them; admins create, change and delete them. Pull requests
+ * are addressed by repository and number.
  */
 export class GitRepositoryAPI extends OrgSubResourceAPI<GitRepository, string> {
     static instance: GitRepositoryAPI | undefined;
@@ -21,5 +22,59 @@ export class GitRepositoryAPI extends OrgSubResourceAPI<GitRepository, string> {
             });
         }
         return GitRepositoryAPI.instance;
+    }
+
+    public async branches(repositoryId: string, options: OrgSubResourceCallOptions): Promise<GitBranch[]> {
+        return this.read<GitBranch[]>(`/${repositoryId}/branches`, options);
+    }
+
+    public async listPullRequests(repositoryId: string, status: GitPullRequestStatus | "all", options: OrgSubResourceCallOptions): Promise<GitPullRequest[]> {
+        return this.read<GitPullRequest[]>(`/${repositoryId}/pull-requests?status=${status}`, options);
+    }
+
+    public async getPullRequest(repositoryId: string, number: number, options: OrgSubResourceCallOptions): Promise<GitPullRequestDetail> {
+        return this.read<GitPullRequestDetail>(`/${repositoryId}/pull-requests/${number}`, options);
+    }
+
+    public async pullRequestDiff(repositoryId: string, number: number, options: OrgSubResourceCallOptions): Promise<GitDiff> {
+        return this.read<GitDiff>(`/${repositoryId}/pull-requests/${number}/diff`, options);
+    }
+
+    public async openPullRequest(repositoryId: string, request: GitPullRequestRequest, options: OrgSubResourceCallOptions): Promise<GitPullRequestDetail> {
+        return this.send<GitPullRequestDetail>(`/${repositoryId}/pull-requests`, request, options);
+    }
+
+    public async commentOnPullRequest(repositoryId: string, number: number, comment: { body: string, path?: string, line?: number }, options: OrgSubResourceCallOptions): Promise<GitPullRequestComment> {
+        return this.send<GitPullRequestComment>(`/${repositoryId}/pull-requests/${number}/comments`, comment, options);
+    }
+
+    public async reviewPullRequest(repositoryId: string, number: number, review: { state: GitReviewState, body?: string }, options: OrgSubResourceCallOptions): Promise<GitPullRequestReview> {
+        return this.send<GitPullRequestReview>(`/${repositoryId}/pull-requests/${number}/reviews`, review, options);
+    }
+
+    // merge, close or reopen.
+    public async changePullRequest(repositoryId: string, number: number, change: "merge" | "close" | "reopen", options: OrgSubResourceCallOptions): Promise<GitPullRequestDetail> {
+        return this.send<GitPullRequestDetail>(`/${repositoryId}/pull-requests/${number}/${change}`, {}, options);
+    }
+
+    private async read<T>(subpath: string, options: OrgSubResourceCallOptions): Promise<T> {
+        return await this.call<T>({
+            method: "GET",
+            subpath,
+            options: {
+                rootResources: this.rootResources(options),
+            },
+        });
+    }
+
+    private async send<T>(subpath: string, body: unknown, options: OrgSubResourceCallOptions): Promise<T> {
+        return await this.call<T>({
+            method: "POST",
+            subpath,
+            body,
+            options: {
+                rootResources: this.rootResources(options),
+            },
+        });
     }
 }

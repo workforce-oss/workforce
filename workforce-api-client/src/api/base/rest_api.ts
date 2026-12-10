@@ -66,7 +66,7 @@ export abstract class RestApi<T, TValidationError> {
         });
         if (!response.ok) {
             await this.handleErrors(response);
-            throw new Error(`Failed to ${method} ${this.resource}: HTTP ${response.status}`);
+            throw new Error(`Failed to ${method} ${this.resource}: HTTP ${response.status}${await this.serverMessage(response)}`);
         }
         if (response.status === 204 || response.status === 205) return undefined as RT;
         const json = await response.json().catch(async () => {
@@ -133,6 +133,17 @@ export abstract class RestApi<T, TValidationError> {
             headers["Authorization"] = `Bearer ${this.accessToken}`;
         }
         return headers;
+    }
+
+    // The API explains a refused request as [{ message }].
+    private async serverMessage(response: Response): Promise<string> {
+        try {
+            const body = await response.json();
+            const messages = Array.isArray(body) ? body.map((item) => item?.message).filter((message) => typeof message === "string") : [];
+            return messages.length ? `: ${messages.join("; ")}` : "";
+        } catch {
+            return "";
+        }
     }
 
     async handleErrors(response: Response): Promise<void> {

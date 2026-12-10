@@ -8,6 +8,7 @@ import { workspaceStore } from "../../state/store.workspace";
 import { alertClass, buttonClass, inputClass, linkClass, mutedClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
 import { CopyableComponent } from "../_layout/Copyable";
 import { PageStatusComponent, TopBarComponent } from "../_layout/TopBar";
+import { PullRequestsComponent } from "./PullRequests";
 
 const fieldClass = "grid gap-1 text-sm font-medium";
 
@@ -31,6 +32,29 @@ const repositoriesSelector = (state: RepositoriesState) => {
         createToken: state.createToken,
         revokeToken: state.revokeToken,
     };
+};
+
+const writeRoles = ["admin", "maintainer", "developer"];
+
+// The repository and pull request shown are in the URL, so they can be linked to.
+const urlState = (): { repositoryId?: string, number?: number } => {
+    const query = new URLSearchParams(window.location.search);
+    const number = parseInt(query.get("pr") ?? "", 10);
+    return {
+        repositoryId: query.get("repositoryId") ?? undefined,
+        number: Number.isInteger(number) && number > 0 ? number : undefined,
+    };
+};
+
+const setUrlState = (orgId: string, repositoryId?: string, number?: number): void => {
+    const query = new URLSearchParams({ view: "repositories", orgId });
+    if (repositoryId) {
+        query.set("repositoryId", repositoryId);
+    }
+    if (number) {
+        query.set("pr", `${number}`);
+    }
+    window.history.replaceState(null, "", "?" + query.toString());
 };
 
 const formatDate = (time: number): string => {
@@ -254,7 +278,8 @@ export const RepositoriesComponent = () => {
     const { repositories, loaded, loadRepositories } = repositoriesStore(repositoriesSelector, shallow);
     const [orgs, setOrgs] = useState<WorkforceOrgUserRelation[]>([]);
     const [orgId, setOrgId] = useState("");
-    const [selected, setSelected] = useState("");
+    const [selected, setSelected] = useState(urlState().repositoryId ?? "");
+    const [pullRequest, setPullRequest] = useState<number | undefined>(urlState().number);
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -286,11 +311,17 @@ export const RepositoriesComponent = () => {
     }, [orgId, loadRepositories]);
 
     const admin = orgs.some((relation) => relation.orgId === orgId && relation.role === "admin");
+    const canWrite = orgs.some((relation) => relation.orgId === orgId && writeRoles.includes(relation.role));
     const orgIds = [...new Set(orgs.map((relation) => relation.orgId))];
     const shownError = error || sessionError;
     const home = orgId ? "?orgId=" + encodeURIComponent(orgId) : "?";
     const shown = selected || repositories[0]?.id || (admin ? "new" : "");
     const repository = repositories.find((r) => r.id === shown);
+    const select = (id: string) => {
+        setSelected(id);
+        setPullRequest(undefined);
+        setUrlState(orgId, id === "new" ? undefined : id);
+    };
 
     return (
         <div className="flex min-h-[100dvh] w-full min-w-0 flex-col bg-bg-100 text-text-100">
@@ -318,14 +349,14 @@ export const RepositoriesComponent = () => {
                         <h2 className={sidebarTitleClass}>Repositories</h2>
                         <nav aria-label="Repositories" className="grid gap-0.5">
                             {repositories.map((r) => (
-                                <button key={r.id} aria-current={shown === r.id ? "page" : undefined} onClick={() => setSelected(r.id)} className={sidebarItemClass}>
+                                <button key={r.id} aria-current={shown === r.id ? "page" : undefined} onClick={() => select(r.id)} className={sidebarItemClass}>
                                     <span className="truncate text-sm font-medium">{r.name}</span>
                                     <span className="truncate text-xs text-text-400">{r.description ?? r.defaultBranch}</span>
                                 </button>
                             ))}
                         </nav>
                         {admin && (
-                            <button className={buttonClass + " mt-2 inline-flex items-center gap-1.5 text-sm"} onClick={() => setSelected("new")}>
+                            <button className={buttonClass + " mt-2 inline-flex items-center gap-1.5 text-sm"} onClick={() => select("new")}>
                                 <HiPlus aria-hidden="true" size={14} />
                                 New repository
                             </button>
@@ -333,10 +364,24 @@ export const RepositoriesComponent = () => {
                     </aside>
                     <main className="min-w-0 space-y-4 p-[clamp(15px,3vw,32px)]">
                         {error && <p role="alert" className={alertClass}>{error}</p>}
-                        {shown === "new" && admin && <NewRepositoryComponent orgId={orgId} onCreated={(created) => setSelected(created.id)} />}
-                        {repository && <RepositoryComponent key={repository.id} orgId={orgId} repository={repository} admin={admin} onDeleted={() => setSelected("")} />}
+                        {shown === "new" && admin && <NewRepositoryComponent orgId={orgId} onCreated={(created) => select(created.id)} />}
+                        {repository && pullRequest === undefined && <RepositoryComponent key={repository.id} orgId={orgId} repository={repository} admin={admin} onDeleted={() => select("")} />}
+                        {repository && (
+                            <PullRequestsComponent
+                                key={repository.id}
+                                orgId={orgId}
+                                repository={repository}
+                                userId={userId}
+                                canWrite={canWrite}
+                                number={pullRequest}
+                                onSelect={(number) => {
+                                    setPullRequest(number);
+                                    setUrlState(orgId, repository.id, number);
+                                }}
+                            />
+                        )}
                         {!repository && shown !== "new" && <p className={mutedClass}>No repositories yet. An admin can create one.</p>}
-                        <AccessTokensComponent orgId={orgId} />
+                        {pullRequest === undefined && <AccessTokensComponent orgId={orgId} />}
                     </main>
                 </div>
             ) : (

@@ -28,6 +28,7 @@ export class SubjectFactory {
     public static readonly WORKER_SESSION_RESULT: string = "worker.session.result";
 
     public static readonly GIT_PUSH: string = "git.push";
+    public static readonly GIT_PULL_REQUEST: string = "git.pull_request";
     public static readonly REMOVE_TASK_EXECUTION: string = "task.execution.remove";
 
 

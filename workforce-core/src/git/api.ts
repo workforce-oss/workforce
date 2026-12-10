@@ -146,7 +146,24 @@ export const GitRepositoryRouter: Router = CrudRouter({
             }
         },
     ],
-});
+}, [
+    (router) => router.get("/:id/branches", [
+        AuthorizationHelper.withOrgRole(GitAuthorizationHelper.readRoles),
+        async (req: Request, res: Response) => {
+            try {
+                const db = await findRepository(req);
+                if (!db) {
+                    res.status(404).send([{ message: "Not Found" }]);
+                    return;
+                }
+                res.send(await GitStorage.branches(db));
+            } catch (e) {
+                Logger.getInstance("git-repository-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
+                res.status(500).send([{ message: "Unknown Error listing branches" }]);
+            }
+        },
+    ]),
+]);
 
 function validate(body: Partial<GitRepositoryRequest> | undefined, creating: boolean): string | undefined {
     if (!body || typeof body !== "object") {

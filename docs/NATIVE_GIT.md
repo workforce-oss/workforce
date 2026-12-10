@@ -61,8 +61,8 @@ Each step is one commit, reviewed before the next.
    - Push events.
    - `git` in the server image and a volume in the Docker deployment, plus the personal engine's path. The Kubernetes deployment needs persistent volume support in its app module and a `workforce-git-api` app; that follows separately.
    - Excelsior's repository list with clone URLs and access tokens.
-2. **Browsing.** Branches, commits, trees, files and diffs in the API, and Excelsior's file browser.
-3. **Pull requests.** The pull request tables, API and events, and Excelsior's pull request list and page.
+2. **Browsing.** Commits, trees and files in the API, and Excelsior's file browser. (Branches and diffs came with pull requests.)
+3. **Pull requests.** The pull request tables, API and events, the branch list and pull request diffs, and Excelsior's pull request list and page. Merges and pushes to a repository take turns, so a merge never races a push.
 4. **Native resources.** The two resources over Git reads and events, with their icons and palette entries in workforce-ui.
 5. **Personal engine.** Its development repository moves into the engine.
 

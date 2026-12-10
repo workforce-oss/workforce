@@ -36,8 +36,6 @@ interface PushCommand {
  */
 export class GitHttpHandler {
     private static logger = Logger.getInstance("GitHttpHandler");
-    // One push to a repository at a time, so each push's ref changes are its own.
-    private static pushes = new Map<string, Promise<void>>();
 
     static router(): Router {
         const router = Router({ mergeParams: true });
@@ -103,15 +101,7 @@ export class GitHttpHandler {
     }
 
     private static async push(req: Request, res: Response, repository: GitRepositoryDb, rest: string, userId: string): Promise<void> {
-        const previous = this.pushes.get(repository.id) ?? Promise.resolve();
-        let release = () => undefined as void;
-        const current = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-        const queued = previous.then(() => current);
-        this.pushes.set(repository.id, queued);
-        await previous;
-        try {
+        await GitStorage.exclusive(repository.id, async () => {
             let received = 0;
             req.on("data", (chunk: Buffer) => {
                 received += chunk.length;
@@ -148,12 +138,7 @@ export class GitHttpHandler {
                     });
                 }
             });
-        } finally {
-            release();
-            if (this.pushes.get(repository.id) === queued) {
-                this.pushes.delete(repository.id);
-            }
-        }
+        });
     }
 
     /*
