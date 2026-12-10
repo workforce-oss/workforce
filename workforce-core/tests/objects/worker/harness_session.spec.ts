@@ -4,6 +4,7 @@ import { BehaviorSubject, Subscription } from "rxjs";
 import { Sequelize } from "sequelize-typescript";
 import { CodingAgentBroker } from "../../../src/coding_agent/broker.js";
 import { CodingAgentDb } from "../../../src/coding_agent/db.coding_agent.js";
+import { TaskWorkspaceDb } from "../../../src/coding_agent/db.task_workspace.js";
 import { CodingAgentSessionCommand, CodingAgentSessionEvent } from "../../../src/coding_agent/model.js";
 import { CodingAgentRelay } from "../../../src/coding_agent/relay.js";
 import { UserDb } from "../../../src/identity/db.user.js";
@@ -110,6 +111,15 @@ describe("Harness session AI service", () => {
         expect(first).to.contain("Task:\nSummarize the plan");
         const session = await WorkerSessionDb.findOne({ where: { taskExecutionId: chatSession.taskExecutionId } });
         expect(session?.toModel()).to.deep.include({ agentId: machine.id, harness: "claude", harnessSessionId: "harness-1", functions: [completion] });
+    });
+
+    it("tells the harness about the task's worktree, when a coding tool made one", async () => {
+        await TaskWorkspaceDb.create({ orgId, taskExecutionId: chatSession.taskExecutionId, agentId: machine.id, repository: "github.com/acme/app", baseBranch: "main", status: "open", path: "/w" });
+        await service().inference({ chatSession, functions: [completion] });
+        const [first] = prompts();
+        expect(first).to.contain("own worktree of github.com/acme/app, checked out from main");
+        expect(first).to.contain("only with the commit_and_push function");
+        expect(commands[0]).to.have.property("workspaceId");
     });
 
     it("sends later turns only the messages since the worker's last reply", async () => {

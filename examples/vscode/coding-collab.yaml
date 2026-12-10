@@ -6,11 +6,6 @@ credentials:
     variables:
       username: <git username>
       access_token: <git access token>
-  - name: github-coding-tool
-    type: coding-tool
-    variables:
-     index_repo_username: <index repo username>
-     index_repo_password: <index repo password>
 ---
 skills:
 - name: coding
@@ -40,13 +35,10 @@ flows:
   - name: Coding Tool
     description: A tool that interacts with the code
     type: coding-tool
-    credential: github-coding-tool
     channel: Native Channel
     variables:
-      mode: local
-      index_repo_location: https://github.com/workforce-oss/collaborative-coding-seed.git
-      index_repo_branch: main
-      server_url: http://vscode-extension-server:3000
+      repository: https://github.com/workforce-oss/collaborative-coding-seed.git
+      base_branch: main
   
   tasks:
   - name: Collaborate

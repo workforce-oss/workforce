@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { Subscription } from "rxjs";
 import { CodingAgentBroker } from "../../../../coding_agent/broker.js";
 import { CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, Harness } from "../../../../coding_agent/model.js";
+import { WorkspaceManager } from "../../../../coding_agent/workspace_manager.js";
 import { Logger } from "../../../../logging/logger.js";
 import { TASK_COMPLETE_FUNCTION_NAME } from "../../../base/model.js";
 import { WorkerSessionDb } from "../../db.worker_session.js";
@@ -71,7 +72,8 @@ export class HarnessSessionService implements AIService {
                 agentId: machine.id,
                 harness: this.harness,
             })).session;
-            const prompt = this.promptFor(chatSession);
+            const workspace = await WorkspaceManager.forSession(chatSession.taskExecutionId, machine.id);
+            const prompt = this.promptFor(chatSession, workspace ? { repository: workspace.repository, baseBranch: workspace.baseBranch } : undefined);
             // Nothing new to say: wait for the next message instead of prompting the harness.
             if (!prompt.trim()) {
                 return { ...reply, cancelled: true };
@@ -124,7 +126,7 @@ export class HarnessSessionService implements AIService {
      * The first turn carries the instructions and the task; later turns carry
      * the messages that arrived since the worker last replied.
      */
-    private promptFor(chatSession: ChatSession): string {
+    private promptFor(chatSession: ChatSession, worktree?: { repository: string, baseBranch: string }): string {
         const messages = chatSession.messages;
         const lastReply = messages.map((message) => message.role).lastIndexOf("worker");
         const fresh = messages.slice(lastReply + 1).filter((message) => message.role === "user" && message.text).map((message) => message.text!);
@@ -136,6 +138,9 @@ export class HarnessSessionService implements AIService {
             "You are doing a task in Workforce. Workforce's functions are the tools of the MCP server named \"workforce\".",
             `When the task is done, call its ${TASK_COMPLETE_FUNCTION_NAME} tool with the required arguments. Your replies are posted in the task's channel, where the task's owner can answer.`,
             `When you finish, call ${TASK_COMPLETE_FUNCTION_NAME} without writing a reply first: its completion message is posted in the channel, so a reply before it repeats the same news.`,
+            ...(worktree ? [
+                `You're working in this task's own worktree of ${worktree.repository}, checked out from ${worktree.baseBranch}. Commit and push only with the commit_and_push function; don't run git push, and don't switch branches except with check_out_branch.`,
+            ] : []),
             ...(instructions.length ? ["", "Instructions:", ...instructions] : []),
             "",
             "Task:",

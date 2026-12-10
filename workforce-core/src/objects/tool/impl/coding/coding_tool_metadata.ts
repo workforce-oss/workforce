@@ -7,13 +7,12 @@ export class CodingToolMetadata {
         return {
             id: crypto.randomUUID(),
             name: "Coding Tool",
-            description: "A tool that runs a coding task.",
+            description: "Gives each task a worktree of the flow's repository on its worker's machine, and pushes the task's branch.",
             type: "coding-tool",
             orgId: orgId,
             variables: {
+                base_branch: "main",
                 read_only: false,
-                index_repo_branch: "main",
-                mode: "local",
             },
         }
     }
@@ -22,48 +21,26 @@ export class CodingToolMetadata {
         const schema = new Map<string, VariableSchemaElement>();
         const type = "tool";
         const subtype = "coding-tool";
-        schema.set("index_repo_location", {
+        schema.set("repository", {
             type: "string",
-            description: "A URL to a mono repository without the scheme. Example github.com/my/repo.",
+            description: "The repository tasks work on, by any URL Git accepts for it, for example github.com/acme/app or a Workforce repository's clone URL. The worker's machine needs a checkout of it (workforce-agent repo add).",
             required: true,
         });
-        schema.set("index_repo_branch", {
+        schema.set("base_branch", {
             type: "string",
-            description: "The branch of the mono repository to use.",
+            description: "The branch each task starts from.",
             default: "main",
         });
-        schema.set("mode", {
+        schema.set("build_profile", {
             type: "string",
-            description: "The mode to run the tool in.",
-            required: true,
-            options: ["local", "remote"],
-            default: "local",
-        });
-        schema.set("server_url", {
-            type: "string",
-            description: "The URL of the local server to run the tool on. Required if mode is local. ",
+            description: "A build profile of the machine's checkout that must pass before each push.",
             required: false,
-            default: "http://localhost:8084/vscode-extension-server",
         });
         schema.set("read_only", {
             type: "boolean",
-            description: "Whether the tool is read only.",
+            description: "Give tasks the worktree without letting them push.",
             default: false,
         });
-        schema.set("index_repo_username", {
-            type: "string",
-            description: "The username to use when cloning the mono repository.",
-            required: true,
-            sensitive: true,
-        });
-        schema.set("index_repo_password", {
-            type: "string",
-            description: "The password to use when cloning the mono repository.",
-            required: true,
-            sensitive: true,
-        });
-
-
         return new VariablesSchema(schema, type, subtype);
     }
 }

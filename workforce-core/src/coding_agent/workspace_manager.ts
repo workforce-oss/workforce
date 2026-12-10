@@ -101,10 +101,11 @@ export class WorkspaceManager {
         return workspace.reload();
     }
 
-    static async closeForTask(taskExecutionId: string): Promise<void> {
+    static async closeForTask(taskExecutionId: string, toolId?: string): Promise<void> {
         const workspaces = await TaskWorkspaceDb.findAll({
             where: {
                 taskExecutionId,
+                ...(toolId ? { toolId } : {}),
                 status: {
                     [Op.in]: ["opening", "open"],
                 },
@@ -113,6 +114,17 @@ export class WorkspaceManager {
         for (const workspace of workspaces) {
             await this.close(workspace);
         }
+    }
+
+    // A coding tool's workspace for a task: the latest, whatever its status.
+    static async forTool(taskExecutionId: string, toolId: string): Promise<TaskWorkspaceDb | null> {
+        return TaskWorkspaceDb.findOne({
+            where: {
+                taskExecutionId,
+                toolId,
+            },
+            order: [["createdAt", "DESC"]],
+        });
     }
 
     // The worktree a task's harness session on a machine works in: its first open one.
