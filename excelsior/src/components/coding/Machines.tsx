@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { WorkforceAPIClient } from "workforce-api-client";
 import type { CodingAgent, CodingAgentPairing } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
@@ -53,39 +53,58 @@ const CopyableComponent = (props: { text: string, label: string }) => {
     );
 };
 
+const installCommand = `npm install --global ${workforceApiUrl}/coding-agent/workforce-agent.tgz`;
+
 const registerCommand = `workforce-agent register --server ${workforceApiUrl} --workspace . && workforce-agent start`;
+
+/**
+ * Every step from a fresh machine to a connected agent, with the pairing code step supplied by the caller.
+ */
+const RegistrationStepsComponent = (props: { codeStep: ReactNode }) => {
+    return (
+        <ol className="grid gap-5">
+            <li className={stepClass}>
+                <p><span className="font-semibold">1. Prepare the machine.</span> The agent needs Node.js 20.17 or later. Check the version with</p>
+                <CopyableComponent label="Node.js version command" text="node --version" />
+                <p className={mutedClass}>If the command is missing or the version is older, install the LTS release from nodejs.org first.</p>
+                <p>It also needs Claude Code or Codex. Install either one, then run it once (claude or codex) to sign in.</p>
+                <CopyableComponent label="Claude Code install command" text="npm install --global @anthropic-ai/claude-code" />
+                <CopyableComponent label="Codex install command" text="npm install --global @openai/codex" />
+            </li>
+            <li className={stepClass}>
+                <p><span className="font-semibold">2. Install the agent</span> from this Workforce server.</p>
+                <CopyableComponent label="agent install command" text={installCommand} />
+            </li>
+            <li className={stepClass}>
+                <p className="font-semibold">3. Get a pairing code.</p>
+                {props.codeStep}
+            </li>
+            <li className={stepClass}>
+                <p><span className="font-semibold">4. Register and start the agent.</span> In a terminal, go to the folder where coding should happen and run</p>
+                <CopyableComponent label="register command" text={registerCommand} />
+                <p className={mutedClass}>Enter the pairing code from step 3 when it asks. Leave the agent running; closing the terminal disconnects the machine.</p>
+            </li>
+        </ol>
+    );
+};
 
 const MachineSetupComponent = (props: { agent: CodingAgent, pairing?: CodingAgentPairing, onRefresh: () => void }) => {
     const { agent, pairing } = props;
+    let codeStep: ReactNode = (
+        <p className={mutedClass}>The code was shown once, when you created this registration. If you no longer have it, revoke this registration and register the machine again.</p>
+    );
+    if (pairing?.id === agent.id) {
+        codeStep = (
+            <>
+                <CopyableComponent label="pairing code" text={pairing.code} />
+                <p className={mutedClass}>It works once, for ten minutes.</p>
+            </>
+        );
+    }
     return (
         <section className={panelClass + " max-w-3xl space-y-5"}>
-            <div>
-                <h2 className={panelTitleClass}>{agent.name}</h2>
-                {agent.status === "pairing" && <p className={mutedClass}>Finish these steps on the machine you named.</p>}
-            </div>
-            {agent.status === "pairing" && (
-                <ol className="grid gap-5">
-                    <li className={stepClass}>
-                        <p><span className="font-semibold">1. Install the agent.</span> It needs Node.js 20.17 or later, plus Claude Code or Codex.</p>
-                        <CopyableComponent label="install command" text={`npm install --global ${workforceApiUrl}/coding-agent/workforce-agent.tgz`} />
-                    </li>
-                    <li className={stepClass}>
-                        <p><span className="font-semibold">2. Register and start it</span> from the folder where coding should happen.</p>
-                        <CopyableComponent label="register command" text={registerCommand} />
-                    </li>
-                    <li className={stepClass}>
-                        <p><span className="font-semibold">3. Enter the pairing code</span> when it asks.</p>
-                        {pairing?.id === agent.id ? (
-                            <>
-                                <CopyableComponent label="pairing code" text={pairing.code} />
-                                <p className={mutedClass}>It works once, for ten minutes.</p>
-                            </>
-                        ) : (
-                            <p className={mutedClass}>The code was shown once, when you created this registration. If you no longer have it, revoke this registration and register the machine again.</p>
-                        )}
-                    </li>
-                </ol>
-            )}
+            <h2 className={panelTitleClass}>{agent.name}</h2>
+            {agent.status === "pairing" && <RegistrationStepsComponent codeStep={codeStep} />}
             {agent.status === "expired" && <p>The pairing code expired before the machine used it. Revoke this registration and register the machine again.</p>}
             {agent.status === "offline" && (
                 <div className={stepClass}>
@@ -111,22 +130,12 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
         props.onPair(name);
         setName("");
     };
-    return (
-        <form className={panelClass + " grid max-w-xl justify-items-start gap-4"} onSubmit={submit}>
-            <div className="grid gap-2">
-                <h2 className={panelTitleClass}>Register a machine</h2>
-                <p>Run Claude Code or Codex on your own computer from Excelsior chats and coding tasks.</p>
-                <ol className="list-inside list-decimal space-y-0.5 text-sm text-text-300">
-                    <li>Name the machine to get a single-use pairing code.</li>
-                    <li>On that machine, install the agent and run one command.</li>
-                    <li>Enter the code when the agent asks for it.</li>
-                </ol>
-            </div>
+    const codeStep = (
+        <form className="grid max-w-md justify-items-start gap-3" onSubmit={submit}>
             <label className="grid w-full gap-1 text-sm font-medium">
-                Machine name
+                Name the machine so you can tell it apart later
                 <input
                     required
-                    autoFocus
                     maxLength={80}
                     value={name}
                     placeholder="Development laptop"
@@ -136,6 +145,15 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
             </label>
             <button className={primaryButtonClass} disabled={props.busy || !name.trim()}>Get pairing code</button>
         </form>
+    );
+    return (
+        <section className={panelClass + " max-w-3xl space-y-5"}>
+            <div className="grid gap-1">
+                <h2 className={panelTitleClass}>Register a machine</h2>
+                <p>Run Claude Code or Codex on your own computer from Excelsior chats and coding tasks. Do these steps on that computer.</p>
+            </div>
+            <RegistrationStepsComponent codeStep={codeStep} />
+        </section>
     );
 };
 
