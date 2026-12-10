@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
+import { claudeModelAliases } from "workforce-core/model";
 import type { CodingPreferences, CodingProvider } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { CodingState, codingStore } from "../../state/store.coding";
@@ -117,7 +118,7 @@ export const CodingPreferencesComponent = (props: { orgId: string, flowId?: stri
                         <label key={provider} className={fieldClass}>
                             {providerLabels[provider]} model
                             <input
-                                list={"coding-models-" + provider}
+                                list={provider === "claude" ? "default-claude-models" : "coding-models-codex"}
                                 maxLength={200}
                                 disabled={!preferences || busy}
                                 placeholder="CLI default"
@@ -127,6 +128,9 @@ export const CodingPreferencesComponent = (props: { orgId: string, flowId?: stri
                             />
                         </label>
                     ))}
+                    <datalist id="default-claude-models">
+                        {claudeModelAliases.map((alias) => <option key={alias} value={alias} />)}
+                    </datalist>
                     <button className={primaryButtonClass} disabled={!preferences || busy}>Save defaults</button>
                 </div>
                 {preferred?.workspace && (

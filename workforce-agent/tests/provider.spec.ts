@@ -1,6 +1,7 @@
 import { expect } from "chai";
 import { realpathSync } from "fs";
 import { join } from "path";
+import { claudeModelAliases } from "workforce-core/model";
 import { ProviderHelper } from "../src/provider.js";
 import { installFakeProviders } from "./helpers/fixtures.js";
 
@@ -16,6 +17,23 @@ describe("ProviderHelper", () => {
         it("rejects values that could be read as flags or are not model ids", () => {
             for (const model of ["--another-flag", "-m", "", "a b", "model;rm", "x".repeat(201), 42]) {
                 expect(() => ProviderHelper.modelArgs(model), String(model)).to.throw(/valid model/);
+            }
+        });
+    });
+
+    describe("modelOptions", () => {
+        it("offers Claude Code's documented aliases, each passed through unchanged", async () => {
+            const path = process.env.PATH;
+            process.env.PATH = "";
+            try {
+                const options = await ProviderHelper.modelOptions();
+                expect(options.codex).to.deep.equal([]);
+                expect(options.claude).to.deep.equal([...claudeModelAliases]);
+            } finally {
+                process.env.PATH = path;
+            }
+            for (const alias of claudeModelAliases) {
+                expect(ProviderHelper.modelArgs(alias)).to.deep.equal(["--model", alias]);
             }
         });
     });

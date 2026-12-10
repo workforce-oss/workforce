@@ -2,7 +2,7 @@ import { execFile } from "child_process";
 import { accessSync, constants, statSync } from "fs";
 import { delimiter, isAbsolute, join } from "path";
 import { promisify } from "util";
-import { CodingProvider } from "workforce-core/model";
+import { claudeModelAliases, CodingProvider } from "workforce-core/model";
 
 const providers: CodingProvider[] = ["codex", "claude"];
 const modelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]*$/;
@@ -92,7 +92,7 @@ export class ProviderHelper {
         }
         return {
             codex,
-            claude: ["sonnet", "opus", "haiku"],
+            claude: [...claudeModelAliases],
         };
     }
 }

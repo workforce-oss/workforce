@@ -33,4 +33,4 @@ export type { CustomChannelEvent, CustomChannelMessageEvent, CustomChannelJoinEv
 export { buildWorkflow } from "./objects/flow/builder.js";
 export type { WorkflowOutline } from "./objects/flow/builder.js";
 export type { BuildReceipt, CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingAgentStatus, CodingPreferences, CodingProvider, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunMode, CodingRunOutput, CodingRunProgress, CodingRunStage, CodingRunStatus } from "./coding_agent/model.js";
-export { codingProviders } from "./coding_agent/model.js";
+export { claudeModelAliases, codingProviders } from "./coding_agent/model.js";

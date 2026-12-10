@@ -2,6 +2,10 @@ export const codingProviders = ["codex", "claude"] as const;
 
 export type CodingProvider = typeof codingProviders[number];
 
+// The aliases Claude Code's --model accepts (code.claude.com/docs/en/model-config). Full
+// model names work too. "default" is left out because an empty model already means the CLI default.
+export const claudeModelAliases = ["fable", "opus", "sonnet", "haiku", "best", "opusplan", "opus[1m]", "sonnet[1m]"] as const;
+
 export type CodingAgentStatus = "pairing" | "expired" | "online" | "offline";
 
 /*

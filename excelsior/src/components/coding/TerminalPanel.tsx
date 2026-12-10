@@ -3,6 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef, useState } from "react";
 import { CodingAgentTerminalEvent, CodingAgentTerminalSocketAPI, WorkforceAPIClient } from "workforce-api-client";
+import { claudeModelAliases } from "workforce-core/model";
 import { alertClass, buttonClass, inputClass, panelTitleClass, primaryButtonClass } from "../_layout/classes";
 
 type Session = { id: string, provider: string, model?: string, started: string };
@@ -231,7 +232,8 @@ export const TerminalPanelComponent = (props: {
                         onChange={(e) => setOverrides({ ...overrides, [provider]: e.target.value })}
                         className={inputClass + " w-auto"}
                     />
-                    {Object.entries(choices).map(([choiceProvider, models]) => (
+                    {/* Codex lists the models its installed CLI knows; Claude Code's aliases are fixed by its docs. */}
+                    {Object.entries({ ...choices, claude: [...claudeModelAliases] }).map(([choiceProvider, models]) => (
                         <datalist key={choiceProvider} id={"coding-models-" + choiceProvider}>
                             {models.map((id) => <option key={id} value={id} />)}
                         </datalist>
