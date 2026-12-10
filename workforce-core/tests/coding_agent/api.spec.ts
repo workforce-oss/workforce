@@ -13,6 +13,7 @@ import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
 import { CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingPreferences, CodingRun, CodingRunClaim, CodingRunOutput } from "../../src/coding_agent/model.js";
 import { CodingRunManager } from "../../src/coding_agent/run_manager.js";
+import { CodingAgentRelay } from "../../src/coding_agent/relay.js";
 import { CodingAgentBroker } from "../../src/coding_agent/broker.js";
 import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
 import { CodingTurnClaim } from "../../src/coding_agent/model.js";
@@ -143,6 +144,42 @@ describe("Coding agent API", () => {
             const listed = await request(app).get(`/orgs/${orgId}/coding-agents`).set("Authorization", `Bearer ${other}`).expect(200);
             expect(listed.body).to.deep.equal([]);
             await request(app).delete(`/orgs/${orgId}/coding-agents/${pairing.id}`).set("Authorization", `Bearer ${other}`).expect(404);
+        });
+
+        it("lists the repositories a machine reports, each report replacing the last", async () => {
+            const registration = await register();
+            const agent = (await CodingAgentDb.findByPk(registration.id))!;
+            const first = [
+                { repository: "github.com/acme/web", buildProfiles: [] },
+                { repository: "github.com/acme/api", buildProfiles: ["test"] },
+            ];
+            expect(await CodingAgentRelay.updateRepositories(agent, first)).to.equal(true);
+            const listed = await request(app).get(`/orgs/${orgId}/coding-agents`).set("Authorization", `Bearer ${jwt}`).expect(200);
+            expect((listed.body as CodingAgent[])[0].repositories).to.deep.equal([first[1], first[0]]);
+
+            expect(await CodingAgentRelay.updateRepositories(agent, [{ repository: "gitlab.com/acme/app", buildProfiles: [] }])).to.equal(true);
+            const read = await request(app).get(`/orgs/${orgId}/coding-agents/${registration.id}`).set("Authorization", `Bearer ${jwt}`).expect(200);
+            expect((read.body as CodingAgent).repositories).to.deep.equal([{ repository: "gitlab.com/acme/app", buildProfiles: [] }]);
+        });
+
+        it("rejects a malformed repository report and keeps the last one", async () => {
+            const registration = await register();
+            const agent = (await CodingAgentDb.findByPk(registration.id))!;
+            const kept = [{ repository: "github.com/acme/app", buildProfiles: [] }];
+            await CodingAgentRelay.updateRepositories(agent, kept);
+            const malformed: unknown[] = [
+                "github.com/acme/app",
+                [{ repository: "https://github.com/acme/app.git", buildProfiles: [] }],
+                [{ repository: "/Users/me/git/app", buildProfiles: [] }],
+                [kept[0], kept[0]],
+                [{ repository: "github.com/acme/app", buildProfiles: [""] }],
+                [{ repository: "github.com/acme/app" }],
+            ];
+            for (const report of malformed) {
+                expect(await CodingAgentRelay.updateRepositories(agent, report)).to.equal(false);
+            }
+            const read = await request(app).get(`/orgs/${orgId}/coding-agents/${registration.id}`).set("Authorization", `Bearer ${jwt}`).expect(200);
+            expect((read.body as CodingAgent).repositories).to.deep.equal(kept);
         });
 
         it("revokes a machine", async () => {

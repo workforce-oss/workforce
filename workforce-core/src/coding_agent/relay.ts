@@ -6,11 +6,12 @@ import { Subscription } from "rxjs";
 import { Op } from "sequelize";
 import { WebSocket } from "ws";
 import { Logger } from "../logging/logger.js";
-import { jsonParse } from "../util/json.js";
+import { jsonParse, jsonStringify } from "../util/json.js";
 import { isUuid } from "../util/util.js";
 import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentBroker } from "./broker.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
+import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
 import { WorkerSessionManager } from "../objects/worker/session_manager.js";
@@ -220,6 +221,7 @@ export class CodingAgentRelay {
         }, HEARTBEAT_MS);
 
         let sessionEvents = Promise.resolve();
+        let repositoryReports = Promise.resolve();
         ws.on("message", (raw, isBinary) => {
             const message = (raw as Buffer).toString();
             const limit = side === "browser" ? MAX_BROWSER_MESSAGE_BYTES : MAX_AGENT_MESSAGE_BYTES;
@@ -234,6 +236,17 @@ export class CodingAgentRelay {
                     return;
                 }
                 publish(parsed);
+                return;
+            }
+            if (parsed.type === "repositories") {
+                // One at a time, so the last report wins.
+                repositoryReports = repositoryReports.then(() => this.updateRepositories(agent, parsed.repositories)).then((accepted) => {
+                    if (!accepted) {
+                        ws.close(1008, "Invalid repositories message");
+                    }
+                }).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} error updating repositories error=${err.message}`);
+                });
                 return;
             }
             if (parsed.type === "sessions-held") {
@@ -316,6 +329,32 @@ export class CodingAgentRelay {
         events.next({
             ...event,
             agentId: agent.id,
+        });
+        return true;
+    }
+
+    /**
+     * Replaces the repositories a machine has checkouts of with the ones it
+     * reports, on connecting and whenever its list changes. Returns false for
+     * a malformed report.
+     */
+    static async updateRepositories(agent: CodingAgentDb, report: unknown): Promise<boolean> {
+        const repositories = CodingAgentHelper.repositories(report);
+        if (!repositories) {
+            return false;
+        }
+        await CodingAgentDb.sequelize!.transaction(async (transaction) => {
+            await CodingAgentRepositoryDb.destroy({
+                where: {
+                    agentId: agent.id,
+                },
+                transaction,
+            });
+            await CodingAgentRepositoryDb.bulkCreate(repositories.map((repository) => ({
+                agentId: agent.id,
+                repository: repository.repository,
+                buildProfiles: jsonStringify(repository.buildProfiles),
+            })), { transaction });
         });
         return true;
     }

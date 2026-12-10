@@ -190,6 +190,34 @@ describe("AgentConnection", () => {
         ]);
     });
 
+    it("reports the machine's repositories on connecting and when they change", async () => {
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
+        };
+        let repositories = [{ repository: "github.com/acme/app", buildProfiles: ["test"] }];
+        const sessions = new Sessions("/work", () => undefined, () => {
+            throw new Error("unexpected process");
+        });
+        connection = new AgentConnection({
+            server: url,
+            token: "device-token",
+            workspace: "/work",
+            sessions,
+            repositories: () => repositories,
+            onRejected: () => undefined,
+            log: () => undefined,
+        });
+        connection.reportRepositories();
+        connection.connect();
+        await until(() => received.length === 1);
+        expect(received.shift()).to.deep.equal({ type: "repositories", repositories });
+
+        repositories = [];
+        connection.reportRepositories();
+        await until(() => received.length === 1);
+        expect(received.shift()).to.deep.equal({ type: "repositories", repositories: [] });
+    });
+
     it("reconnects after the server refuses a second connection", async () => {
         let attempts = 0;
         accept = (ws) => {

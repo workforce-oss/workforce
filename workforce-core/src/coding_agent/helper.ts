@@ -1,6 +1,15 @@
 import { createHash, randomBytes } from "crypto";
 import { isUuid } from "../util/util.js";
-import { BuildReceipt, CodingAgentSessionEvent, CodingProvider, codingProviders } from "./model.js";
+import { BuildReceipt, CodingAgentRepository, CodingAgentSessionEvent, CodingProvider, codingProviders } from "./model.js";
+
+const MAX_REPOSITORY_URL_LENGTH = 2048;
+const MAX_REPOSITORIES = 100;
+const MAX_BUILD_PROFILES = 50;
+const repositorySegment = /^[A-Za-z0-9._~-]+$/;
+const repositoryHost = /^[A-Za-z0-9.-]+$/;
+// git@host:owner/repo, without a scheme.
+const scpLikeUrl = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(.+)$/;
+const repositorySchemes = ["https:", "http:", "ssh:", "git:"];
 
 export class CodingAgentHelper {
     // A machine counts as connected while its relay connection reports within this window. The relay
@@ -74,5 +83,81 @@ export class CodingAgentHelper {
             default:
                 return undefined;
         }
+    }
+
+    /**
+     * Names a repository host/owner/repo from any of the URLs Git accepts for
+     * it, so a coding tool's repository matches a machine's checkout however
+     * either was written. workforce-agent's Repositories.normalize does the
+     * same on the machine.
+     */
+    static normalizeRepository(url: unknown): string | undefined {
+        if (typeof url !== "string") {
+            return undefined;
+        }
+        const text = url.trim();
+        if (!text || text.length > MAX_REPOSITORY_URL_LENGTH) {
+            return undefined;
+        }
+        let hostname: string;
+        let path: string;
+        const scp = scpLikeUrl.exec(text);
+        if (text.includes("://")) {
+            let parsed: URL;
+            try {
+                parsed = new URL(text);
+            } catch {
+                return undefined;
+            }
+            if (!repositorySchemes.includes(parsed.protocol) || parsed.search || parsed.hash) {
+                return undefined;
+            }
+            hostname = parsed.hostname;
+            path = decodeURIComponent(parsed.pathname);
+        } else if (scp) {
+            hostname = scp[1];
+            path = scp[2];
+        } else {
+            const slash = text.indexOf("/");
+            if (slash < 0) {
+                return undefined;
+            }
+            hostname = text.slice(0, slash);
+            path = text.slice(slash + 1);
+        }
+        const segments = path.replace(/\/+$/, "").replace(/\.git$/, "").split("/").filter((part) => part !== "");
+        if (!repositoryHost.test(hostname) || segments.length < 2 || segments.some((part) => !repositorySegment.test(part) || part === "." || part === "..")) {
+            return undefined;
+        }
+        return [hostname.toLowerCase(), ...segments].join("/");
+    }
+
+    /**
+     * The repositories a machine reports, or undefined when the report is not
+     * a well-formed one. Each name must already be normalized.
+     */
+    static repositories(value: unknown): CodingAgentRepository[] | undefined {
+        if (!Array.isArray(value) || value.length > MAX_REPOSITORIES) {
+            return undefined;
+        }
+        const repositories: CodingAgentRepository[] = [];
+        for (const item of value as Record<string, unknown>[]) {
+            if (!item || typeof item !== "object") {
+                return undefined;
+            }
+            const { repository, buildProfiles } = item;
+            if (typeof repository !== "string" || this.normalizeRepository(repository) !== repository || repositories.some((other) => other.repository === repository)) {
+                return undefined;
+            }
+            if (!Array.isArray(buildProfiles) || buildProfiles.length > MAX_BUILD_PROFILES ||
+                buildProfiles.some((profile) => typeof profile !== "string" || !profile || profile.length > 128)) {
+                return undefined;
+            }
+            repositories.push({
+                repository,
+                buildProfiles: buildProfiles as string[],
+            });
+        }
+        return repositories;
     }
 }

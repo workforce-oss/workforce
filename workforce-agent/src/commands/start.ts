@@ -1,8 +1,10 @@
-import { dirname, join } from "path";
+import { FSWatcher, watch } from "fs";
+import { basename, dirname, join } from "path";
 import { AgentConnection } from "../connection.js";
 import { DeviceAPI } from "../device_api.js";
 import { ProviderHelper } from "../provider.js";
 import { RegistrationFile } from "../registration.js";
+import { IdentifiedCheckout, Repositories } from "../repositories.js";
 import { CodingRunner } from "../runner.js";
 import { Sessions } from "../sessions.js";
 import { TurnRunner } from "../turn_runner.js";
@@ -31,7 +33,10 @@ export async function start(options: StartOptions): Promise<void> {
     const config = RegistrationFile.path(options.config);
     const registration = await RegistrationFile.read(config);
     const { server, workspace, token } = registration;
-    const profiles: Record<string, BuildProfile> = registration.buildProfiles ?? {};
+    let repositories = await Repositories.identifyAll(registration.repositories, (message) => console.error(message));
+    printRepositories(repositories);
+    // Coding runs work in the home directory, with the build profiles of the checkout there.
+    const profiles: Record<string, BuildProfile> = registration.repositories.find((checkout) => checkout.path === workspace)?.buildProfiles ?? {};
     const provider = options.provider;
     if (!ProviderHelper.isProvider(provider)) {
         throw new Error("Choose codex or claude for --provider.");
@@ -84,7 +89,11 @@ export async function start(options: StartOptions): Promise<void> {
         send: (event) => connection?.sendSessionEvent(event),
     });
     const sessions = new Sessions(workspace, (peerId, payload) => connection?.send(peerId, payload));
+    let watcher: FSWatcher | undefined;
+    let rereading: NodeJS.Timeout | undefined;
     const stop = () => {
+        watcher?.close();
+        clearTimeout(rereading);
         connection?.close();
         sessions.close();
         runner?.stop().catch((error: Error) => console.error(`start() error=${error.message}`));
@@ -99,12 +108,41 @@ export async function start(options: StartOptions): Promise<void> {
         runner,
         turns,
         harnessSessions,
+        repositories: () => Repositories.report(repositories),
         onRejected: () => {
             process.exitCode = 1;
             stop();
         },
     });
+    // repo add and repo remove rewrite the registration file; report the new list without a restart.
+    watcher = watch(dirname(config), (_event, file) => {
+        if (file !== basename(config)) {
+            return;
+        }
+        clearTimeout(rereading);
+        rereading = setTimeout(() => {
+            RegistrationFile.read(config)
+                .then((updated) => Repositories.identifyAll(updated.repositories, (message) => console.error(message)))
+                .then((identified) => {
+                    if (JSON.stringify(identified) === JSON.stringify(repositories)) {
+                        return;
+                    }
+                    repositories = identified;
+                    printRepositories(repositories);
+                    connection?.reportRepositories();
+                })
+                .catch((error: Error) => console.error(`Could not read the registration: ${error.message}`));
+        }, 250);
+    });
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
     connection.connect();
+}
+
+function printRepositories(repositories: IdentifiedCheckout[]): void {
+    if (!repositories.length) {
+        console.error("Repositories: none. Add one with workforce-agent repo add <directory or URL>.");
+        return;
+    }
+    console.error(`Repositories: ${repositories.map((checkout) => checkout.repository).join(", ")}`);
 }

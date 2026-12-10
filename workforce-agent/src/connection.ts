@@ -3,7 +3,7 @@ import { CodingRunner } from "./runner.js";
 import { Sessions, TerminalMessage } from "./sessions.js";
 import { TurnRunner } from "./turn_runner.js";
 import { HarnessSessions } from "./harness_sessions.js";
-import { CodingAgentSessionCommand, CodingAgentSessionEvent } from "workforce-core/model";
+import { CodingAgentRepository, CodingAgentSessionCommand, CodingAgentSessionEvent } from "workforce-core/model";
 
 const sessionCommands = ["session-open", "session-prompt", "session-cancel", "session-close"];
 // Session events held while disconnected; the oldest are dropped beyond this.
@@ -29,6 +29,8 @@ export interface AgentConnectionOptions {
     runner?: CodingRunner;
     turns?: TurnRunner;
     harnessSessions?: HarnessSessions;
+    // The repositories this machine has checkouts of, reported on each connection.
+    repositories?: () => CodingAgentRepository[];
     // Called once the server has rejected the registration; the agent stops.
     onRejected: () => void;
     log?: (message: string) => void;
@@ -92,6 +94,19 @@ export class AgentConnection {
         this.write(event);
     }
 
+    /**
+     * Reports the machine's repositories again, after its list changed. A
+     * disconnected machine reports them when it reconnects.
+     */
+    reportRepositories(): void {
+        if (this.authenticated && this.options.repositories) {
+            this.write({
+                type: "repositories",
+                repositories: this.options.repositories(),
+            });
+        }
+    }
+
     private write(message: object): void {
         const socket = this.socket;
         if (socket?.readyState !== WebSocket.OPEN) {
@@ -143,6 +158,7 @@ export class AgentConnection {
                     this.log(`Connected · ${workspace}`);
                     runner?.connected(message.connectionId);
                     turns?.connected(message.connectionId);
+                    this.reportRepositories();
                     if (harnessSessions) {
                         // Events first, so Workforce knows which messages were answered before it resends any.
                         const held = this.held;

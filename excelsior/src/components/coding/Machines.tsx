@@ -80,9 +80,9 @@ const RegistrationStepsComponent = (props: { codeStep: ReactNode }) => {
                 {props.codeStep}
             </li>
             <li className={stepClass}>
-                <p><span className="font-semibold">4. Register and start the agent.</span> In a terminal, go to the folder where coding should happen and run</p>
+                <p><span className="font-semibold">4. Register and start the agent.</span> In a terminal, go to the folder where terminals should start and run</p>
                 <CopyableComponent label="register command" text={registerCommand} />
-                <p className={mutedClass}>Enter the pairing code from step 3 when it asks. Leave the agent running; closing the terminal disconnects the machine.</p>
+                <p className={mutedClass}>Enter the pairing code from step 3 when it asks. If that folder is a Git checkout, it becomes the machine's first repository; add others with workforce-agent repo add. Leave the agent running; closing the terminal disconnects the machine.</p>
             </li>
         </ol>
     );
@@ -119,6 +119,34 @@ const MachineSetupComponent = (props: { agent: CodingAgent, pairing?: CodingAgen
                     <button type="button" className={buttonClass + " text-sm"} onClick={props.onRefresh}>Check now</button>
                 </p>
             )}
+        </section>
+    );
+};
+
+/**
+ * The repositories the machine reported. Workforce matches them to a flow's coding tool by their origin.
+ */
+const MachineRepositoriesComponent = (props: { agent: CodingAgent }) => {
+    const repositories = props.agent.repositories ?? [];
+    return (
+        <section className={panelClass + " max-w-3xl space-y-3"}>
+            <h2 className={panelTitleClass}>Repositories</h2>
+            {repositories.length ? (
+                <ul className="grid gap-1">
+                    {repositories.map((repository) => (
+                        <li key={repository.repository} className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="font-mono text-sm">{repository.repository}</span>
+                            {repository.buildProfiles.length > 0 && (
+                                <span className={mutedClass + " text-xs"}>build profiles: {repository.buildProfiles.join(", ")}</span>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            ) : (
+                <p className={mutedClass}>{props.agent.status === "online" ? "This machine has no repositories." : "The machine reports its repositories when it connects."}</p>
+            )}
+            <p>To add a checkout, or clone a repository, run this on the machine:</p>
+            <CopyableComponent label="add repository command" text="workforce-agent repo add <directory or URL>" />
         </section>
     );
 };
@@ -336,6 +364,7 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 defaultModels={preferences?.models}
                             />
                         ) : <MachineSetupComponent agent={agent} pairing={pairing} onRefresh={refreshAgents} />}
+                        {(agent.status === "online" || agent.status === "offline") && <MachineRepositoriesComponent agent={agent} />}
                         <button className={buttonClass + " text-sm text-danger-100"} disabled={busy} onClick={revoke}>
                             Revoke registration
                         </button>

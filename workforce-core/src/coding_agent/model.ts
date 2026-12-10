@@ -24,6 +24,17 @@ export interface CodingAgent {
     provider?: CodingProvider;
     flowId?: string;
     lastSeen?: number;
+    repositories?: CodingAgentRepository[];
+}
+
+/*
+ * A repository a machine has a checkout of, named host/owner/repo from the
+ * checkout's origin, with the names of its build profiles. Machines report
+ * names, never paths.
+ */
+export interface CodingAgentRepository {
+    repository: string;
+    buildProfiles: string[];
 }
 
 // Returned once when a user starts pairing a machine.

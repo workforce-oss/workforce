@@ -6,6 +6,7 @@ import { CrudRouter } from "../objects/base/api.js";
 import { reviver } from "../util/json.js";
 import { boundedText, isUuid } from "../util/util.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
+import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingPreferenceDb } from "./db.coding_preference.js";
 import { CodingAgentHelper } from "./helper.js";
 import { CodingAgentPairing, CodingPreferences } from "./model.js";
@@ -74,6 +75,7 @@ export const CodingAgentRouter: Router = CrudRouter({
                         orgId: req.params.orgId,
                         userId: req.auth!.payload.sub!,
                     },
+                    include: [CodingAgentRepositoryDb],
                     order: [["createdAt", "ASC"]],
                 });
                 res.send(found.map((db) => db.toModel()));
@@ -218,5 +220,6 @@ async function findOwnAgent(req: Request): Promise<CodingAgentDb | null> {
             orgId: req.params.orgId,
             userId: req.auth!.payload.sub!,
         },
+        include: [CodingAgentRepositoryDb],
     });
 }

@@ -4,7 +4,7 @@ Run Claude Code or Codex on this computer and interact with its native terminal 
 
 1. Install Node.js 20.17 or later and sign in to the provider CLI you want to use. The agent looks for `claude` and `codex` on PATH.
 2. Open **Coding sessions → Register machine** in Excelsior. Enter a machine name and create a pairing code.
-3. Run the install command displayed in Excelsior. The Workforce server supplies the package. From the directory where coding tasks should run, register and paste the code at the prompt.
+3. Run the install command displayed in Excelsior. The Workforce server supplies the package. From the directory where terminals should start, register and paste the code at the prompt. If that directory is a Git checkout, it is also the machine's first repository.
 
    ```sh
    workforce-agent register --server https://workforce.example/workforce-api --workspace .
@@ -18,6 +18,19 @@ Each registration belongs to one Workforce user in one organization and selects 
 Registration credentials are stored in `~/.workforce-agent/config.json` (mode 0600). To register another directory or replace a revoked registration, choose a different file with `--config <file>` on both commands. To disconnect a machine, use **Revoke registration** in Excelsior. Connected agents check their registration every ten seconds; a revoked agent exits with status 1.
 
 For a local server, use `http://localhost:8084/workforce-api`. Remote connections use HTTPS. No inbound port on the coding machine is required.
+
+### Repositories
+
+A machine works on any number of Git checkouts. Workforce knows each one by its `origin`, written as `host/owner/repo` (`git@github.com:acme/app.git` and `https://github.com/acme/app` are both `github.com/acme/app`), and matches it to a flow's coding tool that way.
+
+```sh
+workforce-agent repo add ~/git/app                       # an existing checkout
+workforce-agent repo add git@github.com:acme/api.git     # clone into ~/.workforce-agent/repositories
+workforce-agent repo list
+workforce-agent repo remove github.com/acme/api          # the checkout stays on disk
+```
+
+Pass the same `--config` as `register` and `start`. A running agent picks up changes without a restart and reports the list to Workforce, names and build profile names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
 
 ### Automatic coding tasks
 
@@ -41,13 +54,15 @@ For a single development task, name the provider and model in chat (for example,
 
 ### Verified local builds
 
-Set `variables.build_profile` on a Workforce Agent tool to select a named profile in the machine's registration file. Only agents advertising the requested profile can claim that job. For the built-in Workforce Development workflow, start the registered agent with `--auto-flow <workflow-UUID> --build-profile workforce-development`. This preset targets the registered checkout's `v2` branch, runs the root npm build and publishes the personal Excelsior UI. Keep the shared checkout clean before submitting a task.
+Set `variables.build_profile` on a Workforce Agent tool to select a named profile of the checkout at the registered directory. Only agents advertising the requested profile can claim that job. For the built-in Workforce Development workflow, start the registered agent with `--auto-flow <workflow-UUID> --build-profile workforce-development`. This preset targets the registered checkout's `v2` branch, runs the root npm build and publishes the personal Excelsior UI. Keep the shared checkout clean before submitting a task.
 
-For another repository, a local profile can be configured alongside the existing registration fields:
+Build profiles belong to a repository in the registration file:
 
 ```json
-{"buildProfiles":{"project":{"branch":"main","command":["npm","run","build"]}}}
+{"repositories":[{"path":"/Users/me/git/app","buildProfiles":{"project":{"branch":"main","command":["npm","run","build"]}}}]}
 ```
+
+Automatic coding tasks use the profiles of the checkout at the registered directory. A registration written before repositories, with a top-level `buildProfiles`, is read as that checkout with those profiles.
 
 The runner records the base commit and gives the provider a temporary linked worktree in the same repository. It applies the candidate to the registered checkout only if the checkout is still clean and on the recorded revision. Build output is streamed to the task console. Failed builds leave the candidate staged for repair. If IDE changes prevent applying it, the failure includes the worktree path. Successful builds record a local commit with a `Workforce-Task` trailer. A pending receipt next to the registration file lets the same machine report that SHA after reconnecting.
 
@@ -56,7 +71,7 @@ The runner records the base commit and gives the provider a temporary linked wor
 The agent talks to the server through `CodingAgentDeviceAPI` (`workforce-api-client`) and one WebSocket:
 
 - `POST /coding-agent/register` with the pairing code as the bearer token returns `{ id, token }`. The other calls use the device token.
-- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves) or `{ type: "run-available" }`, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser).
+- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves) or `{ type: "run-available" }`, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last.
 - `POST /coding-agent/runs/claim` with `{ connectionId, attemptId, provider, workspace, flowId, defaultModel?, buildProfiles }` returns a run or 204. The agent generates `attemptId` per attempt and repeats it until a claim returns a run, so a claim whose response was lost resumes the same run.
 - `POST /coding-agent/runs/:id/progress` with `{ attemptId, sequence, output, stage? }` while a run is active, and `POST /coding-agent/runs/:id/finish` with `{ attemptId, failed, result, receipt?, output? }`. A 404 or 409 on finish means the run is no longer assigned to the attempt.
 

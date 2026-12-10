@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
 import { DATE, Optional, TEXT, UUID } from "sequelize";
-import { BelongsTo, Column, ForeignKey, Model, Table } from "sequelize-typescript";
+import { BelongsTo, Column, ForeignKey, HasMany, Model, Table } from "sequelize-typescript";
 import { OrgDb } from "../identity/db.org.js";
 import { UserDb } from "../identity/db.user.js";
+import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { CodingAgent, CodingAgentStatus, CodingProvider } from "./model.js";
 
@@ -110,6 +111,10 @@ export class CodingAgentDb extends Model<CodingAgentAttributes, CodingAgentCreat
     })
     declare flowId?: string | null;
 
+    // Loaded only when a query includes them.
+    @HasMany(() => CodingAgentRepositoryDb, { foreignKey: "agentId", onDelete: "CASCADE", hooks: true })
+    declare repositories?: CodingAgentRepositoryDb[];
+
     public status(): CodingAgentStatus {
         if (this.pairingExpiresAt) {
             return this.pairingExpiresAt > new Date() ? "pairing" : "expired";
@@ -137,6 +142,11 @@ export class CodingAgentDb extends Model<CodingAgentAttributes, CodingAgentCreat
         }
         if (this.lastSeenAt) {
             model.lastSeen = this.lastSeenAt.getTime();
+        }
+        if (this.repositories) {
+            model.repositories = this.repositories
+                .map((repository) => repository.toModel())
+                .sort((a, b) => a.repository.localeCompare(b.repository));
         }
         return model;
     }

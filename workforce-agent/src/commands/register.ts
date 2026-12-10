@@ -2,6 +2,7 @@ import { realpath, stat } from "fs/promises";
 import { createInterface } from "readline";
 import { DeviceAPI } from "../device_api.js";
 import { RegistrationFile } from "../registration.js";
+import { Repositories, RepositoryCheckout } from "../repositories.js";
 
 export interface RegisterOptions {
     server: string;
@@ -18,6 +19,8 @@ export async function register(options: RegisterOptions): Promise<void> {
     if (!(await stat(workspace)).isDirectory()) {
         throw new Error("Choose an existing workspace directory.");
     }
+    // A workspace that is a checkout is also the machine's first repository.
+    const repositories: RepositoryCheckout[] = await Repositories.identify(workspace).then(() => [{ path: workspace, buildProfiles: {} }], () => []);
     const config = RegistrationFile.path(options.config);
     await RegistrationFile.create(config, async () => {
         const code = await prompt("Pairing code: ");
@@ -32,9 +35,10 @@ export async function register(options: RegisterOptions): Promise<void> {
             workspace,
             id: registration.id,
             token: registration.token,
+            repositories,
         };
     });
-    console.log(`Registered ${workspace}. Run workforce-agent start with the same configuration.`);
+    console.log(`Registered ${workspace}. Add the repositories this machine works on with workforce-agent repo add, then run workforce-agent start with the same configuration.`);
 }
 
 async function prompt(question: string): Promise<string> {

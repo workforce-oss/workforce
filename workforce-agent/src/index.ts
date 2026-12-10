@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { register } from "./commands/register.js";
+import { addRepository, listRepositories, removeRepository } from "./commands/repo.js";
 import { start } from "./commands/start.js";
 
 const configOption = "Registration file (default ~/.workforce-agent/config.json). Use one per registered machine and directory";
@@ -16,9 +17,31 @@ cli
 .command("register")
 .description("Pair this machine with Workforce; paste the pairing code when prompted")
 .requiredOption("-s, --server <url>", "Workforce API URL, for example https://workforce.example/workforce-api")
-.requiredOption("-w, --workspace <directory>", "Directory where coding sessions and runs start")
+.requiredOption("-w, --workspace <directory>", "Home directory where terminals and sessions start; a Git checkout here is also added as a repository")
 .option("-c, --config <file>", configOption)
 .action(register);
+
+const repo = cli
+.command("repo")
+.description("Choose the Git checkouts this machine works on; Workforce matches them to flows by their origin");
+
+repo
+.command("add <directory-or-url>")
+.description("Add an existing checkout, or clone a repository URL into the agent's data directory")
+.option("-c, --config <file>", configOption)
+.action(addRepository);
+
+repo
+.command("list")
+.description("List this machine's repositories")
+.option("-c, --config <file>", configOption)
+.action(listRepositories);
+
+repo
+.command("remove <directory-or-repository>")
+.description("Stop working on a checkout; it stays on disk")
+.option("-c, --config <file>", configOption)
+.action(removeRepository);
 
 cli
 .command("start")

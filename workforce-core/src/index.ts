@@ -178,6 +178,7 @@ export { CodingAgentDeviceRouter } from "./coding_agent/api.device.js";
 export { CodingAgentRelay } from "./coding_agent/relay.js";
 export { CodingAgentBroker } from "./coding_agent/broker.js";
 export { CodingAgentDb } from "./coding_agent/db.coding_agent.js";
+export { CodingAgentRepositoryDb } from "./coding_agent/db.coding_agent_repository.js";
 export { CodingPreferenceDb } from "./coding_agent/db.coding_preference.js";
 export { CodingRunDb } from "./coding_agent/db.coding_run.js";
 export { CodingTurnDb } from "./coding_agent/db.coding_turn.js";

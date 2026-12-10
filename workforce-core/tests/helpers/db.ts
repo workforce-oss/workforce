@@ -20,6 +20,7 @@ import { InboxMessageDb } from "../../src/objects/channel/db.inbox_message.js";
 import { FormDb } from "../../src/objects/tool/db.form.js";
 import { SecretReferenceDb } from "../../src/objects/credential/db.secret_reference.js";
 import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
+import { CodingAgentRepositoryDb } from "../../src/coding_agent/db.coding_agent_repository.js";
 import { CodingPreferenceDb } from "../../src/coding_agent/db.coding_preference.js";
 import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
 import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
@@ -91,6 +92,7 @@ export function newDb(): Sequelize {
             SpaceDb,
             SpaceUserRelationDb,
             CodingAgentDb,
+            CodingAgentRepositoryDb,
             CodingPreferenceDb,
             CodingRunDb,
             CodingTurnDb,
