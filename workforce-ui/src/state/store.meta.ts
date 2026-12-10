@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { VariableSchemaValidationError, WorkerConfig, CredentialConfig, FlowConfig, DocumentRepositoryConfig } from "workforce-core/model";
+import { VariableSchemaValidationError, WorkerConfig, CredentialConfig, FlowConfig, FlowDeletionPreview, DocumentRepositoryConfig } from "workforce-core/model";
 import { temporal } from "zundo";
 import { create, StateCreator } from "zustand";
 import { FlowManager } from "../manager/flow_manager";
@@ -23,7 +23,9 @@ export type MetaState = {
 	flows: FlowConfig[];
 	addFlow: (orgId: string) => void;
 	updateFlow: (flow: FlowConfig) => void;
-	deleteFlow: (flow: FlowConfig) => void;
+	// Deletes the flow with its objects and their history.
+	deleteFlow: (flow: FlowConfig) => Promise<void>;
+	previewFlowDeletion: (flow: FlowConfig) => Promise<FlowDeletionPreview | undefined>;
 	renameFlow: (flow: FlowConfig, newName: string) => void;
 	toggleFlowActive: (flow: FlowConfig) => void;
 	saveFlow: (flow: FlowConfig) => void;
@@ -114,9 +116,26 @@ export const metaStore = create<MetaState>()(
 				selectedFlow: flow,
 			});
 		},
-		deleteFlow: (flow: FlowConfig) => {
+		previewFlowDeletion: async (flow: FlowConfig) => {
+			if (!flow.id) {
+				return undefined;
+			}
+			try {
+				return await WorkforceAPIClient.FlowAPI.deletionPreview(flow.id, { orgId: flow.orgId });
+			} catch (e) {
+				// A flow that was never saved has nothing to remove on the server.
+				if (/HTTP 404/.test((e as Error).message)) {
+					return undefined;
+				}
+				throw e;
+			}
+		},
+		deleteFlow: async (flow: FlowConfig) => {
 			if (!flowStates.has(flow.id)) {
 				return;
+			}
+			if (await get().previewFlowDeletion(flow)) {
+				await WorkforceAPIClient.FlowAPI.delete(flow.id, { orgId: flow.orgId });
 			}
 			flowStates.delete(flow.id);
 			const newFlows = get().flows.filter((f) => f.id !== flow.id);

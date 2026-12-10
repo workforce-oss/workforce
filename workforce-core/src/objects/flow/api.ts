@@ -8,6 +8,7 @@ import { CrudRouter } from "../base/api.js";
 import { DocumentRelationDb } from "../documentation/db.document_relation.js";
 import { DocumentationDb } from "../documentation/db.js";
 import { BaseModelAttributes, FlowDb } from "./db.js";
+import { FlowDeletion } from "./deletion.js";
 import { FlowConfig } from "./model.js";
 import { validateFlowSchema } from "./validation.js";
 
@@ -196,11 +197,34 @@ export const FlowRouter: Router = CrudRouter({
                 return;
             }
 
-            await found.destroy();
-            res.send({ message: "Deleted" });
+            // With its objects and their history; running tasks are cancelled.
+            await FlowDeletion.delete(found);
+            res.send({ id: found.id, deleted: true });
         } catch (e) {
             Logger.getInstance("flow-api").error(`${req.originalUrl} ${(e as Error).message}`, e)
             res.status(500).send({ message: "Unknown Error deleting flow" });
         }
     }]
-});
+}, [
+    (router) => router.get("/:id/deletion", [
+        AuthorizationHelper.withSpaceRole(["admin", "maintainer"]),
+        async (req: express.Request, res: express.Response) => {
+            try {
+                const found = await FlowDb.findOne({
+                    where: {
+                        id: req.params.id,
+                        orgId: req.params.orgId,
+                    },
+                });
+                if (!found) {
+                    res.status(404).send({ message: "Not Found" });
+                    return;
+                }
+                res.send(await FlowDeletion.preview(found));
+            } catch (e) {
+                Logger.getInstance("flow-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
+                res.status(500).send({ message: "Unknown Error previewing flow deletion" });
+            }
+        },
+    ]),
+]);

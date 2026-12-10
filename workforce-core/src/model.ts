@@ -19,7 +19,7 @@ export type { DocumentStatusType, DocumentRepositoryType } from "./objects/docum
 export { DocumentRepositoryConfig, DocumentData, documentChunkStrategyTypes, documentStatusTypes, documentRepositoryTypes } from "./objects/document_repository/model.js";
 export { DocumentationType, DocumentationConfig, documentationTypes } from "./objects/documentation/model.js";
 
-export { FlowConfig } from "./objects/flow/model.js";
+export { FlowConfig, FlowDeletionPreview } from "./objects/flow/model.js";
 export { Prospect } from "./prospect/model.js";
 export { ResourceConfig, ResourceObject, ResourceObjectVersion, ResourceVersion, ResourceWrite, ResourceType, WriteRequest, resourceTypes } from "./objects/resource/model.js";
 export { TaskConfig, TaskExecution, TaskExecutionRequest, TaskExecutionResponse, ToolReference, TaskType, taskTypes } from "./objects/task/model.js";

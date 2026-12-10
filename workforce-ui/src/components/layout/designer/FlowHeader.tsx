@@ -1,7 +1,7 @@
 import { Delete, Edit } from "@mui/icons-material";
 import { SvgIcon } from "@mui/material";
 import { useState } from "react";
-import { CredentialConfig, DocumentRepositoryConfig, FlowConfig } from "workforce-core/model";
+import { CredentialConfig, DocumentRepositoryConfig, FlowConfig, FlowDeletionPreview } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { MetaState, flowStates, metaStore } from "../../../state/store.meta";
 import { ActivateButton } from "./ActivateButton";
@@ -17,12 +17,40 @@ const metaSelector = (state: MetaState) => ({
 	renameFlow: state.renameFlow,
 	selectFlow: state.selectFlow,
 	deleteFlow: state.deleteFlow,
+	previewFlowDeletion: state.previewFlowDeletion,
+	setAlert: state.setAlert,
 	selectedFlow: state.selectedFlow,
 });
 
+// What deleting a flow removes, for the confirmation.
+const deletionSummary = (preview: FlowDeletionPreview): string => {
+	const { objects, history } = preview;
+	const parts = [
+		`${objects.tasks} tasks, ${objects.channels} channels, ${objects.tools} tools, ${objects.resources} resources, ${objects.trackers} trackers and ${objects.documentation} documentation`,
+	];
+	if (history.taskExecutions || history.channelMessages || history.toolRequests || history.resourceVersions || history.ticketRequests) {
+		parts.push(`and their history: ${history.taskExecutions} task runs with their conversations, ${history.channelMessages} channel messages, ${history.toolRequests} tool calls, ${history.resourceVersions} resource versions and ${history.ticketRequests} ticket requests`);
+	}
+	if (history.runningTaskExecutions) {
+		parts.push(`${history.runningTaskExecutions} running tasks will be stopped`);
+	}
+	return parts.join(", ");
+};
+
 export const FlowHeader = (props: { flow: FlowConfig, credentials: CredentialConfig[], documentRepositories: DocumentRepositoryConfig[] }) => {
 	const { flow, credentials, documentRepositories } = props;
-	const { renameFlow, selectFlow, deleteFlow, selectedFlow } = metaStore(metaSelector, shallow);
+	const { renameFlow, selectFlow, deleteFlow, previewFlowDeletion, setAlert, selectedFlow } = metaStore(metaSelector, shallow);
+	const remove = async () => {
+		try {
+			const preview = await previewFlowDeletion(flow);
+			const what = preview ? `\n\nThis deletes ${deletionSummary(preview)}. It can't be undone.` : "";
+			if (window.confirm(`Delete ${flow.name}?${what}`)) {
+				await deleteFlow(flow);
+			}
+		} catch (e) {
+			setAlert(`Couldn't delete ${flow.name}: ${(e as Error).message}`);
+		}
+	};
 	const [edittingFlow, setEdittingFlow] = useState(null);
 	const [edittingFlowName, setEdittingFlowName] = useState("");
 	const {renameActualFlow} = flowStates.get(flow.id)(flowSelector, shallow);
@@ -84,10 +112,7 @@ export const FlowHeader = (props: { flow: FlowConfig, credentials: CredentialCon
 					<SaveButton id={flow.id} />
 					<button
 						onClick={() => {
-							const confirm = window.confirm(`Are you sure you want to delete ${flow.name}?`);
-							if (confirm) {
-								deleteFlow(flow);
-							}
+							remove().catch((e: Error) => console.error(e));
 						}}
 						className="shadow rounded-full"
 					>

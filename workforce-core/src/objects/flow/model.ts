@@ -21,3 +21,27 @@ export interface FlowConfig {
 }
 
 export const flowObjectTypes = ["channel", "documentation", "resource", "task", "tool", "tracker"];
+/*
+ * What deleting a flow removes: its objects, and everything they recorded.
+ * Running tasks are cancelled first.
+ */
+export interface FlowDeletionPreview {
+    flowId: string;
+    name: string;
+    objects: {
+        tasks: number;
+        channels: number;
+        tools: number;
+        resources: number;
+        trackers: number;
+        documentation: number;
+    };
+    history: {
+        taskExecutions: number;
+        runningTaskExecutions: number;
+        channelMessages: number;
+        toolRequests: number;
+        resourceVersions: number;
+        ticketRequests: number;
+    };
+}

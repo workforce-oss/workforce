@@ -10,7 +10,17 @@ import request from "supertest";
 import { FlowRouter } from "../../../src/objects/flow/api.js";
 import { FlowDb } from "../../../src/objects/flow/db.js";
 import { FlowConfig } from "../../../src/objects/flow/model.js";
-import { createBasicToolConfig, createOrg, createUser, newDb } from "../../helpers/db.js";
+import { createBasicToolConfig, createOrg, createTaskExecution, createUser, newDb } from "../../helpers/db.js";
+import { UserDb } from "../../../src/identity/db.user.js";
+import { ChannelMessageDb } from "../../../src/objects/channel/db.message.js";
+import { ChannelDb } from "../../../src/objects/channel/db.js";
+import { ResourceVersionDb } from "../../../src/objects/resource/db.resource_version.js";
+import { ResourceDb } from "../../../src/objects/resource/db.js";
+import { TaskExecutionDb } from "../../../src/objects/task/db.task_execution.js";
+import { TaskExecutionUserDb } from "../../../src/objects/task/db.task_execution_users.js";
+import { TaskDb } from "../../../src/objects/task/db.js";
+import { ToolRequestDb } from "../../../src/objects/tool/db.tool_request.js";
+import { ToolDb } from "../../../src/objects/tool/db.js";
 import { createJwt, issuerHandlers } from "../../helpers/jwt.js";
 import { ResourceConfig } from "../../../src/objects/resource/model.js";
 
@@ -356,6 +366,55 @@ describe("Flow API", () => {
 
 			const retrievedFlowDb = await FlowDb.findByPk(flowDb.id);
 			expect(retrievedFlowDb).to.be.null;
+		});
+		it("deletes a flow that has run, with its objects and history, after showing what will go", async () => {
+			const flowDb = await new FlowDb().loadModel(basicConfig());
+			await flowDb.save();
+			const [task] = await TaskDb.findAll({ where: { flowId: flowDb.id } });
+			const [channel] = await ChannelDb.findAll({ where: { flowId: flowDb.id } });
+			const tool = await new ToolDb().loadModel({ ...createBasicToolConfig(orgId, flowDb.id), flowId: flowDb.id });
+			await tool.save();
+			const [resource] = await ResourceDb.findAll({ where: { flowId: flowDb.id } });
+			const execution = await createTaskExecution(orgId, task.id);
+			await execution.update({ status: "started" });
+			await createTaskExecution(orgId, task.id);
+			const userId = (await UserDb.findOne())!.id;
+			await TaskExecutionUserDb.create({ taskExecutionId: execution.id, userId });
+			await ChannelMessageDb.create({ channelId: channel.id, taskExecutionId: execution.id });
+			await ToolRequestDb.create({ toolId: tool.id, taskExecutionId: execution.id, status: "complete" });
+			await ResourceVersionDb.create({ resourceId: resource.id, timestamp: Date.now() });
+
+			const preview = await request(app)
+				.get(`/orgs/${orgId}/flows/${flowDb.id}/deletion`)
+				.set("Authorization", `Bearer ${jwt}`)
+				.expect(200);
+			expect(preview.body).to.deep.include({
+				flowId: flowDb.id,
+				objects: { tasks: 2, channels: 1, tools: 1, resources: 1, trackers: 0, documentation: 0 },
+				history: { taskExecutions: 2, runningTaskExecutions: 1, channelMessages: 1, toolRequests: 1, resourceVersions: 1, ticketRequests: 0 },
+			});
+
+			const deleted = await request(app)
+				.delete(`/orgs/${orgId}/flows/${flowDb.id}`)
+				.set("Authorization", `Bearer ${jwt}`)
+				.expect(200);
+			expect(deleted.body).to.deep.equal({ id: flowDb.id, deleted: true });
+			expect(await FlowDb.findByPk(flowDb.id)).to.equal(null);
+			expect(await TaskDb.count({ where: { flowId: flowDb.id } })).to.equal(0);
+			expect(await TaskExecutionDb.count({ where: { taskId: task.id } })).to.equal(0);
+			expect(await ChannelMessageDb.count()).to.equal(0);
+			expect(await ToolRequestDb.count()).to.equal(0);
+			expect(await ResourceVersionDb.count()).to.equal(0);
+		});
+		it("previews deletions only in the caller's organization", async () => {
+			const otherOrgId = randomUUID();
+			await createOrg(otherOrgId);
+			const flowDb = await new FlowDb().loadModel(basicConfig(otherOrgId));
+			await flowDb.save();
+			await request(app)
+				.get(`/orgs/${orgId}/flows/${flowDb.id}/deletion`)
+				.set("Authorization", `Bearer ${jwt}`)
+				.expect(404);
 		});
 		it("should not delete a flow for a different org", async () => {
 			const otherOrgId = randomUUID();
