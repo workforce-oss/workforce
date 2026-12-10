@@ -23,7 +23,8 @@ const STREAM_INTERVAL_MS = 250;
  * The harness keeps the conversation and calls the task's functions through
  * the session's MCP endpoint, so each turn sends it only the messages it has
  * not seen. A turn in which the harness completed the task returns a
- * cancelled message: the task has already ended.
+ * cancelled message, dropping what the harness wrote before completing it:
+ * the task has already ended and its completion message says so.
  */
 export class HarnessSessionService implements AIService {
     private logger: Logger = Logger.getInstance("HarnessSessionService");
@@ -78,7 +79,7 @@ export class HarnessSessionService implements AIService {
             if (!session.harnessSessionId) {
                 await this.open(session, controller.signal);
             }
-            // Parts of the reply, and the functions the harness calls, show in the channel as the turn runs.
+            // The functions the harness calls, and the text before each, show in the channel as the turn runs.
             const stream = new StreamedReply(intermediateMessageCallback ? (delta) => {
                 intermediateMessageCallback({
                     id: randomUUID(),
@@ -147,6 +148,11 @@ export class HarnessSessionService implements AIService {
         return title.startsWith("workforce: ");
     }
 
+    // The completion message announces the end of the task, so the call itself is not shown.
+    private isCompletion(title: string): boolean {
+        return title === `workforce: ${TASK_COMPLETE_FUNCTION_NAME}`;
+    }
+
     private async open(session: WorkerSessionDb, signal: AbortSignal): Promise<void> {
         await this.waitFor(session, signal, OPEN_TIMEOUT_MS, "did not open the session in time. Check that workforce-agent is running there.", (event, done) => {
             if (event.type === "session-opened") {
@@ -159,23 +165,29 @@ export class HarnessSessionService implements AIService {
 
     private async turn(session: WorkerSessionDb, text: string, signal: AbortSignal, stream: StreamedReply): Promise<string> {
         const promptId = randomUUID();
-        const chunks: string[] = [];
+        // Text is held until the harness calls a Workforce function or ends the turn. Text written before
+        // completing the task only repeats the completion message, so it is dropped when the session closes.
+        let kept = "";
+        let held = "";
         let failure: string | undefined;
         await this.waitFor(session, signal, TURN_TIMEOUT_MS, "did not finish the turn in time.", (event, done) => {
             if (event.type === "session-text" && event.promptId === promptId) {
-                chunks.push(event.text);
-                stream.add(event.text);
-            } else if (event.type === "session-tool" && event.promptId === promptId && this.isWorkforceCall(event.title) && (event.status === "pending" || event.status === "in_progress")) {
-                stream.add(`\n\n_${event.title}…_\n\n`);
+                held += event.text;
+            } else if (event.type === "session-tool" && event.promptId === promptId && this.isWorkforceCall(event.title) && !this.isCompletion(event.title) && (event.status === "pending" || event.status === "in_progress")) {
+                stream.add(`${held}\n\n_${event.title}…_\n\n`);
+                kept += held;
+                held = "";
             } else if (event.type === "session-failed") {
                 failure = event.message;
             } else if (event.type === "session-turn-ended" && event.promptId === promptId) {
+                kept += held;
+                held = "";
                 done(event.stopReason === "error" ? new Error(failure ?? "The harness failed.") : undefined);
             }
         }, async () => {
             await WorkerSessionManager.prompt(session, text, promptId);
         });
-        return chunks.join("");
+        return kept;
     }
 
     /*
