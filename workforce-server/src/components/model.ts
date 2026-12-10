@@ -3,6 +3,7 @@ export const workforceComponentTypes = [
     "workforce-rest-api",
     "workforce-async-api",
     "workforce-secrets-api",
+    "workforce-git-api",
     "all"
 ] as const;
 

@@ -7,7 +7,8 @@ export { VariableSchemaElement } from "./objects/base/variables_schema_model.js"
 export { VariableSchemaValidationError } from "./objects/base/variables_schema_model.js";
 export {validateFlowSchema} from "./objects/flow/validation.js";
 
-export type {WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser} from "./identity/model.js";
+export type {UserAccessToken, UserAccessTokenCreated, UserAccessTokenRequest, WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser} from "./identity/model.js";
+export type { GitPushEvent, GitRefUpdate, GitRepository, GitRepositoryRequest } from "./git/model.js";
 
 export { BaseConfig, ToolCall } from "./objects/base/model.js";
 

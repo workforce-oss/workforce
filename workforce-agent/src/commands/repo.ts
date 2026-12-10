@@ -2,6 +2,7 @@ import { execFile } from "child_process";
 import { mkdir, realpath } from "fs/promises";
 import { dirname, join } from "path";
 import { promisify } from "util";
+import { GitCredentials } from "../git_credentials.js";
 import { RegistrationFile } from "../registration.js";
 import { Repositories } from "../repositories.js";
 
@@ -34,13 +35,19 @@ export async function addRepository(target: string, options: RepoOptions): Promi
             mode: 0o700,
         });
         console.log(`Cloning ${target} into ${path}`);
-        await execute("git", ["clone", "--", target, path], { maxBuffer: 16 * 1024 * 1024 });
+        // A Workforce repository is cloned with the machine's own credentials.
+        const credentials = GitCredentials.isWorkforceUrl(target, registration.server) ? GitCredentials.options(registration.server, config) : [];
+        await execute("git", [...credentials, "clone", "--", target, path], { maxBuffer: 16 * 1024 * 1024 });
         path = await realpath(path);
     } else {
         path = await realpath(target);
     }
     const repository = await Repositories.identify(path);
     refuseDuplicate(repository, path);
+    const { stdout: origin } = await execute("git", ["-C", path, "config", "--get", "remote.origin.url"]);
+    if (GitCredentials.isWorkforceUrl(origin.trim(), registration.server)) {
+        await GitCredentials.configure(path, registration.server, config);
+    }
     await RegistrationFile.updateRepositories(config, (repositories) => [...repositories, { path, buildProfiles: {} }]);
     console.log(`Added ${repository} (${path}).`);
 }

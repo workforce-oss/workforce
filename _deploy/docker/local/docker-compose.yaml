@@ -41,6 +41,7 @@ services:
     volumes:
       - ./encryption/private.insecure:/data/private.insecure
       - ./encryption/public.insecure:/data/public.insecure
+      - git-data:/data/git
     env_file:
       - workforce-server.env
     networks:
@@ -200,6 +201,7 @@ services:
       - backend
 
 volumes:
+  git-data:
   redis-data:
   vscode-extension-server-data:
   storage-api-data:

@@ -1,6 +1,8 @@
 import { Resource, TaskExecution } from "workforce-core";
 import { ChannelAPI, ChannelMessageAPI, ChannelSessionAPI, ChannelSubResourceCallOptions } from "./api/channel_api.js";
+import { AccessTokenAPI } from "./api/access_token_api.js";
 import { CodingAgentAPI } from "./api/coding_agent_api.js";
+import { GitRepositoryAPI } from "./api/git_repository_api.js";
 import { CodingAgentTerminalSocketAPI } from "./api/coding_agent_terminal_socket_api.js";
 import { CodingRunAPI } from "./api/coding_run_api.js";
 import { CredentialAPI } from "./api/credential_api.js";
@@ -78,10 +80,15 @@ interface WorkforceAPITypes {
     "coding-agents": CodingAgentAPI;
     "coding-run": CodingRunAPI;
     "coding-runs": CodingRunAPI;
+    "access-token": AccessTokenAPI;
+    "access-tokens": AccessTokenAPI;
+    "git-repository": GitRepositoryAPI;
+    "git-repositories": GitRepositoryAPI;
 
 }
 
 export type WorkforceAPI =
+    AccessTokenAPI |
     ChannelAPI |
     CodingAgentAPI |
     CodingRunAPI |
@@ -92,6 +99,7 @@ export type WorkforceAPI =
     DocumentationAPI |
     FlowAPI |
     FormAPI |
+    GitRepositoryAPI |
     InboxAPI |
     OrgUserAPI |
     ResourceAPI |
@@ -195,6 +203,24 @@ export class WorkforceAPIClient {
 
     static get CodingAgentAPI(): CodingAgentAPI {
         return CodingAgentAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get AccessTokenAPI(): AccessTokenAPI {
+        return AccessTokenAPI.getInstance({
+            accessToken: WorkforceAPIClient.accessToken,
+            baseUrl: WorkforceAPIClient.baseUrl,
+            basePath: WorkforceAPIClient.basePath,
+            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
+        });
+    }
+
+    static get GitRepositoryAPI(): GitRepositoryAPI {
+        return GitRepositoryAPI.getInstance({
             accessToken: WorkforceAPIClient.accessToken,
             baseUrl: WorkforceAPIClient.baseUrl,
             basePath: WorkforceAPIClient.basePath,

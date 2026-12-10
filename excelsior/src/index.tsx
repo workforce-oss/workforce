@@ -10,6 +10,7 @@ import { PageStatusComponent } from './components/_layout/TopBar';
 import reportWebVitals from './reportWebVitals';
 
 const WorkersComponent = React.lazy(() => import('./components/workers/Workers').then((module) => ({ default: module.WorkersComponent })));
+const RepositoriesComponent = React.lazy(() => import('./components/git/Repositories').then((module) => ({ default: module.RepositoriesComponent })));
 const CodingComponent = React.lazy(() => import('./components/coding/Coding').then((module) => ({ default: module.CodingComponent })));
 const WorkspaceHomeComponent = React.lazy(() => import('./WorkspaceHome').then((module) => ({ default: module.WorkspaceHomeComponent })));
 
@@ -30,6 +31,12 @@ const page = (): React.ReactNode => {
       return (
         <React.Suspense fallback={<PageStatusComponent message="Loading workers…" />}>
           <WorkersComponent />
+        </React.Suspense>
+      );
+    case "repositories":
+      return (
+        <React.Suspense fallback={<PageStatusComponent message="Loading repositories…" />}>
+          <RepositoriesComponent />
         </React.Suspense>
       );
     case "inbox":

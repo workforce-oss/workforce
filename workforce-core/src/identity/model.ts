@@ -62,3 +62,27 @@ export interface WorkforceIdenityProviderConfig {
     clientSecret?: string;
     callbackUrl?: string;
 }
+/*
+ * A personal access token: a user's credential for one organization, for
+ * clients that can't sign in (Git). Stored only as a digest; the token is
+ * shown once, when it is created.
+ */
+export interface UserAccessToken {
+    id: string;
+    orgId: string;
+    userId: string;
+    name: string;
+    expiresAt: number;
+    lastUsedAt?: number;
+    createdAt?: number;
+}
+
+export interface UserAccessTokenRequest {
+    name: string;
+    // 1 to 365; 90 when missing.
+    expiresInDays?: number;
+}
+
+export interface UserAccessTokenCreated extends UserAccessToken {
+    token: string;
+}

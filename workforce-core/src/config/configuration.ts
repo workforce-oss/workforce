@@ -257,6 +257,15 @@ export class Configuration {
         return this.getProcess()?.STORAGE_API_PUBLIC_KEY ?? "";
     }
 
+    // Native Git: where the Git component keeps bare repositories, and the largest push it accepts.
+    static get GitRepositoriesPath(): string {
+        return this.getProcess()?.GIT_REPOSITORIES_PATH ?? "/data/git";
+    }
+
+    static get GitMaxPushBytes(): number {
+        return parseInt(this.getProcess()?.GIT_MAX_PUSH_BYTES ?? `${1024 * 1024 * 1024}`);
+    }
+
     // URLS
     static get ChatScriptUrl(): string {
         return this.getProcess()?.CHAT_SCRIPT_URL ?? "";

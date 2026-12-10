@@ -59,7 +59,7 @@ Each step is one commit, reviewed before the next.
    - The `git_repositories` table and its API.
    - The Git component with smart HTTP, `user_access_tokens`, and machine credentials through `workforce-agent credential`.
    - Push events.
-   - `git` in the server image and a volume in the Docker and Kubernetes deployments, plus the personal engine's path.
+   - `git` in the server image and a volume in the Docker deployment, plus the personal engine's path. The Kubernetes deployment needs persistent volume support in its app module and a `workforce-git-api` app; that follows separately.
    - Excelsior's repository list with clone URLs and access tokens.
 2. **Browsing.** Branches, commits, trees, files and diffs in the API, and Excelsior's file browser.
 3. **Pull requests.** The pull request tables, API and events, and Excelsior's pull request list and page.

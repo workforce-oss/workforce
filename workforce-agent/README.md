@@ -30,6 +30,8 @@ workforce-agent repo list
 workforce-agent repo remove github.com/acme/api          # the checkout stays on disk
 ```
 
+A repository hosted by this Workforce server (its clone URL is on the Repositories page) is cloned and pushed with the machine's own registration: `repo add` makes `workforce-agent credential` that checkout's Git credential helper for the server, so the device token never appears in a remote URL or a Git config file.
+
 Pass the same `--config` as `register` and `start`. A running agent picks up changes without a restart and reports the list to Workforce, names and build profile names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
 
 ### Automatic coding tasks

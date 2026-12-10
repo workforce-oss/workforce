@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Command } from "commander";
+import { credential } from "./commands/credential.js";
 import { register } from "./commands/register.js";
 import { addRepository, listRepositories, removeRepository } from "./commands/repo.js";
 import { start } from "./commands/start.js";
@@ -42,6 +43,12 @@ repo
 .description("Stop working on a checkout; it stays on disk")
 .option("-c, --config <file>", configOption)
 .action(removeRepository);
+
+cli
+.command("credential <action>")
+.description("Git credential helper for Workforce repositories; repo add sets it up")
+.option("-c, --config <file>", configOption)
+.action(credential);
 
 cli
 .command("start")

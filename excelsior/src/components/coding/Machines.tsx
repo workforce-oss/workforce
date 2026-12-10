@@ -4,8 +4,9 @@ import type { CodingAgent, CodingAgentPairing } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { workforceApiUrl } from "../../config";
 import { CodingState, codingStore } from "../../state/store.coding";
-import { HiArrowPath, HiCheck, HiChevronLeft, HiOutlineClipboard, HiPlus } from "react-icons/hi2";
+import { HiArrowPath, HiChevronLeft, HiPlus } from "react-icons/hi2";
 import { alertClass, buttonClass, iconButtonClass, inputClass, mutedClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
+import { CopyableComponent } from "../_layout/Copyable";
 import { CodingPreferencesComponent } from "./Preferences";
 import { TerminalPanelComponent } from "./TerminalPanel";
 
@@ -21,8 +22,6 @@ const codingSelector = (state: CodingState) => {
     };
 };
 
-const preClass = "block select-all whitespace-pre-wrap break-all font-mono text-sm";
-
 const stepClass = "grid gap-2 border-l-2 border-border-100 pl-4";
 
 const agentDotClass = (status: CodingAgent["status"]): string => {
@@ -30,27 +29,6 @@ const agentDotClass = (status: CodingAgent["status"]): string => {
         return "bg-accent-secondary-000";
     }
     return "bg-text-500";
-};
-
-/**
- * A command or code to type on the coding machine, with a copy button.
- */
-const CopyableComponent = (props: { text: string, label: string }) => {
-    const [copied, setCopied] = useState(false);
-    const copy = () => {
-        navigator.clipboard.writeText(props.text).then(() => {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-        }).catch((e: Error) => console.error(`copy() error=${e.message}`));
-    };
-    return (
-        <div className="flex items-start gap-2 rounded-md bg-bg-200 py-1.5 pl-3 pr-1.5">
-            <code className={preClass + " min-w-0 flex-1 py-1.5"}>{props.text}</code>
-            <button type="button" className={iconButtonClass} aria-label={copied ? "Copied" : "Copy " + props.label} title={copied ? "Copied" : "Copy"} onClick={copy}>
-                {copied ? <HiCheck aria-hidden="true" size={16} /> : <HiOutlineClipboard aria-hidden="true" size={16} />}
-            </button>
-        </div>
-    );
 };
 
 const installCommand = `npm install --global ${workforceApiUrl}/coding-agent/workforce-agent.tgz`;

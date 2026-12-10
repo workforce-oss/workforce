@@ -2,5 +2,8 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# The Git component serves repositories with git http-backend.
+RUN apk add --no-cache git
+
 RUN npm install pg
 RUN npm install sqlite3

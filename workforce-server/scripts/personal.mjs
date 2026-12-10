@@ -61,6 +61,7 @@ Object.assign(process.env, {
     OAUTH2_AUDIENCE: "https://api/",
     SECRET_SERVICE_URI: origin,
     DB_CONNECTION_STRING: `sqlite:${join(directory, "workforce.sqlite")}`,
+    GIT_REPOSITORIES_PATH: join(directory, "git"),
     BROKER_MODE: "in-memory",
     CACHE_MODE: "in-memory",
     ENCRYPTION_PRIVATE_KEY: join(directory, "private.pem"),
