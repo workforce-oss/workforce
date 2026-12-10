@@ -3,8 +3,10 @@ import { isUuid } from "../util/util.js";
 import { BuildReceipt, CodingAgentSessionEvent, CodingProvider, codingProviders } from "./model.js";
 
 export class CodingAgentHelper {
-    // A machine counts as connected while its relay connection reports within this window.
-    static readonly heartbeatWindowMs = 45_000;
+    // A machine counts as connected while its relay connection reports within this window. The relay
+    // reports every 10 seconds; a new connection takes over once the old one has missed two reports,
+    // which is also how long a machine waits to reconnect after the server restarts.
+    static readonly heartbeatWindowMs = 25_000;
     static readonly pairingWindowMs = 600_000;
     static readonly roles = ["admin", "maintainer", "developer"];
 

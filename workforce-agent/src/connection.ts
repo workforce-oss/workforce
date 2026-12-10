@@ -16,7 +16,8 @@ const MAX_BUFFERED_BYTES = 2_000_000;
 const SILENCE_LIMIT_MS = 45_000;
 const WATCHDOG_INTERVAL_MS = 10_000;
 const MIN_RECONNECT_DELAY_MS = 1000;
-const MAX_RECONNECT_DELAY_MS = 30_000;
+// Short enough to reconnect soon after Workforce takes the previous connection back (25 seconds after a restart).
+const MAX_RECONNECT_DELAY_MS = 10_000;
 // The server closes with this code when the registration is revoked or invalid.
 const CLOSE_REJECTED = 1008;
 
