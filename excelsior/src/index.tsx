@@ -1,6 +1,7 @@
 import { ThemeProvider } from '@mui/material/styles';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import '@fontsource/oswald/400.css';
 import './index.css';
 import { SignInComponent } from './components/auth/SignIn';
 import { InboxComponent } from './components/inbox/Inbox';

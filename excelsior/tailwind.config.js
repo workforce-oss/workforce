@@ -72,7 +72,7 @@ module.exports = {
       fontFamily: {
         "excelsior-message": ["Inter var,ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji"],
         "user-message": ["Inter var,ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji"],
-        "excelsior": ["Oswald"],
+        "excelsior": ["Oswald", "sans-serif"],
       },
       borderWidth: {
         '0.5': '0.5px',
