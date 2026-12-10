@@ -355,8 +355,15 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 		this.taskExecutionResponseSubject.next(response);
 	}
 
-	private handeTaskExecutionResponseError(response: TaskExecutionResponse, request: TaskExecution, task: Task, error: Error): Promise<void> {
+	private handeTaskExecutionResponseError(response: TaskExecutionResponse, request: TaskExecution, task: Task, error: Error, db: TaskExecutionDb): Promise<void> {
 		this.logger.error(`handleTaskExecutionResponseError() error=${error.message}`);
+
+		// The run ends as failed, with why, instead of staying started.
+		db.status = "failed";
+		db.outputs = jsonStringify({ error: error.message });
+		db.save().catch((saveError: Error) => {
+			this.logger.error(`handleTaskExecutionResponseError() Error saving task execution ${response.taskExecutionId}`, saveError);
+		});
 
 		// Update ticket if tracker is configured
 		if (task.config.tracker && request.inputs?.["ticket.id"]) {
@@ -404,16 +411,16 @@ export class TaskBroker extends BaseBroker<TaskConfig, Task, object> {
 			}
 
 			if (typeof response.result === "string") {
-				return this.handeTaskExecutionResponseError(response, request, task, new Error(response.result));
+				return this.handeTaskExecutionResponseError(response, request, task, new Error(response.result), db);
 
 			}
 			if (!response.result.arguments) {
-				return this.handeTaskExecutionResponseError(response, request, task, new Error("No arguments returned"));
+				return this.handeTaskExecutionResponseError(response, request, task, new Error("No arguments returned"), db);
 
 			}
 			// TODO: Revisit partial completion
 			if (response.result.name !== TASK_COMPLETE_FUNCTION_NAME) {
-				return this.handeTaskExecutionResponseError(response, request, task, new Error(`Task ${task.config.name} returned an invalid function name: ${response.result.name}.`));
+				return this.handeTaskExecutionResponseError(response, request, task, new Error(`Task ${task.config.name} returned an invalid function name: ${response.result.name}.`), db);
 			}
 
 			this.logger.info(`Task ${task.config.name} completed successfully.`);

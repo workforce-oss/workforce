@@ -22,8 +22,11 @@ import {
 	createBasicTracker,
 	createBasicWorker,
 	createOrg,
+	createTaskExecution,
 	newDb,
 } from "../../helpers/db.js";
+import { WorkRequestDb } from "../../../src/objects/worker/db.work_request.js";
+import { WorkResponse } from "../../../src/objects/worker/model.js";
 import { MockObjectFactory } from "../../helpers/mock_objects.js";
 
 describe("Task Broker", () => {
@@ -35,6 +38,48 @@ describe("Task Broker", () => {
 		await sequelize.sync({ force: true })
 		await BrokerManager.reset();
 		await createOrg(orgId);
+	});
+
+	describe("failed runs", () => {
+		const until = async (check: () => Promise<boolean>) => {
+			for (let i = 0; i < 100 && !(await check()); i++) {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+		};
+
+		it("marks a run failed, with why, when its worker fails", async () => {
+			const flow = await createBasicFlow(orgId);
+			const taskDb = await createBasicTask(orgId, flow.id);
+			await BrokerManager.taskBroker.syncObject(await taskDb.toModel());
+			const execution = await createTaskExecution(orgId, taskDb.id);
+			await execution.update({ status: "started" });
+
+			BrokerManager.taskBroker.respond({ taskId: taskDb.id, taskExecutionId: execution.id, orgId, users: [], result: "The worker couldn't join its channel", workerId: "worker" });
+			await until(async () => (await execution.reload()).status !== "started");
+			expect(execution.status).to.equal("failed");
+			expect(JSON.parse(execution.outputs!)).to.deep.equal({ error: "The worker couldn't join its channel" });
+		});
+
+		it("tells the task about a failed work request even when its channel has no session", async () => {
+			const responses: WorkResponse[] = [];
+			const subscription = (await SubjectFactory.createSubject<WorkResponse>({ channel: SubjectFactory.WORK_RESPONSE, mode: "in-memory" }))
+				.subscribe((response) => responses.push(response));
+			const flow = await createBasicFlow(orgId);
+			const taskDb = await createBasicTask(orgId, flow.id);
+			const taskExecutionId = (await createTaskExecution(orgId, taskDb.id)).id;
+			const worker = await createBasicWorker(orgId);
+			const workRequest = await WorkRequestDb.create({
+				workerId: worker.id,
+				taskExecutionId,
+				status: "queued",
+				request: jsonStringify({ taskExecutionId, channelId: randomUUID() }),
+			} as never);
+			BrokerManager.workerBroker.respond({ taskExecutionId, output: "failed", timestamp: Date.now(), workerId: "worker" } as WorkResponse, "error");
+			await until(async () => responses.length > 0);
+			subscription.unsubscribe();
+			expect(responses.map((response) => response.taskExecutionId)).to.deep.equal([taskExecutionId]);
+			expect((await workRequest.reload()).status).to.equal("error");
+		});
 	});
 
 	describe("triggers that register in any order", () => {

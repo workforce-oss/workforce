@@ -366,9 +366,8 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 					}).then(() => {
 						this.logger.debug(`handleRequest() Created error work request ${request.taskExecutionId}`);
 						this.failRequest(request, error as Error);
-						throw error;
-					}).catch((error: Error) => {
-						this.logger.error(`handleRequest() Error creating error work request ${request.taskExecutionId}`, error);
+					}).catch((createError: Error) => {
+						this.logger.error(`handleRequest() Error creating error work request ${request.taskExecutionId}`, createError);
 					});
 				}
 			} else {
@@ -414,14 +413,15 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 			taskId: request.taskId,
 			timestamp: new Date().getTime(),
 			workerId: request.workerId,
-		} as WorkResponse);
+		} as WorkResponse, "error");
 	}
 
 	request(workRequest: WorkRequest): void {
 		this.workRequestSubject.next(workRequest);
 	}
 
-	respond(response: WorkResponse): void {
+	// Records the work's end and passes the response to the task. A failed request is recorded as an error.
+	respond(response: WorkResponse, status: "complete" | "error" = "complete"): void {
 		this.logger.debug(`respond() Responding to work request for task ${response.taskExecutionId}`, response);
 		WorkRequestDb.findOne({
 			where: {
@@ -434,21 +434,22 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 					try {
 						if (request.channelId) {
 							BrokerManager.channelBroker
-								.setSessionStatus(request.channelId, request.taskExecutionId, "complete")
-								.then(() => {
-									this.logger.debug(
-										`respond() Set session status for channel ${request.channelId} and taskExecutionId ${request.taskExecutionId}`
-									);
-									this.handleResponse(db, request, response);
-								})
+								.setSessionStatus(request.channelId, request.taskExecutionId, status)
 								.catch((error: Error) => {
+									// A work request that failed while joining its channel has no session; the task must still hear.
 									this.logger.error(
 										`respond() Error setting session status for channel ${request.channelId} and taskExecutionId ${request.taskExecutionId}`,
 										error
 									);
+								})
+								.then(() => {
+									this.handleResponse(db, request, response, status);
+								})
+								.catch((error: Error) => {
+									this.logger.error(`respond() Error handling response ${request.taskExecutionId}`, error);
 								});
 						} else {
-							this.handleResponse(db, request, response);
+							this.handleResponse(db, request, response, status);
 						}
 					} catch (error) {
 						if (request.channelId) {
@@ -484,10 +485,10 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 			});
 	}
 
-	handleResponse(db: WorkRequestDb, request: WorkRequest, response: WorkResponse): void {
+	handleResponse(db: WorkRequestDb, request: WorkRequest, response: WorkResponse, status: "complete" | "error" = "complete"): void {
 		this.logger.debug(`handleResponse() Completed work request ${request.taskExecutionId}`, response);
 
-		db.status = "complete";
+		db.status = status;
 		db.response = jsonStringify(response);
 
 		db.save()
