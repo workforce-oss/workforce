@@ -225,6 +225,7 @@ export class TaskOutputManager {
         requestId: randomUUID(),
         message: object.message as string,
         data: object,
+        taskExecutionId,
       });
     }
   }

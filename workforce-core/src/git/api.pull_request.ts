@@ -2,16 +2,15 @@ import bodyParser from "body-parser";
 import { Request, Response, Router } from "express";
 import { AuthorizationHelper } from "../identity/authorization_helper.js";
 import { UserDb } from "../identity/db.user.js";
+import { WorkerDb } from "../objects/worker/db.js";
 import { Logger } from "../logging/logger.js";
 import { CrudRouter } from "../objects/base/api.js";
 import { reviver } from "../util/json.js";
 import { isUuid } from "../util/util.js";
 import { GitAuthorizationHelper } from "./authorization_helper.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
-import { GitPullRequestCommentDb } from "./db.git_pull_request_comment.js";
-import { GitPullRequestReviewDb } from "./db.git_pull_request_review.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
-import { GitPullRequestDetail, GitPullRequestRequest, GitPullRequestStatus, GitReviewState } from "./model.js";
+import { GitActor, GitPullRequestRequest, GitPullRequestStatus, GitReviewState } from "./model.js";
 import { PullRequestError, PullRequestManager } from "./pull_request_manager.js";
 import { GitStorage } from "./storage.js";
 
@@ -53,8 +52,8 @@ export const GitPullRequestRouter: Router = CrudRouter({
                 body: body.body,
                 sourceBranch: body.sourceBranch,
                 targetBranch: body.targetBranch,
-            }, req.auth!.payload.sub!);
-            res.status(201).send(await detail(created));
+            }, { userId: req.auth!.payload.sub! });
+            res.status(201).send(await PullRequestManager.detail(created));
         }),
     ],
     read: [
@@ -65,7 +64,7 @@ export const GitPullRequestRouter: Router = CrudRouter({
                 res.status(404).send([{ message: "Not Found" }]);
                 return;
             }
-            res.send(await detail(pullRequest));
+            res.send(await PullRequestManager.detail(pullRequest));
         }),
     ],
     list: [
@@ -80,7 +79,7 @@ export const GitPullRequestRouter: Router = CrudRouter({
             }
             const found = await GitPullRequestDb.findAll({
                 where,
-                include: [UserDb],
+                include: [UserDb, WorkerDb],
                 order: [["number", "DESC"]],
             });
             res.send(found.map((pullRequest) => pullRequest.toModel()));
@@ -114,7 +113,7 @@ export const GitPullRequestRouter: Router = CrudRouter({
                 pullRequest.body = body.body;
             }
             await pullRequest.save();
-            res.send(await detail(pullRequest));
+            res.send(await PullRequestManager.detail(pullRequest));
         }),
     ],
     delete: [
@@ -168,12 +167,12 @@ export const GitPullRequestRouter: Router = CrudRouter({
                 res.status(400).send([{ message: "A line comment needs a file path and a line number" }]);
                 return;
             }
-            const comment = await PullRequestManager.comment(pullRequest, req.auth!.payload.sub!, {
+            const comment = await PullRequestManager.comment(pullRequest, { userId: req.auth!.payload.sub! }, {
                 body: text,
                 path: lineComment ? body?.path as string : undefined,
                 line: lineComment ? body?.line as number : undefined,
             });
-            await comment.reload({ include: [UserDb] });
+            await comment.reload({ include: [UserDb, WorkerDb] });
             res.status(201).send(comment.toModel());
         }),
     ]),
@@ -198,25 +197,25 @@ export const GitPullRequestRouter: Router = CrudRouter({
                 return;
             }
             const text = typeof body?.body === "string" ? body.body.trim() : "";
-            const review = await PullRequestManager.review(pullRequest, req.auth!.payload.sub!, {
+            const review = await PullRequestManager.review(pullRequest, { userId: req.auth!.payload.sub! }, {
                 state: body!.state as GitReviewState,
                 body: text ? text : undefined,
             });
-            await review.reload({ include: [UserDb] });
+            await review.reload({ include: [UserDb, WorkerDb] });
             res.status(201).send(review.toModel());
         }),
     ]),
     (router) => router.post("/:id/merge", [
         AuthorizationHelper.withOrgRole(GitAuthorizationHelper.writeRoles),
-        action("merging", (pullRequest, userId) => PullRequestManager.merge(pullRequest, userId)),
+        action("merging", (pullRequest, actor) => PullRequestManager.merge(pullRequest, actor)),
     ]),
     (router) => router.post("/:id/close", [
         AuthorizationHelper.withOrgRole(GitAuthorizationHelper.writeRoles),
-        action("closing", (pullRequest, userId) => PullRequestManager.close(pullRequest, userId)),
+        action("closing", (pullRequest, actor) => PullRequestManager.close(pullRequest, actor)),
     ]),
     (router) => router.post("/:id/reopen", [
         AuthorizationHelper.withOrgRole(GitAuthorizationHelper.writeRoles),
-        action("reopening", (pullRequest, userId) => PullRequestManager.reopen(pullRequest, userId)),
+        action("reopening", (pullRequest, actor) => PullRequestManager.reopen(pullRequest, actor)),
     ]),
 ]);
 
@@ -249,14 +248,14 @@ function handler(doing: string, route: (req: Request, res: Response, repository:
     };
 }
 
-function action(doing: string, change: (pullRequest: GitPullRequestDb, userId: string) => Promise<GitPullRequestDb>) {
+function action(doing: string, change: (pullRequest: GitPullRequestDb, actor: GitActor) => Promise<GitPullRequestDb>) {
     return handler(`${doing} pull request`, async (req, res, repository) => {
         const pullRequest = await findPullRequest(repository, req.params.id);
         if (!pullRequest) {
             res.status(404).send([{ message: "Not Found" }]);
             return;
         }
-        res.send(await detail(await change(pullRequest, req.auth!.payload.sub!)));
+        res.send(await PullRequestManager.detail(await change(pullRequest, { userId: req.auth!.payload.sub! })));
     });
 }
 
@@ -269,33 +268,6 @@ async function findPullRequest(repository: GitRepositoryDb, number: string): Pro
             repositoryId: repository.id,
             number: parseInt(number, 10),
         },
-        include: [UserDb],
+        include: [UserDb, WorkerDb],
     });
-}
-
-async function detail(pullRequest: GitPullRequestDb): Promise<GitPullRequestDetail> {
-    await pullRequest.reload({ include: [UserDb] });
-    const comments = await GitPullRequestCommentDb.findAll({
-        where: {
-            pullRequestId: pullRequest.id,
-        },
-        include: [UserDb],
-        order: [["createdAt", "ASC"]],
-    });
-    const reviews = await GitPullRequestReviewDb.findAll({
-        where: {
-            pullRequestId: pullRequest.id,
-        },
-        include: [UserDb],
-        order: [["createdAt", "ASC"]],
-    });
-    const model: GitPullRequestDetail = {
-        ...pullRequest.toModel(),
-        comments: comments.map((comment) => comment.toModel()),
-        reviews: reviews.map((review) => review.toModel()),
-    };
-    if (pullRequest.status === "open") {
-        model.mergeability = await PullRequestManager.mergeability(pullRequest);
-    }
-    return model;
 }

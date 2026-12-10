@@ -1,13 +1,14 @@
 import { Op, UniqueConstraintError } from "sequelize";
 import { Subscription } from "rxjs";
 import { UserDb } from "../identity/db.user.js";
+import { WorkerDb } from "../objects/worker/db.js";
 import { Logger } from "../logging/logger.js";
 import { GitBroker } from "./broker.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
 import { GitPullRequestCommentDb } from "./db.git_pull_request_comment.js";
 import { GitPullRequestReviewDb } from "./db.git_pull_request_review.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
-import { GitMergeability, GitPullRequestEventType, GitPullRequestRequest, GitPushEvent, GitReviewState } from "./model.js";
+import { GitActor, GitMergeability, GitPullRequestDetail, GitPullRequestEventType, GitPullRequestRequest, GitPushEvent, GitReviewState } from "./model.js";
 import { GitStorage } from "./storage.js";
 
 const NUMBER_ATTEMPTS = 5;
@@ -21,7 +22,7 @@ export class PullRequestManager {
     private static logger = Logger.getInstance("PullRequestManager");
     private static subscription?: Subscription;
 
-    static async open(repository: GitRepositoryDb, request: GitPullRequestRequest, userId: string): Promise<GitPullRequestDb> {
+    static async open(repository: GitRepositoryDb, request: GitPullRequestRequest, actor: GitActor): Promise<GitPullRequestDb> {
         if (request.sourceBranch === request.targetBranch) {
             throw new PullRequestError("Choose two different branches");
         }
@@ -50,10 +51,11 @@ export class PullRequestManager {
                     sourceBranch: request.sourceBranch,
                     targetBranch: request.targetBranch,
                     sourceCommit,
-                    authorId: userId,
+                    authorId: actor.userId ?? null,
+                    authorWorkerId: actor.workerId ?? null,
                     status: "open",
                 });
-                await this.publish("opened", pullRequest, userId);
+                await this.publish("opened", pullRequest, actor);
                 return pullRequest;
             } catch (error) {
                 if (!(error instanceof UniqueConstraintError) || attempt >= NUMBER_ATTEMPTS) {
@@ -63,23 +65,25 @@ export class PullRequestManager {
         }
     }
 
-    static async comment(pullRequest: GitPullRequestDb, userId: string, comment: { body: string, path?: string, line?: number }): Promise<GitPullRequestCommentDb> {
+    static async comment(pullRequest: GitPullRequestDb, actor: GitActor, comment: { body: string, path?: string, line?: number }): Promise<GitPullRequestCommentDb> {
         const repository = await this.repository(pullRequest);
         const created = await GitPullRequestCommentDb.create({
             pullRequestId: pullRequest.id,
-            authorId: userId,
+            authorId: actor.userId ?? null,
+            authorWorkerId: actor.workerId ?? null,
             body: comment.body,
             path: comment.path ?? null,
             line: comment.line ?? null,
             // A line comment belongs to the version of the line it was made on.
             commit: comment.path ? (await GitStorage.resolve(repository, pullRequest.sourceBranch)) ?? pullRequest.sourceCommit ?? null : null,
         });
-        await this.publish("commented", pullRequest, userId, { commentId: created.id });
+        await this.publish("commented", pullRequest, actor, { commentId: created.id });
         return created;
     }
 
-    static async review(pullRequest: GitPullRequestDb, userId: string, review: { state: GitReviewState, body?: string }): Promise<GitPullRequestReviewDb> {
-        if (pullRequest.authorId === userId) {
+    static async review(pullRequest: GitPullRequestDb, actor: GitActor, review: { state: GitReviewState, body?: string }): Promise<GitPullRequestReviewDb> {
+        const ownPullRequest = (!!actor.userId && pullRequest.authorId === actor.userId) || (!!actor.workerId && pullRequest.authorWorkerId === actor.workerId);
+        if (ownPullRequest) {
             throw new PullRequestError("Authors can't review their own pull requests");
         }
         if (pullRequest.status !== "open") {
@@ -87,13 +91,42 @@ export class PullRequestManager {
         }
         const created = await GitPullRequestReviewDb.create({
             pullRequestId: pullRequest.id,
-            authorId: userId,
+            authorId: actor.userId ?? null,
+            authorWorkerId: actor.workerId ?? null,
             state: review.state,
             body: review.body ?? null,
             commit: pullRequest.sourceCommit ?? null,
         });
-        await this.publish("reviewed", pullRequest, userId, { reviewId: created.id });
+        await this.publish("reviewed", pullRequest, actor, { reviewId: created.id });
         return created;
+    }
+
+    // A pull request with its comments and reviews, and whether it merges, for showing it.
+        static async detail(pullRequest: GitPullRequestDb): Promise<GitPullRequestDetail> {
+        await pullRequest.reload({ include: [UserDb, WorkerDb] });
+        const comments = await GitPullRequestCommentDb.findAll({
+            where: {
+                pullRequestId: pullRequest.id,
+            },
+            include: [UserDb, WorkerDb],
+            order: [["createdAt", "ASC"]],
+        });
+        const reviews = await GitPullRequestReviewDb.findAll({
+            where: {
+                pullRequestId: pullRequest.id,
+            },
+            include: [UserDb, WorkerDb],
+            order: [["createdAt", "ASC"]],
+        });
+        const model: GitPullRequestDetail = {
+            ...pullRequest.toModel(),
+            comments: comments.map((comment) => comment.toModel()),
+            reviews: reviews.map((review) => review.toModel()),
+        };
+        if (pullRequest.status === "open") {
+            model.mergeability = await this.mergeability(pullRequest);
+        }
+        return model;
     }
 
     static async mergeability(pullRequest: GitPullRequestDb): Promise<GitMergeability> {
@@ -117,12 +150,12 @@ export class PullRequestManager {
      * Merges the source branch into the target with a merge commit by the
      * user who merges, and publishes the target branch's change as a push.
      */
-    static async merge(pullRequest: GitPullRequestDb, userId: string): Promise<GitPullRequestDb> {
+    static async merge(pullRequest: GitPullRequestDb, actor: GitActor): Promise<GitPullRequestDb> {
         if (pullRequest.status !== "open") {
             throw new PullRequestError(`The pull request is ${pullRequest.status}`);
         }
         const repository = await this.repository(pullRequest);
-        const user = await UserDb.findByPk(userId);
+        const author = await this.identity(actor);
         const merged = await GitStorage.exclusive(repository.id, async () => {
             const mergeability = await this.mergeability(pullRequest);
             if (!mergeability.mergeable) {
@@ -138,10 +171,7 @@ export class PullRequestManager {
                 sourceCommit,
                 tree: tree!,
                 message: `Merge pull request #${pullRequest.number} from ${pullRequest.sourceBranch}\n\n${pullRequest.title}`,
-                author: {
-                    name: user?.username ?? "Workforce",
-                    email: user?.email ?? "workforce@localhost",
-                },
+                author,
             });
             // Recorded before the push is published, so the push doesn't look like a merge by hand.
             pullRequest.status = "merged";
@@ -154,31 +184,33 @@ export class PullRequestManager {
         pushes.next({
             orgId: repository.orgId,
             repositoryId: repository.id,
-            userId,
+            ...(actor.userId ? { userId: actor.userId } : {}),
+            ...(actor.workerId ? { workerId: actor.workerId } : {}),
+            ...(actor.resourceId ? { resourceId: actor.resourceId } : {}),
             updates: [{ ref: `refs/heads/${pullRequest.targetBranch}`, before: merged.targetCommit, after: merged.commit }],
             timestamp: Date.now(),
         });
-        await this.publish("merged", pullRequest, userId);
+        await this.publish("merged", pullRequest, actor);
         return pullRequest;
     }
 
-    static async close(pullRequest: GitPullRequestDb, userId: string): Promise<GitPullRequestDb> {
+    static async close(pullRequest: GitPullRequestDb, actor: GitActor): Promise<GitPullRequestDb> {
         if (pullRequest.status !== "open") {
             throw new PullRequestError(`The pull request is ${pullRequest.status}`);
         }
         pullRequest.status = "closed";
         await pullRequest.save();
-        await this.publish("closed", pullRequest, userId);
+        await this.publish("closed", pullRequest, actor);
         return pullRequest;
     }
 
-    static async reopen(pullRequest: GitPullRequestDb, userId: string): Promise<GitPullRequestDb> {
+    static async reopen(pullRequest: GitPullRequestDb, actor: GitActor): Promise<GitPullRequestDb> {
         if (pullRequest.status !== "closed") {
             throw new PullRequestError(pullRequest.status === "merged" ? "A merged pull request can't be reopened" : "The pull request is open");
         }
         pullRequest.status = "open";
         await pullRequest.save();
-        await this.publish("reopened", pullRequest, userId);
+        await this.publish("reopened", pullRequest, actor);
         return pullRequest;
     }
 
@@ -211,11 +243,11 @@ export class PullRequestManager {
                 pullRequest.mergeCommit = targetCommit;
                 pullRequest.sourceCommit = sourceCommit;
                 await pullRequest.save();
-                await this.publish("merged", pullRequest, event.userId);
+                await this.publish("merged", pullRequest, { userId: event.userId, workerId: event.workerId });
             } else if (sourceCommit && sourceCommit !== pullRequest.sourceCommit) {
                 pullRequest.sourceCommit = sourceCommit;
                 await pullRequest.save();
-                await this.publish("updated", pullRequest, event.userId);
+                await this.publish("updated", pullRequest, { userId: event.userId, workerId: event.workerId });
             }
         }
     }
@@ -245,7 +277,24 @@ export class PullRequestManager {
         return repository;
     }
 
-    private static async publish(type: GitPullRequestEventType, pullRequest: GitPullRequestDb, userId: string, extra: { commentId?: string, reviewId?: string } = {}): Promise<void> {
+    // The name and email a merge commit carries.
+    static async identity(actor: GitActor): Promise<{ name: string, email: string }> {
+        if (actor.userId) {
+            const user = await UserDb.findByPk(actor.userId);
+            if (user) {
+                return { name: user.username, email: user.email };
+            }
+        }
+        if (actor.workerId) {
+            const worker = await WorkerDb.findByPk(actor.workerId);
+            if (worker) {
+                return { name: worker.name, email: "workforce@localhost" };
+            }
+        }
+        return { name: "Workforce", email: "workforce@localhost" };
+    }
+
+    private static async publish(type: GitPullRequestEventType, pullRequest: GitPullRequestDb, actor: GitActor, extra: { commentId?: string, reviewId?: string } = {}): Promise<void> {
         const events = await GitBroker.pullRequests();
         events.next({
             type,
@@ -253,7 +302,9 @@ export class PullRequestManager {
             repositoryId: pullRequest.repositoryId,
             pullRequestId: pullRequest.id,
             number: pullRequest.number,
-            userId,
+            ...(actor.userId ? { userId: actor.userId } : {}),
+            ...(actor.workerId ? { workerId: actor.workerId } : {}),
+            ...(actor.resourceId ? { resourceId: actor.resourceId } : {}),
             ...extra,
             timestamp: Date.now(),
         });

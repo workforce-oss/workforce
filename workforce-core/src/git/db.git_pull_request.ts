@@ -3,6 +3,7 @@ import { INTEGER, Optional, TEXT, UUID } from "sequelize";
 import { BelongsTo, Column, ForeignKey, Model, Table } from "sequelize-typescript";
 import { OrgDb } from "../identity/db.org.js";
 import { UserDb } from "../identity/db.user.js";
+import { WorkerDb } from "../objects/worker/db.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
 import { GitPullRequest, GitPullRequestStatus } from "./model.js";
 
@@ -16,7 +17,8 @@ interface GitPullRequestAttributes {
     sourceBranch: string;
     targetBranch: string;
     sourceCommit?: string | null;
-    authorId: string;
+    authorId?: string | null;
+    authorWorkerId?: string | null;
     status: string;
     mergeCommit?: string | null;
 }
@@ -96,15 +98,26 @@ export class GitPullRequestDb extends Model<GitPullRequestAttributes, GitPullReq
     })
     declare sourceCommit?: string | null;
 
+    // A person, or the worker whose task wrote it (authorWorkerId).
     @ForeignKey(() => UserDb)
     @Column({
         type: UUID,
-        allowNull: false,
+        allowNull: true,
     })
-    declare authorId: string;
+    declare authorId?: string | null;
 
-    @BelongsTo(() => UserDb, { foreignKey: "authorId", onDelete: "CASCADE" })
+    @BelongsTo(() => UserDb, { foreignKey: "authorId", onDelete: "SET NULL" })
     declare author?: Awaited<UserDb>;
+
+    @ForeignKey(() => WorkerDb)
+    @Column({
+        type: UUID,
+        allowNull: true,
+    })
+    declare authorWorkerId?: string | null;
+
+    @BelongsTo(() => WorkerDb, { foreignKey: "authorWorkerId", onDelete: "SET NULL" })
+    declare authorWorker?: Awaited<WorkerDb>;
 
     @Column({
         type: TEXT,
@@ -127,7 +140,6 @@ export class GitPullRequestDb extends Model<GitPullRequestAttributes, GitPullReq
             title: this.title,
             sourceBranch: this.sourceBranch,
             targetBranch: this.targetBranch,
-            authorId: this.authorId,
             status: this.status as GitPullRequestStatus,
         };
         if (this.body) {
@@ -139,8 +151,15 @@ export class GitPullRequestDb extends Model<GitPullRequestAttributes, GitPullReq
         if (this.mergeCommit) {
             model.mergeCommit = this.mergeCommit;
         }
-        if (this.author) {
-            model.authorName = this.author.username;
+        if (this.authorId) {
+            model.authorId = this.authorId;
+        }
+        if (this.authorWorkerId) {
+            model.authorWorkerId = this.authorWorkerId;
+        }
+        const name = this.author?.username ?? this.authorWorker?.name;
+        if (name) {
+            model.authorName = name;
         }
         if (this.createdAt) {
             model.createdAt = new Date(this.createdAt as Date).getTime();
@@ -160,7 +179,8 @@ export class GitPullRequestDb extends Model<GitPullRequestAttributes, GitPullReq
         this.sourceBranch = model.sourceBranch;
         this.targetBranch = model.targetBranch;
         this.sourceCommit = model.sourceCommit ?? null;
-        this.authorId = model.authorId;
+        this.authorId = model.authorId ?? null;
+        this.authorWorkerId = model.authorWorkerId ?? null;
         this.status = model.status;
         this.mergeCommit = model.mergeCommit ?? null;
         return this;

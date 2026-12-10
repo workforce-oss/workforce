@@ -32,8 +32,11 @@ export interface GitRefUpdate {
 export interface GitPushEvent {
     orgId: string;
     repositoryId: string;
-    // The user who pushed: a person, or a machine's owner.
-    userId: string;
+    // Who pushed: a person (or a machine's owner), or a worker through a resource or a merge.
+    userId?: string;
+    workerId?: string;
+    // The resource whose write made the push, so that resource doesn't react to its own change.
+    resourceId?: string;
     updates: GitRefUpdate[];
     timestamp: number;
 }
@@ -55,7 +58,9 @@ export interface GitPullRequest {
     targetBranch: string;
     // The source branch's commit when the pull request was opened or last updated.
     sourceCommit?: string;
-    authorId: string;
+    // A person, or the worker whose task opened it.
+    authorId?: string;
+    authorWorkerId?: string;
     authorName?: string;
     status: GitPullRequestStatus;
     mergeCommit?: string;
@@ -77,7 +82,8 @@ export interface GitPullRequestRequest {
 export interface GitPullRequestComment {
     id: string;
     pullRequestId: string;
-    authorId: string;
+    authorId?: string;
+    authorWorkerId?: string;
     authorName?: string;
     body: string;
     path?: string;
@@ -91,7 +97,8 @@ export type GitReviewState = "approved" | "changes_requested";
 export interface GitPullRequestReview {
     id: string;
     pullRequestId: string;
-    authorId: string;
+    authorId?: string;
+    authorWorkerId?: string;
     authorName?: string;
     state: GitReviewState;
     body?: string;
@@ -146,9 +153,44 @@ export interface GitPullRequestEvent {
     repositoryId: string;
     pullRequestId: string;
     number: number;
-    // Who acted: a person, or a machine's owner.
-    userId: string;
+    // Who acted: a person (or a machine's owner), or a worker through a resource.
+    userId?: string;
+    workerId?: string;
+    // The resource whose write caused it, so that resource doesn't react to its own change.
+    resourceId?: string;
     commentId?: string;
     reviewId?: string;
     timestamp: number;
+}
+
+/*
+ * Who does something in a repository: a person (or a machine's owner), or a
+ * worker writing through a resource.
+ */
+export interface GitActor {
+    userId?: string;
+    workerId?: string;
+    resourceId?: string;
+}
+
+
+/*
+ * What another process (the engine's resources) asks the Git component to
+ * do with a repository, named as in its organization. The Git component
+ * answers with a GitResponse carrying the same request id.
+ */
+export type GitRequest = { requestId: string; orgId: string; repository: string; actor: GitActor } & (
+    | { op: "readFile"; commit: string; path: string }
+    | { op: "changedFiles"; before?: string; after: string }
+    | { op: "writeFile"; branch?: string; path: string; content: string; message: string }
+    | { op: "readPullRequest"; number: number }
+    | { op: "openPullRequest"; title: string; body?: string; sourceBranch: string; targetBranch?: string }
+    | { op: "commentOnPullRequest"; number: number; body: string }
+);
+
+export interface GitResponse {
+    requestId: string;
+    ok: boolean;
+    result?: unknown;
+    error?: string;
 }

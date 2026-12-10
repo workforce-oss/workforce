@@ -45,9 +45,10 @@ Made on 2026-12-10:
    - A push to the source branch marks the pull request updated and publishes it.
    - A line comment records the commit it was made on, so it stays attached to that version of the line.
    - Merging runs `git merge-tree --write-tree` for the tree, then `git commit-tree` with both parents, then moves the target branch only if it hasn't moved since (`git update-ref <branch> <new> <old>`). A conflict refuses the merge and lists the conflicting files. A merge, close or reopen publishes the pull request.
-6. **Native resources.**
-   - `git-repo-resource`: settings `repository`, `branch` and `path_template`, as for GitHub, without tokens. A push to the branch that changes a matching file becomes a version, which can trigger a task. Writing commits a file to the branch through the Git component.
-   - `git-pull-request-resource`: setting `repository`. Opening a pull request, or commenting on one, becomes a version unless the author is the flow's own worker. Writing opens a pull request, or comments on one, as the GitHub resource does.
+6. **Native resources.** Both name a repository of the organization, and run wherever the engine does: they read and write through the Git component with `git.request` / `git.response`.
+   - `git-repo-resource`: settings `repository`, `branch` (the repository's default when missing) and `path_template` (`{{filename}}` matches one file name). A push to the branch that changes a matching file is a version of that file, which can trigger a task. Writing commits the file to the branch, without a working tree, and publishes the push.
+   - `git-pull-request-resource`: setting `repository`. Opening, reopening, updating, commenting on or reviewing a pull request is a version, unless this resource did it; the object is the pull request as a worker reads it (description, reviews, comments, diff). Writing opens a pull request (into the default branch unless named), or comments on one, as the GitHub resource does.
+   - Writes act as the task's worker: pull requests, comments and reviews have a person or a worker as author (`authorId` or `authorWorkerId`), and commits carry the worker's name.
 7. **The coding tool.** A flow's coding tool can name a Workforce repository. A machine adds it with `workforce-agent repo add <clone URL>` and pushes to it with `commit_and_push`. The clone URL normalizes like any other (`workforce.example/workforce-api/git/<orgId>/<name>`), so [machine repositories](CODING_TOOL.md#repositories) need no local-path naming. A pull request resource on the same repository then picks up what the task pushed.
 8. **Personal engine.** Repositories live in `~/.workforce/personal/git`. The development flow's checkout gets the engine's repository as its origin, replacing its local-path origin.
 
@@ -63,7 +64,7 @@ Each step is one commit, reviewed before the next.
    - Excelsior's repository list with clone URLs and access tokens.
 2. **Browsing.** Commits, trees and files in the API, and Excelsior's file browser. (Branches and diffs came with pull requests.)
 3. **Pull requests.** The pull request tables, API and events, the branch list and pull request diffs, and Excelsior's pull request list and page. Merges and pushes to a repository take turns, so a merge never races a push.
-4. **Native resources.** The two resources over Git reads and events, with their icons and palette entries in workforce-ui.
+4. **Native resources.** (Done.) The two resources over Git reads and events, with their icons and palette entries in workforce-ui.
 5. **Personal engine.** Its development repository moves into the engine.
 
 The coding tool's steps continue after step 1 here: its worktrees and functions push to a Workforce repository as well as to any other. Steps 2–5 here can follow in parallel.

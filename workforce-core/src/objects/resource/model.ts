@@ -5,6 +5,8 @@ export interface WriteRequest  {
     requestId: string;
     message: string;
     data: ResourceObject | Record<string, unknown>;
+    // The task whose output this is, when a task wrote it.
+    taskExecutionId?: string;
 }
 
 export interface ResourceObjectVersion {
@@ -45,6 +47,8 @@ export const resourceTypes = [
     "github-repo-resource",
     "raw-text-resource",
     "github-pull-request-resource",
+    "git-repo-resource",
+    "git-pull-request-resource",
 ] as const;
 
 export interface ResourceConfig extends BaseConfig {

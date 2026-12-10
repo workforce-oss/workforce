@@ -1,4 +1,4 @@
-import { AccountTree, AddTask, Assignment, Code, GitHub, Groups, Note, SmartToy, TextFields, WifiChannel } from "@mui/icons-material";
+import { AccountTree, AddTask, Assignment, CallMerge, Code, GitHub, Groups, Note, SmartToy, Source, TextFields, WifiChannel } from "@mui/icons-material";
 import { Color } from "@mui/material";
 import SvgIcon from "@mui/material/SvgIcon";
 import { blue, brown, green, grey, orange, pink, purple, red, teal } from "@mui/material/colors";
@@ -115,6 +115,8 @@ export class CustomIcons {
         ['internal-document-repository', TextFields],
         ['github-repo-resource', GitHub],
         ['github-pull-request-resource', GitHub],
+        ['git-repo-resource', Source],
+        ['git-pull-request-resource', CallMerge],
         ['raw-text-resource', TextFields],
         ['simple-task', AddTask],
         ['web-service-tool', Code],

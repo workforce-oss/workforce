@@ -187,6 +187,7 @@ export { GitPullRequestCommentDb } from "./git/db.git_pull_request_comment.js";
 export { GitPullRequestReviewDb } from "./git/db.git_pull_request_review.js";
 export { GitPullRequestRouter } from "./git/api.pull_request.js";
 export { PullRequestManager } from "./git/pull_request_manager.js";
+export { GitRequestHandler } from "./git/request_handler.js";
 export { GitRepositoryRouter } from "./git/api.js";
 export { GitHttpRouter } from "./git/http.js";
 export { GitBroker } from "./git/broker.js";

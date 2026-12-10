@@ -72,6 +72,18 @@ const itemCategories: ItemCategoryType[] = [
 			},
 			{
 				type: "resource",
+				subtype: "git-repo-resource",
+				name: "Workforce Repository",
+				color: CustomColors.resource,
+			},
+			{
+				type: "resource",
+				subtype: "git-pull-request-resource",
+				name: "Workforce Pull Request",
+				color: CustomColors.resource,
+			},
+			{
+				type: "resource",
 				subtype: "raw-text-resource",
 				name: "Raw Text",
 				color: CustomColors.resource,
