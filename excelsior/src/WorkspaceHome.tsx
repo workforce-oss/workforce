@@ -6,6 +6,7 @@ import { PageStatusComponent } from "./components/_layout/TopBar";
 import { InboxComponent } from "./components/inbox/Inbox";
 import { workforceOutput } from "./components/tool/tools/workforceLink";
 import { SessionState, sessionStore } from "./state/store.session";
+import { workersStore } from "./state/store.workers";
 import { inboxRoles, WorkspaceChannel, WorkspaceState, workspaceStore } from "./state/store.workspace";
 
 type HumanState = NonNullable<ToolCall["humanState"]>;
@@ -105,6 +106,12 @@ export const WorkspaceHomeComponent = () => {
             }
             if (!canReadInbox) {
                 setInbox(true);
+                return;
+            }
+            // Nothing runs without a worker, so setting one up comes first.
+            const workers = await workersStore.getState().loadWorkers(org.orgId);
+            if (!workers.length && !explicit) {
+                window.location.replace("?" + new URLSearchParams({ view: "workers", orgId: org.orgId }).toString());
                 return;
             }
             await loadFlows(org.orgId);

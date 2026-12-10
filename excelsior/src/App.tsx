@@ -352,7 +352,7 @@ const App = (props: {
     return (
         <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-bg-100 text-text-100">
             <TopBarComponent title={channelName}>
-                {canReadInbox && <a className={navLinkClass} href={`?view=build&orgId=${orgId}`}>Workflow builder</a>}
+                {canReadInbox && <a className={navLinkClass} href={`?view=workers&orgId=${orgId}`}>Workers</a>}
                 <a className={navLinkClass} href={"?" + codingQuery.toString()}>Coding &amp; agent settings</a>
             </TopBarComponent>
             <div className="min-h-0 w-full min-w-0 flex-1">

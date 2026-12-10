@@ -26,6 +26,7 @@ export { ToolConfig, ToolRequest, ToolResponse, ToolRequestData, ToolType, toolT
 
 export { TrackerConfig, TicketCreateRequest, TicketUpdateRequest, TicketData, TicketEvent, TicketRequest, TrackerType, trackerTypes } from "./objects/tracker/model.js";
 export { ChatMessage, ChatSession, ChatRole, WorkerConfig, WorkRequest, WorkResponse, WorkRequestData, Skill, WorkerType, workerTypes } from "./objects/worker/model.js";
+export { anthropicModels, googleModels, groqModels, openAIModels, openAIRealtimeModels, subscriptionModels } from "./objects/worker/impl/ai/ai_models.js";
 
 export { NativeChannelMessage, NativeChannelFormEvent, NativeChannelFormSubmission } from "./objects/channel/impl/native/native_channel_model.js";
 

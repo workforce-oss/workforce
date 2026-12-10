@@ -9,7 +9,7 @@ import { muiTheme } from './components/_layout/theme';
 import { PageStatusComponent } from './components/_layout/TopBar';
 import reportWebVitals from './reportWebVitals';
 
-const BuilderComponent = React.lazy(() => import('./components/inbox/Builder').then((module) => ({ default: module.BuilderComponent })));
+const WorkersComponent = React.lazy(() => import('./components/workers/Workers').then((module) => ({ default: module.WorkersComponent })));
 const CodingComponent = React.lazy(() => import('./components/coding/Coding').then((module) => ({ default: module.CodingComponent })));
 const WorkspaceHomeComponent = React.lazy(() => import('./WorkspaceHome').then((module) => ({ default: module.WorkspaceHomeComponent })));
 
@@ -26,10 +26,10 @@ const page = (): React.ReactNode => {
           <CodingComponent />
         </React.Suspense>
       );
-    case "build":
+    case "workers":
       return (
-        <React.Suspense fallback={<PageStatusComponent message="Loading builder…" />}>
-          <BuilderComponent />
+        <React.Suspense fallback={<PageStatusComponent message="Loading workers…" />}>
+          <WorkersComponent />
         </React.Suspense>
       );
     case "inbox":

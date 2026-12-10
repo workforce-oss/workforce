@@ -461,7 +461,7 @@ export const InboxComponent = () => {
             <aside className={sidebarClass + " max-h-[30dvh] border-b px-3 py-3 md:max-h-none md:border-b-0 md:border-r md:py-4"}>
                 <h1 className="mb-3 px-2 font-excelsior text-3xl italic">Excelsior</h1>
                 <nav aria-label="Excelsior" className="mb-5 flex flex-wrap gap-1 text-sm">
-                    <a className={navLinkClass} href={"?view=build" + orgQuery}>Workflow builder</a>
+                    <a className={navLinkClass} href={"?view=workers" + orgQuery}>Workers</a>
                     <a className={navLinkClass} href={"?view=coding" + orgQuery}>Coding &amp; agent settings</a>
                     <SignOutButtonComponent />
                 </nav>
@@ -511,7 +511,7 @@ export const InboxComponent = () => {
                     {shownError && <p role="alert" className={alertClass}>{shownError}</p>}
                     {!loading && !shownError && !channels.length && (
                         <p className="text-sm text-text-400">
-                            Channels come from workflows in this organization. <a className={linkClass} href={"?view=build" + orgQuery}>Build a workflow</a> with a chat channel to start a conversation.
+                            Channels come from workflows in this organization. Workflows need a worker to run, so start by <a className={linkClass} href={"?view=workers" + orgQuery}>adding a worker</a>.
                         </p>
                     )}
                     {!loading && !shownError && requestedChannel && (

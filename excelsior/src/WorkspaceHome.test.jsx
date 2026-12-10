@@ -14,6 +14,9 @@ jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
     TaskExecutionWatchAPI: () => ({ setTaskExecutionWatchCallback() {}, close() {} }),
     UserAPI: { get: jest.fn() },
     FlowAPI: { list: jest.fn(), get: jest.fn() },
+    WorkerAPI: { list: jest.fn() },
+    CredentialAPI: { list: jest.fn() },
+    SkillAPI: { list: jest.fn() },
     InboxAPI: { list: jest.fn(async () => []), threads: jest.fn(async () => []) },
     CodingRunAPI: { list: jest.fn(async () => []) },
 } }));
@@ -40,6 +43,9 @@ test("opens both views from the default management chat and sends the preserved 
     const managerSpec = { id: "manager-flow", orgId: "org", name: "Operations", status: "active", tasks: [{ id: "draft", name: "Draft notes" }] };
     const releaseSpec = { id: "release", orgId: "org", name: "Release", status: "inactive", tasks: [{ id: "notes", name: "Release notes" }] };
     // The list carries no channels or tools, as the server sends it; the plain read has them.
+    WorkforceAPIClient.WorkerAPI.list.mockResolvedValue([{ id: "worker", orgId: "org", name: "Assistant", type: "ai-worker" }]);
+    WorkforceAPIClient.CredentialAPI.list.mockResolvedValue([]);
+    WorkforceAPIClient.SkillAPI.list.mockResolvedValue([]);
     WorkforceAPIClient.FlowAPI.list.mockResolvedValue([{ id: "manager-flow", orgId: "org", name: "Operations", status: "active" }]);
     WorkforceAPIClient.FlowAPI.get.mockImplementation(async (id, options) => {
         if (!options.queryParams) {
