@@ -224,4 +224,49 @@ describe("Harness session AI service", () => {
         await CodingAgentRelay.resumeSessions(machine, [session.id]);
         expect(commands.length).to.equal(before);
     });
+
+    it("streams the reply and the functions the harness calls as the turn runs", async () => {
+        machineBehavior = (command, emit) => {
+            if (command.type === "session-prompt") {
+                emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "Checking. " });
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: run_coding_task", status: "in_progress" });
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "", status: "completed" });
+                setTimeout(() => {
+                    emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "All set." });
+                    emit({ type: "session-turn-ended", sessionId: command.sessionId, promptId: command.promptId, stopReason: "end_turn" });
+                }, 400);
+                return;
+            }
+            answersEcho(command, emit);
+        };
+        const parts: ChatMessage[] = [];
+        const reply = await service().inference({
+            chatSession,
+            functions: [completion],
+            intermediateMessageCallback: async (part) => {
+                parts.push(part);
+            },
+        });
+        expect(parts.map((part) => part.text)).to.deep.equal(["Checking. \n\n_workforce: run_coding_task…_\n\n", "All set."]);
+        expect(parts.every((part) => part.done === false && part.channelMessageId === reply.channelMessageId)).to.equal(true);
+        expect(reply).to.include({ text: "Checking. All set.", done: true });
+    });
+
+    it("finishes a streamed reply even when the harness completed the task", async () => {
+        machineBehavior = (command, emit) => {
+            if (command.type === "session-prompt") {
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: complete_task", status: "pending" });
+                setTimeout(() => {
+                    WorkerSessionManager.close(chatSession.taskExecutionId).catch(() => undefined);
+                }, 20);
+                return;
+            }
+            answersEcho(command, emit);
+        };
+        const parts: ChatMessage[] = [];
+        const reply = await service().inference({ chatSession, functions: [completion], intermediateMessageCallback: async (part) => { parts.push(part); } });
+        expect(parts).to.have.length(1);
+        expect(reply).to.include({ text: "_workforce: complete_task…_", done: true });
+        expect(reply.cancelled).to.equal(undefined);
+    });
 });

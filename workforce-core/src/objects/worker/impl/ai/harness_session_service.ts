@@ -14,6 +14,7 @@ import { MachineHelper } from "./machine_helper.js";
 const OPEN_TIMEOUT_MS = 30 * 60_000;
 // A turn can wait on Workforce functions that take up to two hours.
 const TURN_TIMEOUT_MS = 3 * 60 * 60_000;
+const STREAM_INTERVAL_MS = 250;
 
 /**
  * Inference through a session in an agent harness (Claude Code, Codex) on the
@@ -31,7 +32,7 @@ export class HarnessSessionService implements AIService {
     }
 
     async inference(args: Parameters<AIService["inference"]>[0]): Promise<ChatMessage> {
-        const { chatSession, functions = [], cancel, channelMessageId, username } = args;
+        const { chatSession, functions = [], cancel, channelMessageId, username, intermediateMessageCallback } = args;
         const machine = await MachineHelper.forTask(this.config, chatSession.taskExecutionId);
         const reply: ChatMessage = {
             id: randomUUID(),
@@ -77,12 +78,36 @@ export class HarnessSessionService implements AIService {
             if (!session.harnessSessionId) {
                 await this.open(session, controller.signal);
             }
-            const output = await this.turn(session, prompt, controller.signal);
+            // Parts of the reply, and the functions the harness calls, show in the channel as the turn runs.
+            const stream = new StreamedReply(intermediateMessageCallback ? (delta) => {
+                intermediateMessageCallback({
+                    id: randomUUID(),
+                    sessionId: chatSession.id,
+                    channelMessageId: reply.channelMessageId,
+                    role: "worker",
+                    timestamp: Date.now(),
+                    username,
+                    text: delta,
+                    done: false,
+                }).catch((error: Error) => {
+                    this.logger.error(`inference() workerId=${this.config.id} error streaming reply error=${error.message}`);
+                });
+            } : undefined);
+            let output: string;
+            try {
+                output = (await this.turn(session, prompt, controller.signal, stream)).trim();
+            } finally {
+                stream.flush();
+            }
             await session.reload();
-            if (session.status === "closed" || controller.signal.aborted || !output.trim()) {
+            if (controller.signal.aborted) {
                 return { ...reply, cancelled: true };
             }
-            return { ...reply, text: output.trim() };
+            // A streamed reply needs its final message, even when the harness only called functions or completed the task.
+            if ((session.status === "closed" || !output) && !stream.streamed) {
+                return { ...reply, cancelled: true };
+            }
+            return { ...reply, text: output || stream.streamed.trim() };
         } catch (error) {
             if (controller.signal.aborted) {
                 return { ...reply, cancelled: true };
@@ -126,13 +151,16 @@ export class HarnessSessionService implements AIService {
         }, () => WorkerSessionManager.start(session));
     }
 
-    private async turn(session: WorkerSessionDb, text: string, signal: AbortSignal): Promise<string> {
+    private async turn(session: WorkerSessionDb, text: string, signal: AbortSignal, stream: StreamedReply): Promise<string> {
         const promptId = randomUUID();
         const chunks: string[] = [];
         let failure: string | undefined;
         await this.waitFor(session, signal, TURN_TIMEOUT_MS, "did not finish the turn in time.", (event, done) => {
             if (event.type === "session-text" && event.promptId === promptId) {
                 chunks.push(event.text);
+                stream.add(event.text);
+            } else if (event.type === "session-tool" && event.promptId === promptId && event.title && (event.status === "pending" || event.status === "in_progress")) {
+                stream.add(`\n\n_${event.title}…_\n\n`);
             } else if (event.type === "session-failed") {
                 failure = event.message;
             } else if (event.type === "session-turn-ended" && event.promptId === promptId) {
@@ -194,6 +222,41 @@ export class HarnessSessionService implements AIService {
             });
         } finally {
             subscriptions.forEach((subscription) => subscription.unsubscribe());
+        }
+    }
+}
+
+/*
+ * Sends a turn's reply to the channel in parts as it arrives, a few times a
+ * second at most, and keeps what it sent: the final message replaces it.
+ */
+class StreamedReply {
+    private pending = "";
+    private sent = "";
+    private timer?: NodeJS.Timeout;
+
+    constructor(private readonly send?: (delta: string) => void) {
+    }
+
+    get streamed(): string {
+        return this.sent + this.pending;
+    }
+
+    add(delta: string): void {
+        if (!this.send) {
+            return;
+        }
+        this.pending += delta;
+        this.timer ??= setTimeout(() => this.flush(), STREAM_INTERVAL_MS);
+    }
+
+    flush(): void {
+        clearTimeout(this.timer);
+        this.timer = undefined;
+        if (this.send && this.pending) {
+            this.send(this.pending);
+            this.sent += this.pending;
+            this.pending = "";
         }
     }
 }
