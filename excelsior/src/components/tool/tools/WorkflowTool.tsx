@@ -122,8 +122,9 @@ const WorkflowInspectorComponent = (props: { orgId: string, initialFlowId?: stri
     } else if (loaded) {
         picker = (
             <label>
-                Workflow
-                <select value={flowId} onChange={(e) => setFlowId(e.target.value)} className={inputClass + " mb-4 mt-1"}>
+                {/* The panel header already reads "Workflow"; keep the name for screen readers only. */}
+                <span className="sr-only">Workflow</span>
+                <select value={flowId} onChange={(e) => setFlowId(e.target.value)} className={inputClass + " mb-4"}>
                     <option value="" disabled>Choose a workflow</option>
                     {flowId && !flows.some((flow) => flow.id === flowId) && <option value={flowId}>Unavailable workflow</option>}
                     {flows.map((flow) => <option key={flow.id} value={flow.id}>{flow.name} · {flow.status}</option>)}
