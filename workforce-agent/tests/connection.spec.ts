@@ -8,6 +8,7 @@ import { CodingRunner } from "../src/runner.js";
 import { Sessions } from "../src/sessions.js";
 import { TurnRunner } from "../src/turn_runner.js";
 import { HarnessSessions } from "../src/harness_sessions.js";
+import { Worktrees } from "../src/worktrees.js";
 
 async function until(check: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
@@ -216,6 +217,37 @@ describe("AgentConnection", () => {
         connection.reportRepositories();
         await until(() => received.length === 1);
         expect(received.shift()).to.deep.equal({ type: "repositories", repositories: [] });
+    });
+
+    it("reports its worktrees before its sessions, and passes workspace commands on", async () => {
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
+        };
+        const handled: unknown[] = [];
+        const sessions = new Sessions("/work", () => undefined, () => {
+            throw new Error("unexpected process");
+        });
+        connection = new AgentConnection({
+            server: url,
+            token: "device-token",
+            workspace: "/work",
+            sessions,
+            harnessSessions: { handle: () => undefined, ids: () => ["s1"] } as unknown as HarnessSessions,
+            worktrees: { held: () => ["w1"], handle: (command: unknown) => handled.push(command) } as unknown as Worktrees,
+            onRejected: () => undefined,
+            log: () => undefined,
+        });
+        connection.sendSessionEvent({ type: "workspace-closed", workspaceId: "w0", requestId: "r0" });
+        connection.connect();
+        await until(() => received.length === 3);
+        expect(received).to.deep.equal([
+            { type: "workspace-closed", workspaceId: "w0", requestId: "r0" },
+            { type: "workspaces-held", workspaceIds: ["w1"] },
+            { type: "sessions-held", sessionIds: ["s1"] },
+        ]);
+        sockets[0].send(JSON.stringify({ type: "workspace-open", workspaceId: "w2", requestId: "r1", repository: "github.com/acme/app", baseBranch: "main" }));
+        await until(() => handled.length === 1);
+        expect(handled[0]).to.include({ type: "workspace-open", workspaceId: "w2" });
     });
 
     it("reconnects after the server refuses a second connection", async () => {

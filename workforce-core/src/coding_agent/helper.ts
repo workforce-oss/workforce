@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { isUuid } from "../util/util.js";
-import { BuildReceipt, CodingAgentRepository, CodingAgentSessionEvent, CodingProvider, codingProviders } from "./model.js";
+import { BuildReceipt, CodingAgentRepository, CodingAgentSessionEvent, CodingAgentWorkspaceEvent, CodingProvider, codingProviders } from "./model.js";
 
 const MAX_REPOSITORY_URL_LENGTH = 2048;
 const MAX_REPOSITORIES = 100;
@@ -80,6 +80,32 @@ export class CodingAgentHelper {
                 return text(value.promptId, 64) && text(value.stopReason, 64) ? value as CodingAgentSessionEvent : undefined;
             case "session-failed":
                 return typeof value.message === "string" && value.message.length <= 12_000 ? value as CodingAgentSessionEvent : undefined;
+            default:
+                return undefined;
+        }
+    }
+
+    /**
+     * A workspace event from a machine, or undefined when the message is not
+     * a well-formed one.
+     */
+    static workspaceEvent(value: Record<string, unknown>): CodingAgentWorkspaceEvent | undefined {
+        const text = (field: unknown, max: number) => typeof field === "string" && field.length > 0 && field.length <= max;
+        const commit = (field: unknown) => typeof field === "string" && /^[0-9a-f]{40,64}$/.test(field);
+        if (!isUuid(value.workspaceId) || !isUuid(value.requestId)) {
+            return undefined;
+        }
+        switch (value.type) {
+            case "workspace-opened":
+                return text(value.path, 4096) && commit(value.commit) ? value as CodingAgentWorkspaceEvent : undefined;
+            case "workspace-pushed":
+                return text(value.branch, 255) && commit(value.commit) && (value.build === undefined || text(value.build, 2000)) ? value as CodingAgentWorkspaceEvent : undefined;
+            case "workspace-checked-out":
+                return text(value.branch, 255) && commit(value.commit) ? value as CodingAgentWorkspaceEvent : undefined;
+            case "workspace-closed":
+                return value.keptBranch === undefined || text(value.keptBranch, 255) ? value as CodingAgentWorkspaceEvent : undefined;
+            case "workspace-failed":
+                return text(value.message, 12_000) ? value as CodingAgentWorkspaceEvent : undefined;
             default:
                 return undefined;
         }

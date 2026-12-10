@@ -11,11 +11,13 @@ import { isUuid } from "../util/util.js";
 import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentBroker } from "./broker.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
+import { TaskWorkspaceDb } from "./db.task_workspace.js";
+import { WorkspaceManager } from "./workspace_manager.js";
 import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
 import { WorkerSessionManager } from "../objects/worker/session_manager.js";
-import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingRunEvent, CodingTurnEvent } from "./model.js";
+import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentWorkspaceCommand, CodingRunEvent, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 10_000;
@@ -187,6 +189,15 @@ export class CodingAgentRelay {
                     this.send(ws, { type: "turn-cancelled", turnId: event.turnId });
                 }
             }));
+            const workspaceCommands = await CodingAgentBroker.workspaceCommands();
+            subscriptions.push(workspaceCommands.subscribe((command: CodingAgentWorkspaceCommand) => {
+                if (command.agentId !== agent.id) {
+                    return;
+                }
+                const message: Record<string, unknown> = { ...command };
+                delete message.agentId;
+                this.send(ws, message);
+            }));
             const sessionCommands = await CodingAgentBroker.sessionCommands();
             subscriptions.push(sessionCommands.subscribe((command: CodingAgentSessionCommand) => {
                 if (command.agentId !== agent.id) {
@@ -246,6 +257,24 @@ export class CodingAgentRelay {
                     }
                 }).catch((err: Error) => {
                     this.logger.error(`open() agentId=${agent.id} error updating repositories error=${err.message}`);
+                });
+                return;
+            }
+            if (parsed.type === "workspaces-held") {
+                const held = Array.isArray(parsed.workspaceIds) ? parsed.workspaceIds.filter(isUuid) : [];
+                WorkspaceManager.resume(agent, held).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} error resuming workspaces error=${err.message}`);
+                });
+                return;
+            }
+            if (typeof parsed.type === "string" && parsed.type.startsWith("workspace-")) {
+                // In order, with session events: a session opens in a worktree the machine has reported.
+                sessionEvents = sessionEvents.then(() => this.handleWorkspaceEvent(agent, parsed)).then((accepted) => {
+                    if (!accepted) {
+                        ws.close(1008, "Invalid workspace message");
+                    }
+                }).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} workspace event error=${err.message}`);
                 });
                 return;
             }
@@ -326,6 +355,51 @@ export class CodingAgentRelay {
             await WorkerSessionManager.turnEnded(session, event.promptId);
         }
         const events = await CodingAgentBroker.sessionEvents();
+        events.next({
+            ...event,
+            agentId: agent.id,
+        });
+        return true;
+    }
+
+    /**
+     * Records what a machine reports about one of its own task worktrees and
+     * publishes it. Returns false for a malformed message. Reports about
+     * another machine's or an unknown workspace are dropped.
+     */
+    static async handleWorkspaceEvent(agent: CodingAgentDb, message: Record<string, unknown>): Promise<boolean> {
+        const event = CodingAgentHelper.workspaceEvent(message);
+        if (!event) {
+            return false;
+        }
+        const workspace = await TaskWorkspaceDb.findOne({
+            where: {
+                id: event.workspaceId,
+                agentId: agent.id,
+            },
+        });
+        if (!workspace) {
+            this.logger.debug(`handleWorkspaceEvent() agentId=${agent.id} workspaceId=${event.workspaceId} not this machine's`);
+            return true;
+        }
+        if (event.type === "workspace-opened" && workspace.status === "opening") {
+            workspace.status = "open";
+            workspace.path = event.path;
+            workspace.commit = event.commit;
+            workspace.error = null;
+        } else if (event.type === "workspace-pushed" || event.type === "workspace-checked-out") {
+            workspace.branch = event.branch;
+            workspace.commit = event.commit;
+        } else if (event.type === "workspace-closed") {
+            workspace.status = "closed";
+            workspace.keptBranch = event.keptBranch ?? null;
+        } else if (event.type === "workspace-failed" && workspace.status === "opening") {
+            // Only a failed open ends the workspace; a failed push or checkout leaves it as it was.
+            workspace.status = "failed";
+            workspace.error = event.message;
+        }
+        await workspace.save();
+        const events = await CodingAgentBroker.workspaceEvents();
         events.next({
             ...event,
             agentId: agent.id,

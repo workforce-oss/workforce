@@ -3,9 +3,11 @@ import { CodingRunner } from "./runner.js";
 import { Sessions, TerminalMessage } from "./sessions.js";
 import { TurnRunner } from "./turn_runner.js";
 import { HarnessSessions } from "./harness_sessions.js";
-import { CodingAgentRepository, CodingAgentSessionCommand, CodingAgentSessionEvent } from "workforce-core/model";
+import { WorkspaceCommand, Worktrees } from "./worktrees.js";
+import { CodingAgentRepository, CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentWorkspaceEvent } from "workforce-core/model";
 
 const sessionCommands = ["session-open", "session-prompt", "session-cancel", "session-close"];
+const workspaceCommands = ["workspace-open", "workspace-push", "workspace-checkout", "workspace-close"];
 // Session events held while disconnected; the oldest are dropped beyond this.
 const MAX_HELD_EVENTS = 2000;
 
@@ -29,6 +31,7 @@ export interface AgentConnectionOptions {
     runner?: CodingRunner;
     turns?: TurnRunner;
     harnessSessions?: HarnessSessions;
+    worktrees?: Worktrees;
     // The repositories this machine has checkouts of, reported on each connection.
     repositories?: () => CodingAgentRepository[];
     // Called once the server has rejected the registration; the agent stops.
@@ -59,7 +62,7 @@ export class AgentConnection {
     private reconnectDelay = MIN_RECONNECT_DELAY_MS;
     private stopping = false;
     private authenticated = false;
-    private held: CodingAgentSessionEvent[] = [];
+    private held: (CodingAgentSessionEvent | CodingAgentWorkspaceEvent)[] = [];
 
     constructor(private readonly options: AgentConnectionOptions) {
         this.log = options.log ?? ((message) => console.error(message));
@@ -80,10 +83,10 @@ export class AgentConnection {
     }
 
     /**
-     * Reports what a harness session did to Workforce. Events are held while
+     * Reports what a harness session or a task's worktree did to Workforce. Events are held while
      * the relay is disconnected and sent, in order, when it reconnects.
      */
-    sendSessionEvent(event: CodingAgentSessionEvent): void {
+    sendSessionEvent(event: CodingAgentSessionEvent | CodingAgentWorkspaceEvent): void {
         if (!this.authenticated || this.socket?.readyState !== WebSocket.OPEN) {
             this.held.push(event);
             if (this.held.length > MAX_HELD_EVENTS) {
@@ -159,11 +162,18 @@ export class AgentConnection {
                     runner?.connected(message.connectionId);
                     turns?.connected(message.connectionId);
                     this.reportRepositories();
+                    // Events first, so Workforce knows what was answered before it resends anything.
+                    const held = this.held;
+                    this.held = [];
+                    held.forEach((event) => this.write(event));
+                    if (this.options.worktrees) {
+                        // Before the sessions: a session opens in its task's worktree.
+                        this.write({
+                            type: "workspaces-held",
+                            workspaceIds: this.options.worktrees.held(),
+                        });
+                    }
                     if (harnessSessions) {
-                        // Events first, so Workforce knows which messages were answered before it resends any.
-                        const held = this.held;
-                        this.held = [];
-                        held.forEach((event) => this.write(event));
                         this.write({
                             type: "sessions-held",
                             sessionIds: harnessSessions.ids(),
@@ -185,6 +195,10 @@ export class AgentConnection {
             }
             if (message.type === "turn-cancelled" && typeof message.turnId === "string") {
                 turns?.cancel(message.turnId);
+                return;
+            }
+            if (typeof message.type === "string" && workspaceCommands.includes(message.type) && typeof (message as { workspaceId?: unknown }).workspaceId === "string") {
+                this.options.worktrees?.handle(message as unknown as WorkspaceCommand);
                 return;
             }
             if (typeof message.type === "string" && sessionCommands.includes(message.type) && typeof (message as { sessionId?: unknown }).sessionId === "string") {

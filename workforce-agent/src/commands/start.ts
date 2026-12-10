@@ -10,6 +10,7 @@ import { Sessions } from "../sessions.js";
 import { TurnRunner } from "../turn_runner.js";
 import { HarnessHelper } from "../harness.js";
 import { HarnessSessions } from "../harness_sessions.js";
+import { Worktrees } from "../worktrees.js";
 import { BuildProfile } from "../verified_job.js";
 
 const flowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -84,8 +85,14 @@ export async function start(options: StartOptions): Promise<void> {
 
 
     let connection: AgentConnection | undefined = undefined;
+    const worktrees = new Worktrees({
+        root: join(dirname(config), "worktrees"),
+        checkouts: () => repositories,
+        send: (event) => connection?.sendSessionEvent(event),
+    });
     const harnessSessions = new HarnessSessions({
         workspace,
+        worktree: (workspaceId) => worktrees.path(workspaceId),
         send: (event) => connection?.sendSessionEvent(event),
     });
     const sessions = new Sessions(workspace, (peerId, payload) => connection?.send(peerId, payload));
@@ -108,6 +115,7 @@ export async function start(options: StartOptions): Promise<void> {
         runner,
         turns,
         harnessSessions,
+        worktrees,
         repositories: () => Repositories.report(repositories),
         onRejected: () => {
             process.exitCode = 1;

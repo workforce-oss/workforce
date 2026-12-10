@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { CodingAgentBroker } from "../../coding_agent/broker.js";
 import { CodingAgentHelper } from "../../coding_agent/helper.js";
 import { CodingAgentSessionCommand, Harness } from "../../coding_agent/model.js";
+import { WorkspaceManager } from "../../coding_agent/workspace_manager.js";
 import { Configuration } from "../../config/configuration.js";
 import { jsonStringify } from "../../util/json.js";
 import { FunctionDocument } from "../../util/openapi.js";
@@ -130,6 +131,8 @@ export class WorkerSessionManager {
         const token = CodingAgentHelper.newSecret();
         session.tokenDigest = CodingAgentHelper.digest(token);
         await session.save();
+        // The harness works in the task's worktree, when a coding tool made one on this machine.
+        const workspace = await WorkspaceManager.forSession(session.taskExecutionId, session.agentId);
         await this.send({
             type: "session-open",
             agentId: session.agentId,
@@ -138,6 +141,7 @@ export class WorkerSessionManager {
             mcpUrl: `${Configuration.BaseUrl}/worker-sessions/mcp`,
             token,
             ...(session.harnessSessionId ? { harnessSessionId: session.harnessSessionId } : {}),
+            ...(workspace ? { workspaceId: workspace.id } : {}),
         });
     }
 

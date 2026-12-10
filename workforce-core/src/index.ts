@@ -179,6 +179,8 @@ export { CodingAgentRelay } from "./coding_agent/relay.js";
 export { CodingAgentBroker } from "./coding_agent/broker.js";
 export { CodingAgentDb } from "./coding_agent/db.coding_agent.js";
 export { CodingAgentRepositoryDb } from "./coding_agent/db.coding_agent_repository.js";
+export { TaskWorkspaceDb } from "./coding_agent/db.task_workspace.js";
+export { WorkspaceManager } from "./coding_agent/workspace_manager.js";
 export { GitRepositoryDb } from "./git/db.git_repository.js";
 export { GitPullRequestDb } from "./git/db.git_pull_request.js";
 export { GitPullRequestCommentDb } from "./git/db.git_pull_request_comment.js";

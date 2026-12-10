@@ -21,6 +21,7 @@ import { FormDb } from "../../src/objects/tool/db.form.js";
 import { SecretReferenceDb } from "../../src/objects/credential/db.secret_reference.js";
 import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingAgentRepositoryDb } from "../../src/coding_agent/db.coding_agent_repository.js";
+import { TaskWorkspaceDb } from "../../src/coding_agent/db.task_workspace.js";
 import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
 import { GitPullRequestDb } from "../../src/git/db.git_pull_request.js";
 import { GitPullRequestCommentDb } from "../../src/git/db.git_pull_request_comment.js";
@@ -98,6 +99,7 @@ export function newDb(): Sequelize {
             SpaceUserRelationDb,
             CodingAgentDb,
             CodingAgentRepositoryDb,
+            TaskWorkspaceDb,
             GitRepositoryDb,
             GitPullRequestDb,
             GitPullRequestCommentDb,

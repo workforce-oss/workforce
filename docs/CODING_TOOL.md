@@ -50,9 +50,9 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
 
 | Piece | Where | Role |
 |---|---|---|
-| Task workspace record | `task_workspaces` (core) | One per task execution that uses a coding tool: the tool, the machine, the repository, the base branch, the worktree's path on the machine, the pushed branch and commit, and the status (`opening`, `open`, `closed`, `failed`). |
-| Workspace commands | `coding-agent.workspace.command` subject → relay → machine | `workspace-open`, `workspace-push`, `workspace-close`. Each carries a request id. |
-| Workspace events | machine → relay → `coding-agent.workspace.event` subject | `workspace-opened` (the path), `workspace-pushed` (branch, commit, build), `workspace-closed`, `workspace-failed` (the request it answers, and why). |
+| Task workspace record | `task_workspaces` (core), `WorkspaceManager` | One per task execution that uses a coding tool: the tool, the machine, the repository, the base branch, the worktree's path on the machine, the pushed branch and commit, and the status (`opening`, `open`, `closing`, `closed`, `failed`). `closing` is a close the machine hasn't confirmed, resent when it reconnects. |
+| Workspace commands | `coding-agent.workspace.command` subject → relay → machine | `workspace-open`, `workspace-push`, `workspace-checkout`, `workspace-close`. Each carries a request id. |
+| Workspace events | machine → relay → `coding-agent.workspace.event` subject | `workspace-opened` (the path and commit), `workspace-pushed` (branch, commit, build), `workspace-checked-out`, `workspace-closed` (any kept branch), `workspace-failed` (the request it answers, and why). The relay records each on the workspace. |
 | Machine repositories | registration file (`repositories`), `coding_agent_repositories` (core) | The checkouts a machine serves, known by their normalized `origin`, each with its build profiles. The machine reports names, not paths. |
 | Worktree manager | `workforce-agent` (`Worktrees`) | Makes, lists and removes task worktrees in the checkout of the task's repository. Runs the build profile and pushes with the owner's own git credentials. |
 | Coding tool | `objects/tool/impl/coding` | `initSession` opens the workspace; its functions push and share it; `workCompleteCallback` closes it. |
@@ -74,7 +74,7 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
    - answers with its path.
 
    Opening a worktree that already exists returns it unchanged. A machine that is offline gets the open when it reconnects (item 9).
-4. **Harness sessions work there.** `session-open` gains the task execution id. When the machine holds a worktree for that task, the harness session's working directory is the worktree; otherwise it is the machine's home directory. The machine picks the directory from its own worktrees, so the server never sends a path to run in. The first prompt tells the harness that it is in the task's worktree and must push only through `commit_and_push`, not with `git push`.
+4. **Harness sessions work there.** `session-open` carries the task's workspace id (its first open workspace on that machine). When the machine holds that worktree, the harness session's working directory is the worktree; otherwise it is the machine's home directory. The machine picks the directory from its own worktrees, so the server never sends a path to run in. The first prompt tells the harness that it is in the task's worktree and must push only through `commit_and_push`, not with `git push`.
 5. **Functions.** The tool serves these through the task's functions, so harness sessions get them on the task's MCP server:
    - `commit_and_push(branch_name, message)`:
      1. runs the build profile in the worktree, if there is one, and stops if it fails;
@@ -86,8 +86,8 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
    - `get_collaboration_link()`: a link that opens the worktree in VS Code on the machine (`vscode://file/<path>`), and a link to a Workforce terminal on the machine in that directory.
 6. **Workers that don't run in a harness.** An API-model worker can't edit files, so it also gets `make_change(brief)`. That runs one turn of the tool's `harness` in the task's worktree, in a session with no Workforce functions, and returns the harness's summary and the changed files. This replaces `run_coding_task`; the change stays in the worktree until the worker calls `commit_and_push`. Harness-session workers don't get `make_change`: they edit the worktree themselves.
 7. **People.** A person works in the same worktree through the collaboration link. This replaces `request_coding_task`: the worker sends the link with what it needs, and the person replies in the channel when they're done.
-8. **Closing.** `workCompleteCallback` sends `workspace-close` when the task ends, however it ends. The machine removes the worktree. If it has commits or changes that weren't pushed, the machine keeps them on a local branch named after the task (`workforce/<task execution id>`) and the workspace records that branch, so nothing is lost.
-9. **Resuming.** Worktrees are on disk, so they survive a restart of `workforce-agent`. On reconnect the machine reports the task worktrees it holds (`workspaces-held`), before `sessions-held`. The relay sends `workspace-open` for open workspaces the machine doesn't hold, and `workspace-close` for held worktrees whose workspace is closed.
+8. **Closing.** `workCompleteCallback` sends `workspace-close` when the task ends, however it ends. The machine removes the worktree. If it has commits or changes that weren't pushed, the machine commits them and keeps them on a local branch named after the workspace (`workforce/<workspace id>`) and the workspace records that branch, so nothing is lost.
+9. **Resuming.** Worktrees are on disk, so they survive a restart of `workforce-agent`. On reconnect the machine reports the task worktrees it holds (`workspaces-held`), before `sessions-held`. The relay sends `workspace-open` for open workspaces the machine doesn't hold, `workspace-close` for closing ones, and `workspace-close` for held worktrees whose workspace has ended or is unknown.
 10. **Read-only.** `read_only: true` keeps the workspace but leaves out `commit_and_push` and `make_change`.
 
 ## Steps
@@ -95,7 +95,7 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
 Each step is one commit, reviewed before the next.
 
 1. **Machine repositories.** The registration file's `repositories`, `workforce-agent repo add/list/remove`, reading old registrations, the `coding_agent_repositories` table and the machine's report, and the repositories on Excelsior's Machines page. Build profiles move to their repository. Coding runs keep working until step 5, using the checkout at the home directory, so profiles keep `branch` until then.
-2. **Machine worktrees.** Add workspace commands and events to `coding_agent`, the `task_workspaces` table, the relay's handling and resume, and the agent's `Worktrees`. Add `taskExecutionId` to `session-open`, and have `HarnessSessions` open in the task's worktree when there is one.
+2. **Machine worktrees.** (Done, with pushing and checkout on the machine.) Add workspace commands and events to `coding_agent`, the `task_workspaces` table, the relay's handling and resume, and the agent's `Worktrees`. Add `taskExecutionId` to `session-open`, and have `HarnessSessions` open in the task's worktree when there is one.
 3. **Coding tool on machines.** Replace the tool's settings, schema and instance managers with the contract above (items 1–5 and 7–10). Excelsior's coding tool output shows the workspace: the branch, the last push, the collaboration links.
 4. **Coding for API workers.** `make_change` over a session with no Workforce functions.
 5. **Retire the old parts.** I'll list every removal for review before starting this step. Expected removals:

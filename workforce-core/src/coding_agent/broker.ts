@@ -6,7 +6,7 @@ import { BrokerConfig } from "../objects/base/broker.js";
 import { SubscriptionProvider } from "../objects/worker/impl/ai/ai_models.js";
 import { CodingRunDb } from "./db.coding_run.js";
 import { CodingTurnDb } from "./db.coding_turn.js";
-import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
+import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, CodingAgentWorkspaceCommand, CodingAgentWorkspaceEventEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
 import { CodingTurnManager } from "./turn_manager.js";
 
 export class CodingAgentBroker {
@@ -79,6 +79,20 @@ export class CodingAgentBroker {
     static async sessionEvents(mode?: BrokerMode): Promise<Subject<CodingAgentSessionEventEnvelope>> {
         return SubjectFactory.createSubject<CodingAgentSessionEventEnvelope>({
             channel: SubjectFactory.CODING_AGENT_SESSION_EVENT,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    static async workspaceCommands(mode?: BrokerMode): Promise<Subject<CodingAgentWorkspaceCommand>> {
+        return SubjectFactory.createSubject<CodingAgentWorkspaceCommand>({
+            channel: SubjectFactory.CODING_AGENT_WORKSPACE_COMMAND,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    static async workspaceEvents(mode?: BrokerMode): Promise<Subject<CodingAgentWorkspaceEventEnvelope>> {
+        return SubjectFactory.createSubject<CodingAgentWorkspaceEventEnvelope>({
+            channel: SubjectFactory.CODING_AGENT_WORKSPACE_EVENT,
             mode: mode ?? this.defaultMode(),
         });
     }

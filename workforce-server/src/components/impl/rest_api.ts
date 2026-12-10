@@ -1,7 +1,7 @@
 import { Application, Request, RequestHandler, Response, Router } from "express";
 import { AuthOptions, auth } from "express-oauth2-jwt-bearer";
 import expressWs from "express-ws";
-import { BrokerManager, BrokerMode, ChannelDb, ChannelMessageDb, ChannelRouter, CodingAgentDb, CodingAgentRepositoryDb, CodingAgentDeviceRouter, CodingAgentRelay, CodingAgentRouter, CodingPreferenceDb, CodingRunDb, CodingTurnDb, CodingRunRouter, FormDb, FormRouter, SecretReferenceDb, InboxMessageDb, InboxRouter, ChannelSessionDb, Configuration, CredentialDb, CredentialRouter, DocumentationDb, DocumentationRouter, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentRepositoryRouter, FlowDb, FlowRouter, LocalIdentityDb, MapFactory, OAuth2Server, OAuthKeysDb, OrgDb, OrgRouter, OrgUserRelationDb, Outbox, ResourceDb, ResourceRouter, ResourceVersionDb, ResourceWriteDb, SkillDb, SkillRouter, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionRequest, TaskExecutionResponse, TaskExecutionRouter, TaskExecutionUserDb, TaskRouter, TicketRequestDb, ToolDb, ToolImageRouter, ToolRequestDb, ToolRouter, ToolStateDb, TrackerDb, TrackerRouter, UserAccessTokenDb, UserAccessTokenRouter, UserDb, UserRouter, WebhookRouteDb, WebhookSocketAuthMessage, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkerRouter, WorkerSessionMcpRouter, WorkforceClient, WorkRequestDb, WorkerSessionDb, } from "workforce-core";
+import { BrokerManager, BrokerMode, ChannelDb, ChannelMessageDb, ChannelRouter, CodingAgentDb, CodingAgentRepositoryDb, TaskWorkspaceDb, CodingAgentDeviceRouter, CodingAgentRelay, CodingAgentRouter, CodingPreferenceDb, CodingRunDb, CodingTurnDb, CodingRunRouter, FormDb, FormRouter, SecretReferenceDb, InboxMessageDb, InboxRouter, ChannelSessionDb, Configuration, CredentialDb, CredentialRouter, DocumentationDb, DocumentationRouter, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentRepositoryRouter, FlowDb, FlowRouter, LocalIdentityDb, MapFactory, OAuth2Server, OAuthKeysDb, OrgDb, OrgRouter, OrgUserRelationDb, Outbox, ResourceDb, ResourceRouter, ResourceVersionDb, ResourceWriteDb, SkillDb, SkillRouter, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionRequest, TaskExecutionResponse, TaskExecutionRouter, TaskExecutionUserDb, TaskRouter, TicketRequestDb, ToolDb, ToolImageRouter, ToolRequestDb, ToolRouter, ToolStateDb, TrackerDb, TrackerRouter, UserAccessTokenDb, UserAccessTokenRouter, UserDb, UserRouter, WebhookRouteDb, WebhookSocketAuthMessage, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkerRouter, WorkerSessionMcpRouter, WorkforceClient, WorkRequestDb, WorkerSessionDb, } from "workforce-core";
 import WebSocket from "ws";
 import { BaseComponent } from "../base.js";
 import { WorkforceComponent } from "../model.js";
@@ -70,6 +70,7 @@ export class RestApiComponent extends BaseComponent {
             SecretReferenceDb,
             CodingAgentDb,
             CodingAgentRepositoryDb,
+            TaskWorkspaceDb,
             UserAccessTokenDb,
             CodingPreferenceDb,
             CodingRunDb,

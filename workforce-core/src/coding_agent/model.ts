@@ -190,7 +190,7 @@ export type Harness = typeof harnesses[number];
  * machine that reconnects reopens with a token that works.
  */
 export type CodingAgentSessionCommand =
-    | { type: "session-open"; agentId: string; sessionId: string; harness: Harness; mcpUrl: string; token: string; harnessSessionId?: string }
+    | { type: "session-open"; agentId: string; sessionId: string; harness: Harness; mcpUrl: string; token: string; harnessSessionId?: string; workspaceId?: string }
     | { type: "session-prompt"; agentId: string; sessionId: string; promptId: string; text: string }
     | { type: "session-cancel"; agentId: string; sessionId: string }
     | { type: "session-close"; agentId: string; sessionId: string };
@@ -213,3 +213,56 @@ export interface CodingAgentRelayEnvelope {
     to: "agent" | "browser";
     payload: Record<string, unknown>;
 }
+
+/*
+ * A task's worktree on a machine, made for a coding tool when the task
+ * starts and removed when it ends.
+ *
+ * opening: the machine hasn't made it yet (it may be offline)
+ * open:    the machine holds it
+ * closing: the task ended; the machine hasn't removed it yet (it may be offline)
+ * closed:  the machine removed it
+ * failed:  the machine couldn't make it
+ */
+export type TaskWorkspaceStatus = "opening" | "open" | "closing" | "closed" | "failed";
+
+export interface TaskWorkspace {
+    id: string;
+    orgId: string;
+    taskExecutionId: string;
+    toolId?: string;
+    agentId: string;
+    // host/owner/repo, as the machine names its checkouts.
+    repository: string;
+    baseBranch: string;
+    status: TaskWorkspaceStatus;
+    // The worktree on the machine.
+    path?: string;
+    // The branch the task pushes to, once it has pushed or checked one out.
+    branch?: string;
+    commit?: string;
+    // Where unpushed work was kept when the worktree was removed.
+    keptBranch?: string;
+    error?: string;
+}
+
+/*
+ * What Workforce asks a machine to do with a task's worktree. Each command
+ * carries a request id, which the machine's answer repeats.
+ */
+export type CodingAgentWorkspaceCommand =
+    | { type: "workspace-open"; agentId: string; workspaceId: string; requestId: string; repository: string; baseBranch: string }
+    // branch: as Workforce chose it. existing: it's the workspace's own branch already, so push to it as it is.
+    | { type: "workspace-push"; agentId: string; workspaceId: string; requestId: string; branch: string; existing: boolean; message: string; buildProfile?: string }
+    | { type: "workspace-checkout"; agentId: string; workspaceId: string; requestId: string; branch: string }
+    | { type: "workspace-close"; agentId: string; workspaceId: string; requestId: string };
+
+export type CodingAgentWorkspaceEvent =
+    | { type: "workspace-opened"; workspaceId: string; requestId: string; path: string; commit: string }
+    | { type: "workspace-pushed"; workspaceId: string; requestId: string; branch: string; commit: string; build?: string }
+    | { type: "workspace-checked-out"; workspaceId: string; requestId: string; branch: string; commit: string }
+    | { type: "workspace-closed"; workspaceId: string; requestId: string; keptBranch?: string }
+    | { type: "workspace-failed"; workspaceId: string; requestId: string; message: string };
+
+export type CodingAgentWorkspaceEventEnvelope = CodingAgentWorkspaceEvent & { agentId: string };
+

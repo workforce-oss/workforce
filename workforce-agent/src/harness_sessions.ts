@@ -11,7 +11,10 @@ const MAX_TEXT_CHUNK = 100_000;
 type OpenCommand = Extract<CodingAgentSessionCommand, { type: "session-open" }>;
 
 export interface HarnessSessionsOptions {
+    // Where sessions start when their task has no worktree on this machine.
     workspace: string;
+    // A task's worktree on this machine, by workspace id.
+    worktree?: (workspaceId: string) => string | undefined;
     // Reports an event to Workforce. Dropped while the relay is disconnected.
     send: (event: CodingAgentSessionEvent) => void;
     launch?: (harness: Harness, mcp: WorkforceMcp) => HarnessLaunch;
@@ -25,6 +28,8 @@ interface Prompt {
 
 interface HarnessSession {
     sessionId: string;
+    // The task's worktree, or the machine's home directory.
+    cwd: string;
     child: ChildProcess;
     connection: ClientConnection;
     harnessSessionId?: string;
@@ -92,14 +97,16 @@ export class HarnessSessions {
             this.fail(command.sessionId, (error as Error).message);
             return;
         }
+        const cwd = (command.workspaceId ? this.options.worktree?.(command.workspaceId) : undefined) ?? this.options.workspace;
         const child = spawn(launch.file, launch.args, {
-            cwd: this.options.workspace,
+            cwd,
             env: launch.env,
             stdio: ["pipe", "pipe", "pipe"],
         });
         child.stderr?.on("data", () => undefined);
         const session: HarnessSession = {
             sessionId: command.sessionId,
+            cwd,
             child,
             connection: this.connect(command.sessionId, child),
             harnessSessionId,
@@ -227,7 +234,7 @@ export class HarnessSessions {
             try {
                 const load: LoadSessionRequest = {
                     sessionId: session.harnessSessionId,
-                    cwd: this.options.workspace,
+                    cwd: session.cwd,
                     mcpServers,
                     ...meta,
                 };
@@ -241,7 +248,7 @@ export class HarnessSessions {
             }
         }
         const request: NewSessionRequest = {
-            cwd: this.options.workspace,
+            cwd: session.cwd,
             mcpServers,
             ...meta,
         };

@@ -1,6 +1,6 @@
 import { expect } from "chai";
 import { randomUUID } from "crypto";
-import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { setTimeout as delay } from "timers/promises";
@@ -83,6 +83,26 @@ describe("HarnessSessions", () => {
             { type: "session-text", sessionId, promptId: "p1", text: "echo: Ship order 42" },
             { type: "session-turn-ended", sessionId, promptId: "p1", stopReason: "end_turn" },
         ]);
+    });
+
+    it("works in the task's worktree when the machine holds one", async () => {
+        const worktree = join(dir, "worktree");
+        await mkdir(worktree);
+        sessions.closeAll();
+        sessions = new HarnessSessions({
+            workspace: dir,
+            worktree: (workspaceId) => workspaceId === "w1" ? worktree : undefined,
+            send: (event) => events.push(event),
+            launch: () => ({ file: process.execPath, args: [fakeHarness], env: { ...process.env, FAKE_LOG: log }, sessionMcp: true }),
+            log: () => undefined,
+        });
+        const inWorktree = randomUUID();
+        sessions.open({ type: "session-open", sessionId: inWorktree, harness: "codex", mcpUrl: "http://workforce.test/mcp", token: "t", workspaceId: "w1" });
+        const unknown = randomUUID();
+        sessions.open({ type: "session-open", sessionId: unknown, harness: "codex", mcpUrl: "http://workforce.test/mcp", token: "t", workspaceId: "w2" });
+        await until(() => opened(inWorktree).length === 1 && opened(unknown).length === 1);
+        const directories = (await calls()).filter((c) => c.method === "session/new").map((c) => c.cwd);
+        expect(directories).to.have.members([worktree, dir]);
     });
 
     it("holds messages that arrive during a turn until it ends", async () => {
