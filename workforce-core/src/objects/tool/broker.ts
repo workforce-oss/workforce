@@ -294,17 +294,12 @@ export class ToolBroker extends BaseBroker<ToolConfig, Tool<ToolConfig>, object>
 				return [];
 			});
 
-			if (!toolStateDb) {
-				this.logger.error(`getState() toolStateDb not found for taskExecutionId=${taskExecutionId}`);
+			// Most tasks never get tool state: only tools that return machine_state or human_state save it.
+			if (toolStateDb.length === 0) {
+				this.logger.debug(`getState() no tool state for taskExecutionId=${taskExecutionId}`);
 				return;
 			}
-
-			if (toolStateDb.length > 0) {
-				currentState = toolStateDb[0].toModel<Record<string, unknown>>();
-			} else {
-				this.logger.error(`getState() toolStateDb not found for taskExecutionId=${taskExecutionId}`);
-				return;
-			}
+			currentState = toolStateDb[0].toModel<Record<string, unknown>>();
 		} else {
 			currentState = jsonParse(cachedState);
 		}

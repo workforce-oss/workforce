@@ -26,6 +26,7 @@ import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
 import { Sequelize } from "sequelize-typescript";
 import { Outbox } from "../../src/objects/base/outbox.js";
 import { ToolRequestDb } from "../../src/objects/tool/db.tool_request.js";
+import { ToolStateDb } from "../../src/objects/tool/db.state.js";
 import { TicketRequestDb } from "../../src/objects/tracker/db.ticket_request.js";
 import { WorkRequestDb } from "../../src/objects/worker/db.work_request.js";
 import { WorkerSessionDb } from "../../src/objects/worker/db.worker_session.js";
@@ -75,6 +76,7 @@ export function newDb(): Sequelize {
             TaskExecutionUserDb,
             ToolDb,
             ToolRequestDb,
+            ToolStateDb,
             FormDb,
             TrackerDb,
             TicketRequestDb,
