@@ -9,6 +9,8 @@ export class SubjectFactory {
     public static readonly CODING_AGENT_RUN: string = "coding-agent.run";
     public static readonly CODING_AGENT_RELAY: string = "coding-agent.relay";
     public static readonly CODING_AGENT_TURN: string = "coding-agent.turn";
+    public static readonly CODING_AGENT_SESSION_COMMAND: string = "coding-agent.session.command";
+    public static readonly CODING_AGENT_SESSION_EVENT: string = "coding-agent.session.event";
 
     public static readonly DOCUMENT_REPOSITORY_SEARCH_REQUEST: string = "document-repository.search.request";
     public static readonly DOCUMENT_REPOSITORY_SEARCH_RESPONSE: string = "document-repository.search.response";

@@ -6,7 +6,7 @@ import { BrokerConfig } from "../objects/base/broker.js";
 import { SubscriptionProvider } from "../objects/worker/impl/ai/ai_models.js";
 import { CodingRunDb } from "./db.coding_run.js";
 import { CodingTurnDb } from "./db.coding_turn.js";
-import { CodingAgentRelayEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
+import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
 import { CodingTurnManager } from "./turn_manager.js";
 
 export class CodingAgentBroker {
@@ -63,6 +63,22 @@ export class CodingAgentBroker {
     static async turnEvents(mode?: BrokerMode): Promise<Subject<CodingTurnEvent>> {
         return SubjectFactory.createSubject<CodingTurnEvent>({
             channel: SubjectFactory.CODING_AGENT_TURN,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    // Commands for machines' harness sessions, sent by whichever process runs the worker.
+    static async sessionCommands(mode?: BrokerMode): Promise<Subject<CodingAgentSessionCommand>> {
+        return SubjectFactory.createSubject<CodingAgentSessionCommand>({
+            channel: SubjectFactory.CODING_AGENT_SESSION_COMMAND,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    // What machines report about their harness sessions, published by the relay.
+    static async sessionEvents(mode?: BrokerMode): Promise<Subject<CodingAgentSessionEventEnvelope>> {
+        return SubjectFactory.createSubject<CodingAgentSessionEventEnvelope>({
+            channel: SubjectFactory.CODING_AGENT_SESSION_EVENT,
             mode: mode ?? this.defaultMode(),
         });
     }

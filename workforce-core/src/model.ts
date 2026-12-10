@@ -34,5 +34,5 @@ export { NativeChannelMessage, NativeChannelFormEvent, NativeChannelFormSubmissi
 export type { CustomChannelEvent, CustomChannelMessageEvent, CustomChannelJoinEvent, CustomChannelLeaveEvent, CustomChannelErrorEvent, CustomChannelNewSessionEvent, CustomChannelDestroyEvent } from "./objects/channel/impl/custom/custom_channel_model.js";
 export { buildWorkflow } from "./objects/flow/builder.js";
 export type { WorkflowOutline } from "./objects/flow/builder.js";
-export type { BuildReceipt, CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingAgentStatus, CodingPreferences, CodingProvider, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunMode, CodingRunOutput, CodingRunProgress, CodingRunStage, CodingRunStatus, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnEvent, CodingTurnFinish, CodingTurnStatus } from "./coding_agent/model.js";
-export { claudeModelAliases, codingProviders } from "./coding_agent/model.js";
+export type { BuildReceipt, CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentSessionEventEnvelope, Harness, CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingAgentStatus, CodingPreferences, CodingProvider, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunMode, CodingRunOutput, CodingRunProgress, CodingRunStage, CodingRunStatus, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnEvent, CodingTurnFinish, CodingTurnStatus } from "./coding_agent/model.js";
+export { claudeModelAliases, codingProviders, harnesses } from "./coding_agent/model.js";

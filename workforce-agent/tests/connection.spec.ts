@@ -7,6 +7,7 @@ import { AgentConnection } from "../src/connection.js";
 import { CodingRunner } from "../src/runner.js";
 import { Sessions } from "../src/sessions.js";
 import { TurnRunner } from "../src/turn_runner.js";
+import { HarnessSessions } from "../src/harness_sessions.js";
 
 async function until(check: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
@@ -74,7 +75,7 @@ describe("AgentConnection", () => {
         await new Promise((resolve) => server.close(resolve));
     });
 
-    function connect(runner: RunnerStub, onRejected: () => void = () => undefined, turns?: TurnsStub): AgentConnection {
+    function connect(runner: RunnerStub, onRejected: () => void = () => undefined, turns?: TurnsStub, harnessSessions?: { handle: (command: unknown) => void }): AgentConnection {
         const sessions = new Sessions("/work", (peerId, payload) => connection?.send(peerId, payload), () => {
             throw new Error("unexpected process");
         });
@@ -85,6 +86,7 @@ describe("AgentConnection", () => {
             sessions,
             runner: runner as unknown as CodingRunner,
             turns: turns as unknown as TurnRunner | undefined,
+            harnessSessions: harnessSessions as unknown as HarnessSessions | undefined,
             onRejected,
             log: () => undefined,
         });
@@ -142,6 +144,24 @@ describe("AgentConnection", () => {
 
         sockets[0].terminate();
         await until(() => turns.disconnects === 1);
+    });
+
+    it("passes session commands to the harness sessions and sends their events", async () => {
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
+        };
+        const commands: unknown[] = [];
+        const runner = new RunnerStub();
+        const agent = connect(runner, () => undefined, undefined, { handle: (command) => commands.push(command) });
+        await until(() => runner.connections.length === 1);
+        const sessionId = randomUUID();
+        sockets[0].send(JSON.stringify({ type: "session-prompt", sessionId, promptId: "p1", text: "hello" }));
+        await until(() => commands.length === 1);
+        expect(commands[0]).to.deep.equal({ type: "session-prompt", sessionId, promptId: "p1", text: "hello" });
+
+        agent.sendSessionEvent({ type: "session-text", sessionId, promptId: "p1", text: "hi" });
+        await until(() => received.length === 1);
+        expect(received[0]).to.deep.equal({ type: "session-text", sessionId, promptId: "p1", text: "hi" });
     });
 
     it("reconnects after the server refuses a second connection", async () => {

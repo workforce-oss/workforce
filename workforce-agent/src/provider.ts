@@ -68,10 +68,13 @@ export class ProviderHelper {
      * each CLI by name, so only programs on PATH count.
      */
     static subscriptions(): SubscriptionProvider[] {
-        return subscriptionProviders.filter((provider) => this.onPath(subscriptionCommands[provider]));
+        return subscriptionProviders.filter((provider) => this.findOnPath(subscriptionCommands[provider]) !== undefined);
     }
 
-    private static onPath(program: string): boolean {
+    /**
+     * The executable a program name resolves to on PATH, without a shell.
+     */
+    static findOnPath(program: string): string | undefined {
         const names = process.platform === "win32" ? [`${program}.exe`, `${program}.cmd`] : [program];
         const directories = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute);
         for (const directory of directories) {
@@ -80,14 +83,14 @@ export class ProviderHelper {
                     const filename = join(directory, name);
                     accessSync(filename, constants.X_OK);
                     if (statSync(filename).isFile()) {
-                        return true;
+                        return filename;
                     }
                 } catch {
                     // Try the next PATH entry.
                 }
             }
         }
-        return false;
+        return undefined;
     }
 
     /**

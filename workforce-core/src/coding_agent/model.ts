@@ -168,6 +168,33 @@ export type CodingTurnEvent =
     | { type: "cancelled"; agentId: string; turnId: string }
     | { type: "finished"; turnId: string; failed: boolean; output: string };
 
+// The agent harnesses a machine runs sessions in, over the Agent Client Protocol.
+export const harnesses = ["claude", "codex", "opencode"] as const;
+
+export type Harness = typeof harnesses[number];
+
+/*
+ * Sent to a machine through its relay connection to run a worker's session
+ * in a harness. session-open carries a new session token each time, so a
+ * machine that reconnects reopens with a token that works.
+ */
+export type CodingAgentSessionCommand =
+    | { type: "session-open"; agentId: string; sessionId: string; harness: Harness; mcpUrl: string; token: string; harnessSessionId?: string }
+    | { type: "session-prompt"; agentId: string; sessionId: string; promptId: string; text: string }
+    | { type: "session-cancel"; agentId: string; sessionId: string }
+    | { type: "session-close"; agentId: string; sessionId: string };
+
+// Reported by a machine about one of its sessions.
+export type CodingAgentSessionEvent =
+    | { type: "session-opened"; sessionId: string; harnessSessionId: string }
+    | { type: "session-text"; sessionId: string; promptId?: string; text: string }
+    | { type: "session-tool"; sessionId: string; promptId?: string; toolCallId: string; title: string; status: string }
+    | { type: "session-turn-ended"; sessionId: string; promptId: string; stopReason: string }
+    | { type: "session-failed"; sessionId: string; message: string };
+
+// A session event as the relay publishes it, with the machine it came from.
+export type CodingAgentSessionEventEnvelope = CodingAgentSessionEvent & { agentId: string };
+
 // Carries terminal traffic between a browser and a machine through the relay.
 export interface CodingAgentRelayEnvelope {
     agentId: string;

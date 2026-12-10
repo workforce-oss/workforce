@@ -1,5 +1,8 @@
 import { randomUUID } from "crypto";
+import { CodingAgentBroker } from "../../coding_agent/broker.js";
 import { CodingAgentHelper } from "../../coding_agent/helper.js";
+import { CodingAgentSessionCommand, Harness } from "../../coding_agent/model.js";
+import { Configuration } from "../../config/configuration.js";
 import { jsonStringify } from "../../util/json.js";
 import { TASK_COMPLETE_FUNCTION_NAME } from "../base/model.js";
 import { Worker } from "./base.js";
@@ -104,16 +107,72 @@ export class WorkerSessionManager {
         return result;
     }
 
+    /**
+     * Asks the session's machine to open (or reopen) the harness session. The
+     * machine gets a new token each time; the previous one stops working.
+     */
+    static async start(session: WorkerSessionDb, harness: Harness): Promise<void> {
+        if (!session.agentId) {
+            throw new Error(`WorkerSessionManager.start() sessionId=${session.id} has no machine`);
+        }
+        const token = CodingAgentHelper.newSecret();
+        session.tokenDigest = CodingAgentHelper.digest(token);
+        await session.save();
+        await this.send({
+            type: "session-open",
+            agentId: session.agentId,
+            sessionId: session.id,
+            harness,
+            mcpUrl: `${Configuration.BaseUrl}/worker-sessions/mcp`,
+            token,
+            ...(session.harnessSessionId ? { harnessSessionId: session.harnessSessionId } : {}),
+        });
+    }
+
+    // Sends a message to the harness. Returns the prompt's id, which the turn's events carry.
+    static async prompt(session: WorkerSessionDb, text: string): Promise<string> {
+        const promptId = randomUUID();
+        await this.send({
+            type: "session-prompt",
+            agentId: session.agentId!,
+            sessionId: session.id,
+            promptId,
+            text,
+        });
+        return promptId;
+    }
+
+    static async cancel(session: WorkerSessionDb): Promise<void> {
+        await this.send({
+            type: "session-cancel",
+            agentId: session.agentId!,
+            sessionId: session.id,
+        });
+    }
+
+    // Ends the session: its token stops working and its machine closes the harness session.
     static async close(taskExecutionId: string): Promise<void> {
-        await WorkerSessionDb.update(
-            {
-                status: "closed",
+        const session = await WorkerSessionDb.findOne({
+            where: {
+                taskExecutionId,
             },
-            {
-                where: {
-                    taskExecutionId,
-                },
-            }
-        );
+        });
+        if (!session || session.status === "closed") {
+            return;
+        }
+        session.status = "closed";
+        await session.save();
+        if (session.agentId) {
+            await this.send({
+                type: "session-close",
+                agentId: session.agentId,
+                sessionId: session.id,
+            });
+        }
+    }
+
+    private static async send(command: CodingAgentSessionCommand): Promise<void> {
+        const commands = await CodingAgentBroker.sessionCommands();
+        commands.next(command);
     }
 }

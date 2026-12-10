@@ -12,7 +12,8 @@ import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentBroker } from "./broker.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentHelper } from "./helper.js";
-import { CodingAgentRelayEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
+import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
+import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingRunEvent, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 10_000;
@@ -184,6 +185,16 @@ export class CodingAgentRelay {
                     this.send(ws, { type: "turn-cancelled", turnId: event.turnId });
                 }
             }));
+            const sessionCommands = await CodingAgentBroker.sessionCommands();
+            subscriptions.push(sessionCommands.subscribe((command: CodingAgentSessionCommand) => {
+                if (command.agentId !== agent.id) {
+                    return;
+                }
+                // The machine knows who it is.
+                const message: Record<string, unknown> = { ...command };
+                delete message.agentId;
+                this.send(ws, message);
+            }));
         }
 
         let alive = true;
@@ -223,6 +234,16 @@ export class CodingAgentRelay {
                 publish(parsed);
                 return;
             }
+            if (typeof parsed.type === "string" && parsed.type.startsWith("session-")) {
+                this.handleSessionEvent(agent, parsed).then((accepted) => {
+                    if (!accepted) {
+                        ws.close(1008, "Invalid session message");
+                    }
+                }).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} session event error=${err.message}`);
+                });
+                return;
+            }
             // Machines address one browser, or all of them.
             const target = parsed.peerId;
             const payload = parsed.payload;
@@ -252,6 +273,39 @@ export class CodingAgentRelay {
                 this.logger.error(`open() releasing agentId=${agent.id} error=${err.message}`);
             });
         };
+    }
+
+    /**
+     * Publishes what a machine reports about one of its own active sessions.
+     * Returns false for a malformed message. Events for sessions that ended
+     * or belong to another machine are dropped.
+     */
+    static async handleSessionEvent(agent: CodingAgentDb, message: Record<string, unknown>): Promise<boolean> {
+        const event = CodingAgentHelper.sessionEvent(message);
+        if (!event) {
+            return false;
+        }
+        const session = await WorkerSessionDb.findOne({
+            where: {
+                id: event.sessionId,
+                agentId: agent.id,
+                status: "active",
+            },
+        });
+        if (!session) {
+            this.logger.debug(`handleSessionEvent() agentId=${agent.id} sessionId=${event.sessionId} not active on this machine`);
+            return true;
+        }
+        if (event.type === "session-opened") {
+            session.harnessSessionId = event.harnessSessionId;
+            await session.save();
+        }
+        const events = await CodingAgentBroker.sessionEvents();
+        events.next({
+            ...event,
+            agentId: agent.id,
+        });
+        return true;
     }
 
     /*

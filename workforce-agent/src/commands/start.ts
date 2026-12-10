@@ -6,6 +6,8 @@ import { RegistrationFile } from "../registration.js";
 import { CodingRunner } from "../runner.js";
 import { Sessions } from "../sessions.js";
 import { TurnRunner } from "../turn_runner.js";
+import { HarnessHelper } from "../harness.js";
+import { HarnessSessions } from "../harness_sessions.js";
 import { BuildProfile } from "../verified_job.js";
 
 const flowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -21,8 +23,9 @@ export interface StartOptions {
 
 /**
  * Connects the registered machine: serves interactive terminals, answers
- * the turns of subscription workers that use this machine and, with
- * --auto-flow, runs the workflow's automatic coding runs.
+ * the turns of subscription workers that use this machine, runs workers'
+ * sessions in agent harnesses and, with --auto-flow, runs the workflow's
+ * automatic coding runs.
  */
 export async function start(options: StartOptions): Promise<void> {
     const config = RegistrationFile.path(options.config);
@@ -77,13 +80,23 @@ export async function start(options: StartOptions): Promise<void> {
         api: DeviceAPI.forServer(server, token),
     });
 
+    const harnesses = HarnessHelper.installed();
+    if (harnesses.length > 0) {
+        console.error(`Running worker sessions with: ${harnesses.join(", ")}`);
+    }
+
     let connection: AgentConnection | undefined = undefined;
+    const harnessSessions = new HarnessSessions({
+        workspace,
+        send: (event) => connection?.sendSessionEvent(event),
+    });
     const sessions = new Sessions(workspace, (peerId, payload) => connection?.send(peerId, payload));
     const stop = () => {
         connection?.close();
         sessions.close();
         runner?.stop().catch((error: Error) => console.error(`start() error=${error.message}`));
         turns.stop().catch((error: Error) => console.error(`start() error=${error.message}`));
+        harnessSessions.closeAll();
     };
     connection = new AgentConnection({
         server,
@@ -92,6 +105,7 @@ export async function start(options: StartOptions): Promise<void> {
         sessions,
         runner,
         turns,
+        harnessSessions,
         onRejected: () => {
             process.exitCode = 1;
             stop();

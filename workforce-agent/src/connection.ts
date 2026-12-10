@@ -2,6 +2,10 @@ import WebSocket from "ws";
 import { CodingRunner } from "./runner.js";
 import { Sessions, TerminalMessage } from "./sessions.js";
 import { TurnRunner } from "./turn_runner.js";
+import { HarnessSessions } from "./harness_sessions.js";
+import { CodingAgentSessionCommand, CodingAgentSessionEvent } from "workforce-core/model";
+
+const sessionCommands = ["session-open", "session-prompt", "session-cancel", "session-close"];
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_PAYLOAD_BYTES = 256 * 1024;
@@ -21,6 +25,7 @@ export interface AgentConnectionOptions {
     sessions: Sessions;
     runner?: CodingRunner;
     turns?: TurnRunner;
+    harnessSessions?: HarnessSessions;
     // Called once the server has rejected the registration; the agent stops.
     onRejected: () => void;
     log?: (message: string) => void;
@@ -39,7 +44,8 @@ interface ServerMessage {
 /**
  * The machine's relay connection, /coding-agent/connect. It is the
  * machine's presence: terminal traffic arrives over it, and so do the
- * notices that a run or a worker's turn is waiting. Reconnects with backoff until stopped.
+ * notices that a run or a worker's turn is waiting and the commands for
+ * workers' harness sessions. Reconnects with backoff until stopped.
  */
 export class AgentConnection {
     private readonly log: (message: string) => void;
@@ -60,6 +66,18 @@ export class AgentConnection {
      * Sends a terminal payload to one browser, or to all of them with "*".
      */
     send(peerId: string, payload: Record<string, unknown>): void {
+        this.write({
+            peerId,
+            payload,
+        });
+    }
+
+    // Reports what a harness session did to Workforce. Dropped while disconnected.
+    sendSessionEvent(event: CodingAgentSessionEvent): void {
+        this.write(event);
+    }
+
+    private write(message: object): void {
         const socket = this.socket;
         if (socket?.readyState !== WebSocket.OPEN) {
             return;
@@ -69,14 +87,12 @@ export class AgentConnection {
             socket.terminate();
             return;
         }
-        socket.send(JSON.stringify({
-            peerId,
-            payload,
-        }));
+        socket.send(JSON.stringify(message));
     }
 
     connect(): void {
         const { server, token, workspace, sessions, runner, turns } = this.options;
+        const harnessSessions = this.options.harnessSessions;
         const socket = new WebSocket(AgentConnection.socketUrl(server), {
             handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
             maxPayload: MAX_PAYLOAD_BYTES,
@@ -128,6 +144,10 @@ export class AgentConnection {
             }
             if (message.type === "turn-cancelled" && typeof message.turnId === "string") {
                 turns?.cancel(message.turnId);
+                return;
+            }
+            if (typeof message.type === "string" && sessionCommands.includes(message.type) && typeof (message as { sessionId?: unknown }).sessionId === "string") {
+                harnessSessions?.handle(message as unknown as CodingAgentSessionCommand);
                 return;
             }
             if (typeof message.peerId === "string" && message.payload && typeof message.payload === "object") {
