@@ -20,6 +20,8 @@ const draft = { orgId: "org", id: "draft", name: "Release review", status: "inac
     ] };
 const empty = { orgId: "org", id: "empty", name: "Empty flow", status: "inactive", tasks: [] };
 const { list, get } = WorkforceAPIClient.FlowAPI;
+// Loading the picker reads each listed flow in full; the inspector's own reads ask for names.
+const spec = jest.fn();
 let host, root;
 beforeAll(() => {
     global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,6 +29,13 @@ beforeAll(() => {
 beforeEach(() => {
     list.mockReset();
     get.mockReset();
+    spec.mockReset();
+    get.mockImplementation((id, options) => {
+        if (options.queryParams) {
+            return spec(id, options);
+        }
+        return Promise.resolve([draft, empty].find((flow) => flow.id === id));
+    });
     host = document.createElement("div");
     root = createRoot(host);
 });
@@ -47,18 +56,18 @@ async function select(id) {
 
 test("reads one stored flow by ID for both the branched graph and the complete JSON", async () => {
     list.mockResolvedValueOnce([draft, empty]);
-    get.mockResolvedValueOnce(draft).mockResolvedValueOnce(empty);
+    spec.mockResolvedValueOnce(draft).mockResolvedValueOnce(empty);
     await render();
     await select("draft");
     expect(list).toHaveBeenCalledWith({ orgId: "org" });
-    expect(get).toHaveBeenCalledWith("draft", { orgId: "org", queryParams: { replaceIdsWithNames: "true" } });
+    expect(spec).toHaveBeenCalledWith("draft", { orgId: "org", queryParams: { replaceIdsWithNames: "true" } });
     const connections = [...host.querySelectorAll("polyline title")].map(n => n.textContent);
     expect(connections).toEqual(expect.arrayContaining(["Inbox → Review (Trigger, Input · message)",
         "Review → Revise (Subtask)", "Review → Publish (Subtask, Input · notes)", "Revise → Publish (Input · notes)", "Publish → Inbox (Output)"]));
     await click("Stored spec");
     expect(JSON.parse(host.querySelector("pre").textContent)).toEqual(draft);
     await click("Graph");
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(spec).toHaveBeenCalledTimes(1);
     await select("empty");
     expect(host.textContent).toContain("No steps or objects");
     await click("Stored spec");
@@ -68,7 +77,7 @@ test("reads one stored flow by ID for both the branched graph and the complete J
 test("shows loading and discards a late response after switching workflows", async () => {
     let finish;
     list.mockResolvedValueOnce([draft, empty]);
-    get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    spec.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
         .mockResolvedValueOnce(empty);
     await render();
     await select("draft");
@@ -89,7 +98,7 @@ test("retries list failures and reports an empty workflow list", async () => {
 
 test("a missing or mismatched spec cannot be shown under the selected workflow", async () => {
     list.mockResolvedValueOnce([draft]);
-    get.mockRejectedValueOnce(new Error("Not Found")).mockResolvedValueOnce(empty).mockResolvedValueOnce(draft);
+    spec.mockRejectedValueOnce(new Error("Not Found")).mockResolvedValueOnce(empty).mockResolvedValueOnce(draft);
     await render();
     expect(host.querySelector('[role="alert"]').textContent).toContain("Could not load the stored workflow spec. Not Found");
     await click("Retry");

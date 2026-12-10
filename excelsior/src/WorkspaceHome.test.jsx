@@ -39,8 +39,15 @@ test("opens both views from the default management chat and sends the preserved 
         channels: [{ id: "manager", name: "Operations", type: "native-channel" }, { id: "other", name: "Team", type: "slack-channel" }] };
     const managerSpec = { id: "manager-flow", orgId: "org", name: "Operations", status: "active", tasks: [{ id: "draft", name: "Draft notes" }] };
     const releaseSpec = { id: "release", orgId: "org", name: "Release", status: "inactive", tasks: [{ id: "notes", name: "Release notes" }] };
-    WorkforceAPIClient.FlowAPI.list.mockResolvedValue([managerFlow]);
-    WorkforceAPIClient.FlowAPI.get.mockImplementation(async id => id === "release" ? releaseSpec : managerSpec);
+    // The list carries no channels or tools, as the server sends it; the plain read has them.
+    WorkforceAPIClient.FlowAPI.list.mockResolvedValue([{ id: "manager-flow", orgId: "org", name: "Operations", status: "active" }]);
+    WorkforceAPIClient.FlowAPI.get.mockImplementation(async (id, options) => {
+        if (!options.queryParams) {
+            return managerFlow;
+        }
+        return id === "release" ? releaseSpec : managerSpec;
+    });
+    const specRead = ["manager-flow", { orgId: "org", queryParams: { replaceIdsWithNames: "true" } }];
     const host = document.createElement("div");
     const root = createRoot(host);
     const click = async label => act(async () => [...host.querySelectorAll("button")].find(b => b.textContent === label).click());
@@ -52,10 +59,10 @@ test("opens both views from the default management chat and sends the preserved 
         act(() => { composer.value = "List workflows"; Simulate.change(composer); });
         const handle = host.querySelector('button[aria-controls="task-panel"]');
         expect(handle.getAttribute("aria-expanded")).toBe("false");
-        expect(WorkforceAPIClient.FlowAPI.get).not.toHaveBeenCalled();
+        expect(WorkforceAPIClient.FlowAPI.get).not.toHaveBeenCalledWith(...specRead);
         await act(async () => handle.click());
         expect(handle.getAttribute("aria-expanded")).toBe("true");
-        expect(WorkforceAPIClient.FlowAPI.get).toHaveBeenCalledWith("manager-flow", { orgId: "org", queryParams: { replaceIdsWithNames: "true" } });
+        expect(WorkforceAPIClient.FlowAPI.get).toHaveBeenCalledWith(...specRead);
         expect(host.querySelector("#task-panel svg[role=img]").textContent).toContain("Draft notes");
         await click("Stored spec");
         expect(JSON.parse(host.querySelector("pre").textContent)).toEqual(managerSpec);

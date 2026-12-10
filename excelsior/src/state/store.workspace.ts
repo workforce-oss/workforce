@@ -57,7 +57,14 @@ export const workspaceStore = create<WorkspaceState>()((set) => ({
         return orgs;
     },
     loadFlows: async (orgId: string) => {
-        const flows = await WorkforceAPIClient.FlowAPI.list({ orgId });
+        // The list holds only each flow's own fields; channels and tools come with the full read.
+        const summaries = await WorkforceAPIClient.FlowAPI.list({ orgId });
+        const flows = await Promise.all(summaries.flatMap((flow) => {
+            if (!flow.id) {
+                return [];
+            }
+            return [WorkforceAPIClient.FlowAPI.get(flow.id, { orgId })];
+        }));
         set({
             flows,
             channels: flowChannels(flows),
