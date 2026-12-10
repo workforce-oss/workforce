@@ -1,14 +1,11 @@
 import { randomUUID } from "crypto";
-import { CodingAgentAuthorizationHelper } from "../../../../coding_agent/authorization_helper.js";
-import { CodingAgentDb } from "../../../../coding_agent/db.coding_agent.js";
 import { Logger } from "../../../../logging/logger.js";
 import { BrokerManager } from "../../../../manager/broker_manager.js";
 import { FunctionDocument } from "../../../../util/openapi.js";
-import { isUuid } from "../../../../util/util.js";
-import { TaskExecutionUserDb } from "../../../task/db.task_execution_users.js";
 import { ChatMessage, ChatSession, WorkerConfig } from "../../model.js";
 import { SubscriptionProvider } from "./ai_models.js";
 import { AIService } from "./ai_service.js";
+import { MachineHelper } from "./machine_helper.js";
 
 // Long enough for a machine that is briefly offline, or busy with other turns.
 const TURN_TIMEOUT_MS = 30 * 60_000;
@@ -38,7 +35,7 @@ export class SubscriptionService implements AIService {
 
     async inference(args: Parameters<AIService["inference"]>[0]): Promise<ChatMessage> {
         const { chatSession, functions = [], cancel, channelMessageId, username } = args;
-        const machine = await this.findMachine(chatSession.taskExecutionId);
+        const machine = await MachineHelper.forTask(this.config, chatSession.taskExecutionId);
 
         const controller = new AbortController();
         const subscription = cancel?.subscribe((cancelled) => {
@@ -83,34 +80,6 @@ export class SubscriptionService implements AIService {
         } finally {
             subscription?.unsubscribe();
         }
-    }
-
-    /*
-     * The worker's machine, as long as its owner still may use it and the
-     * task is the owner's alone.
-     */
-    private async findMachine(taskExecutionId: string): Promise<CodingAgentDb> {
-        const machineId = this.config.variables?.machine;
-        const machine = isUuid(machineId) ? await CodingAgentDb.findOne({
-            where: {
-                id: machineId,
-                orgId: this.config.orgId,
-                pairingExpiresAt: null,
-            },
-        }) : null;
-        if (!machine || !(await CodingAgentAuthorizationHelper.ownerMayUse(machine))) {
-            throw new Error("Choose a registered machine to run this subscription worker.");
-        }
-        const participants = await TaskExecutionUserDb.findAll({
-            where: {
-                taskExecutionId,
-            },
-            attributes: ["userId"],
-        });
-        if (participants.length !== 1 || participants[0].userId !== machine.userId) {
-            throw new Error("A subscription worker only works on tasks for the owner of its machine.");
-        }
-        return machine;
     }
 
     /*

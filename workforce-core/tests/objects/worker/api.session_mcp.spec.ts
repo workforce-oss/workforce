@@ -69,8 +69,10 @@ describe("Worker session MCP endpoint", () => {
     };
 
     const open = async () => WorkerSessionManager.open({
-        worker,
-        workRequest: (await WorkRequestDb.findOne({ where: { taskExecutionId } }))!.toModel(),
+        orgId: worker.config.orgId,
+        workerId: worker.config.id!,
+        taskExecutionId,
+        functions: await WorkerSessionManager.functionsFor(worker, (await WorkRequestDb.findOne({ where: { taskExecutionId } }))!.toModel()),
     });
 
     before(async () => {

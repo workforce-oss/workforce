@@ -45,6 +45,12 @@ const subscriptionLabels: Record<keyof typeof subscriptionModels, string> = {
     "subscription-google": "Gemini CLI (Google subscription)",
 };
 
+// Subscriptions that run as harness sessions, and the ACP program each needs on the machine.
+const sessionPrograms: Record<string, string> = {
+    "subscription-anthropic": "claude-agent-acp",
+    "subscription-openai": "codex-acp",
+};
+
 const keyedModelGroups: ModelGroup[] = [
     { provider: "Anthropic", models: anthropicModels },
     { provider: "OpenAI", models: [...openAIModels, ...openAIRealtimeModels] },
@@ -279,7 +285,9 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
                                     {machines.map((m) => <option key={m.id} value={m.id}>{m.name}{m.status === "online" ? "" : " (offline)"}</option>)}
                                 </select>
                                 <span className={mutedClass + " font-normal"}>
-                                    Each turn runs the {cli} CLI on this machine, signed in with your subscription. Sign in to {cli} there and keep <code>workforce-agent start</code> running.
+                                    {sessionPrograms[model as string]
+                                        ? <>Runs each task as a {cli} session on this machine, signed in with your subscription. Install <code>{sessionPrograms[model as string]}</code> there, sign in to {cli} and keep <code>workforce-agent start</code> running.</>
+                                        : <>Each turn runs the {cli} CLI on this machine, signed in with your subscription. Sign in to {cli} there and keep <code>workforce-agent start</code> running.</>}
                                     {" "}It only works on tasks you start.
                                 </span>
                             </label>

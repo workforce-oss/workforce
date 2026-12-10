@@ -15,6 +15,7 @@ interface WorkerSessionAttributes {
     workerId: string;
     taskExecutionId: string;
     agentId?: string | null;
+    harness?: string | null;
     status: string;
     tokenDigest: string;
     functions: string;
@@ -84,6 +85,12 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
 
     @Column({
         type: TEXT,
+        allowNull: true,
+    })
+    declare harness?: string | null;
+
+    @Column({
+        type: TEXT,
         allowNull: false,
     })
     declare status: string;
@@ -120,6 +127,9 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
         if (this.agentId) {
             model.agentId = this.agentId;
         }
+        if (this.harness) {
+            model.harness = this.harness;
+        }
         if (this.harnessSessionId) {
             model.harnessSessionId = this.harnessSessionId;
         }
@@ -132,6 +142,7 @@ export class WorkerSessionDb extends Model<WorkerSessionAttributes, WorkerSessio
         this.workerId = model.workerId;
         this.taskExecutionId = model.taskExecutionId;
         this.agentId = model.agentId ?? null;
+        this.harness = model.harness ?? null;
         this.status = model.status;
         this.functions = jsonStringify(model.functions);
         this.harnessSessionId = model.harnessSessionId ?? null;

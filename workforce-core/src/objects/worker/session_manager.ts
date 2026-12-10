@@ -4,6 +4,7 @@ import { CodingAgentHelper } from "../../coding_agent/helper.js";
 import { CodingAgentSessionCommand, Harness } from "../../coding_agent/model.js";
 import { Configuration } from "../../config/configuration.js";
 import { jsonStringify } from "../../util/json.js";
+import { FunctionDocument } from "../../util/openapi.js";
 import { TASK_COMPLETE_FUNCTION_NAME } from "../base/model.js";
 import { Worker } from "./base.js";
 import { WorkerBroker } from "./broker.js";
@@ -20,26 +21,37 @@ const DEFAULT_CALL_TIMEOUT_MS = 2 * 60 * 60_000;
  */
 export class WorkerSessionManager {
     /**
-     * Opens the session for a work request. The token is returned once; only
-     * its digest is stored.
+     * Opens the session for a task with its fixed function list. The token is
+     * returned once; only its digest is stored.
      */
-    static async open(args: { worker: Worker; workRequest: WorkRequestData; agentId?: string }): Promise<{ session: WorkerSessionDb; token: string }> {
-        const { worker, workRequest, agentId } = args;
-        if (!workRequest.request) {
-            throw new Error(`WorkerSessionManager.open() taskExecutionId=${workRequest.taskExecutionId} has no request`);
-        }
-        const functions = await worker.taskFunctions(workRequest.request, workRequest.toolSchemas ?? {});
+    static async open(args: {
+        orgId: string;
+        workerId: string;
+        taskExecutionId: string;
+        functions: FunctionDocument[];
+        agentId?: string;
+        harness?: Harness;
+    }): Promise<{ session: WorkerSessionDb; token: string }> {
         const token = CodingAgentHelper.newSecret();
         const session = await WorkerSessionDb.create({
-            orgId: worker.config.orgId,
-            workerId: worker.config.id!,
-            taskExecutionId: workRequest.taskExecutionId,
-            agentId: agentId ?? null,
+            orgId: args.orgId,
+            workerId: args.workerId,
+            taskExecutionId: args.taskExecutionId,
+            agentId: args.agentId ?? null,
+            harness: args.harness ?? null,
             status: "active",
             tokenDigest: CodingAgentHelper.digest(token),
-            functions: jsonStringify(functions),
+            functions: jsonStringify(args.functions),
         });
         return { session, token };
+    }
+
+    // The functions a worker gets for a work request, for opening its session.
+    static async functionsFor(worker: Worker, workRequest: WorkRequestData): Promise<FunctionDocument[]> {
+        if (!workRequest.request) {
+            throw new Error(`WorkerSessionManager.functionsFor() taskExecutionId=${workRequest.taskExecutionId} has no request`);
+        }
+        return worker.taskFunctions(workRequest.request, workRequest.toolSchemas ?? {});
     }
 
     static async findByToken(token: string): Promise<WorkerSessionDb | null> {
@@ -111,9 +123,9 @@ export class WorkerSessionManager {
      * Asks the session's machine to open (or reopen) the harness session. The
      * machine gets a new token each time; the previous one stops working.
      */
-    static async start(session: WorkerSessionDb, harness: Harness): Promise<void> {
-        if (!session.agentId) {
-            throw new Error(`WorkerSessionManager.start() sessionId=${session.id} has no machine`);
+    static async start(session: WorkerSessionDb): Promise<void> {
+        if (!session.agentId || !session.harness) {
+            throw new Error(`WorkerSessionManager.start() sessionId=${session.id} has no machine or harness`);
         }
         const token = CodingAgentHelper.newSecret();
         session.tokenDigest = CodingAgentHelper.digest(token);
@@ -122,7 +134,7 @@ export class WorkerSessionManager {
             type: "session-open",
             agentId: session.agentId,
             sessionId: session.id,
-            harness,
+            harness: session.harness as Harness,
             mcpUrl: `${Configuration.BaseUrl}/worker-sessions/mcp`,
             token,
             ...(session.harnessSessionId ? { harnessSessionId: session.harnessSessionId } : {}),
@@ -130,8 +142,7 @@ export class WorkerSessionManager {
     }
 
     // Sends a message to the harness. Returns the prompt's id, which the turn's events carry.
-    static async prompt(session: WorkerSessionDb, text: string): Promise<string> {
-        const promptId = randomUUID();
+    static async prompt(session: WorkerSessionDb, text: string, promptId: string = randomUUID()): Promise<string> {
         await this.send({
             type: "session-prompt",
             agentId: session.agentId!,

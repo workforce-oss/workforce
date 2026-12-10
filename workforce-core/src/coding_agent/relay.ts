@@ -13,6 +13,7 @@ import { CodingAgentBroker } from "./broker.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentHelper } from "./helper.js";
 import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
+import { WorkerSessionManager } from "../objects/worker/session_manager.js";
 import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingRunEvent, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
@@ -218,6 +219,7 @@ export class CodingAgentRelay {
             });
         }, HEARTBEAT_MS);
 
+        let sessionEvents = Promise.resolve();
         ws.on("message", (raw, isBinary) => {
             const message = (raw as Buffer).toString();
             const limit = side === "browser" ? MAX_BROWSER_MESSAGE_BYTES : MAX_AGENT_MESSAGE_BYTES;
@@ -234,8 +236,16 @@ export class CodingAgentRelay {
                 publish(parsed);
                 return;
             }
+            if (parsed.type === "sessions-held") {
+                const held = Array.isArray(parsed.sessionIds) ? parsed.sessionIds.filter(isUuid) : [];
+                this.resumeSessions(agent, held).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} error resuming sessions error=${err.message}`);
+                });
+                return;
+            }
             if (typeof parsed.type === "string" && parsed.type.startsWith("session-")) {
-                this.handleSessionEvent(agent, parsed).then((accepted) => {
+                // One at a time, so a turn's text is published before its end.
+                sessionEvents = sessionEvents.then(() => this.handleSessionEvent(agent, parsed)).then((accepted) => {
                     if (!accepted) {
                         ws.close(1008, "Invalid session message");
                     }
@@ -306,6 +316,25 @@ export class CodingAgentRelay {
             agentId: agent.id,
         });
         return true;
+    }
+
+    /**
+     * A machine reports the sessions it still runs when it connects. Its other
+     * active sessions are opened again, with new tokens, resuming the harness's
+     * own session where it has one.
+     */
+    static async resumeSessions(agent: CodingAgentDb, held: string[]): Promise<void> {
+        const sessions = await WorkerSessionDb.findAll({
+            where: {
+                agentId: agent.id,
+                status: "active",
+            },
+        });
+        for (const session of sessions) {
+            if (!held.includes(session.id) && session.harness) {
+                await WorkerSessionManager.start(session);
+            }
+        }
     }
 
     /*

@@ -9,6 +9,7 @@ import { ChannelMessageDataKey, ChannelType } from "../channel/model.js";
 import { CredentialHelper } from "../credential/helper.js";
 import { Worker } from "./base.js";
 import { WorkRequestDb } from "./db.work_request.js";
+import { WorkerSessionManager } from "./session_manager.js";
 import { WorkerChatSessionDb } from "./db.worker_chat_session.js";
 import { WorkRequest, WorkResponse, WorkerConfig, WorkerSessionCall, WorkerSessionResult } from "./model.js";
 import { Configuration } from "../../config/configuration.js";
@@ -533,6 +534,9 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 
 	private async executeRemoveTaskExecution(taskExecutionId: string): Promise<void> {
 		this.logger.debug(`executeRemoveTaskExecution() Removing taskExecution ${taskExecutionId}`);
+		await WorkerSessionManager.close(taskExecutionId).catch((error: Error) => {
+			this.logger.error(`executeRemoveTaskExecution() taskExecutionId=${taskExecutionId} error closing session error=${error.message}`);
+		});
 		const workRequests = await WorkRequestDb.findAll({
 			where: {
 				taskExecutionId: taskExecutionId,

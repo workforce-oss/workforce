@@ -123,6 +123,8 @@ export interface WorkerSession {
 	workerId: string;
 	taskExecutionId: string;
 	agentId?: string;
+	// The harness the machine runs the session in: claude, codex or opencode.
+	harness?: string;
 	status: WorkerSessionStatus;
 	// Fixed for the session: some harnesses ignore tools added later.
 	functions: FunctionDocument[];

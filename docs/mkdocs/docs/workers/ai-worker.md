@@ -59,7 +59,10 @@ credential:
 
 The models `subscription-openai`, `subscription-anthropic` and `subscription-google` run inference through a provider's CLI with a personal subscription login, instead of an API key: Codex (`codex login`, **Sign in with ChatGPT**), Claude Code (`claude auth login`, your Claude plan) or Antigravity (`agy`, your personal Google account).
 
-Each turn runs on a machine you registered with `workforce-agent` (see [the personal engine](../personal-engine.md#register-your-machine)), not on the server. Set the worker's `machine` variable to that machine's id; Excelsior's Workers page offers your registered machines. The CLI must be installed and signed in on that machine, as the user who runs `workforce-agent start`. The agent answers turns for every installed subscription CLI, up to two at a time, while it is connected.
+The worker runs on a machine you registered with `workforce-agent` (see [the personal engine](../personal-engine.md#register-your-machine)), not on the server. Set the worker's `machine` variable to that machine's id; Excelsior's Workers page offers your registered machines. The CLI must be installed and signed in on that machine, as the user who runs `workforce-agent start`.
+
+- `subscription-anthropic` and `subscription-openai` run each task as a session in Claude Code or Codex (see `docs/HARNESS_SESSIONS.md` in the repository). The harness keeps the conversation and calls the task's functions through a Workforce MCP server that serves only that task. Install the harness's ACP program on the machine: `npm install --global @agentclientprotocol/claude-agent-acp` or `npm install --global @agentclientprotocol/codex-acp`.
+- `subscription-google` answers turn by turn: each turn sends the conversation to the Antigravity CLI, up to two turns at a time per machine.
 
 A subscription login belongs to one person, so these models only serve that person. A worker can only be given a machine of the user saving it, and it only runs tasks whose only participant is the machine's owner. Use API-key models for work other people start.
 

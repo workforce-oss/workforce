@@ -13,32 +13,14 @@ import { buildWorkflow } from "workforce-core/workflow";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Stands in for the Codex CLI on the owner's machine: the coordinator calls its step, then completes with the step's result.
-const fakeCodex = `#!/usr/bin/env node
-if (process.argv[2] === "login") {
-    console.log("Logged in using ChatGPT");
-    process.exit();
-}
-const input = require("fs").readFileSync(0, "utf8").trim().split("\\n").at(-1);
-const { functions, messages } = JSON.parse(input);
-const coordinator = functions.some((f) => f.name === "draft");
-const stepFinished = messages.some((m) => m.toolCalls?.some((c) => c.name === "draft" && c.result?.includes("child result")));
-let call;
-if (coordinator && !stepFinished) {
-    call = { name: "draft", arguments: { brief: "sample notes" } };
-} else if (coordinator) {
-    call = { name: "complete_task", arguments: { final_message_workflow_chat: { message: "Workflow finished" } } };
-} else {
-    call = { name: "complete_task", arguments: { provide_summary: { summary: "child result" }, final_message_workflow_chat: { message: "Drafted" } } };
-}
-console.log(JSON.stringify({ toolCalls: [call] }));
-`;
+// Stands in for codex-acp on the owner's machine: it reaches the task's functions through the Workforce MCP server.
+const fakeHarness = fileURLToPath(new URL("./fixtures/fake_codex_acp.mjs", import.meta.url));
 
 /**
  * Runs a coordinator and its step on a subscription worker, in a chat channel
  * that only the owner may use, as the personal engine configures it. The
- * worker's turns run on the owner's registered machine, served by the built
- * workforce-agent CLI.
+ * worker's session runs in a harness on the owner's registered machine,
+ * served by the built workforce-agent CLI.
  */
 export async function runPersonalWorkflow(orgId: string, jwt: string, otherJwt: string): Promise<void> {
     const api = Configuration.BaseUrl;
@@ -76,7 +58,7 @@ export async function runPersonalWorkflow(orgId: string, jwt: string, otherJwt: 
         register.stdin.end(`${paired.code}\n`);
         expect((await registered)[0]).to.equal(0);
 
-        await writeFile(join(dir, "codex"), fakeCodex, { mode: 0o700 });
+        await writeFile(join(dir, "codex-acp"), `#!/bin/sh\nexec "${process.execPath}" "${fakeHarness}" "$@"\n`, { mode: 0o700 });
         const agent = spawn(process.execPath, [cli, "start", "--config", config], {
             env: {
                 ...process.env,

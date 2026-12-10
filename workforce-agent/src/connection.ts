@@ -128,6 +128,12 @@ export class AgentConnection {
                     this.log(`Connected · ${workspace}`);
                     runner?.connected(message.connectionId);
                     turns?.connected(message.connectionId);
+                    if (harnessSessions) {
+                        this.write({
+                            type: "sessions-held",
+                            sessionIds: harnessSessions.ids(),
+                        });
+                    }
                 } else {
                     // The server closes the socket after a failed handshake.
                     this.log(`Workforce refused the connection: ${String(message.message)}`);

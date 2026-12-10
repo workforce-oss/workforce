@@ -18,6 +18,7 @@ import { TaskExecutionUserDb } from "../task/db.task_execution_users.js";
 import { RetrievalScopeType, TokenFillStrategyType } from "../documentation/model.js";
 import { FunctionDocument, FunctionDocuments, FunctionParameters } from "../../util/openapi.js";
 import { DocumentRepository } from "../document_repository/base.js";
+import { WorkerSessionManager } from "./session_manager.js";
 
 // TODO: Validate that function calling and recursion is doing what we want
 
@@ -1119,6 +1120,10 @@ export abstract class Worker extends BaseObject<WorkerConfig> {
     }
 
     handleWorkResponse(response: WorkResponse): void {
+        // However the task ended, its harness session (if any) ends with it.
+        WorkerSessionManager.close(response.taskExecutionId).catch((error: Error) => {
+            this.logger.error(`handleWorkResponse() taskExecutionId=${response.taskExecutionId} error closing session error=${error.message}`);
+        });
         WorkRequestDb.findOne({
             where: {
                 taskExecutionId: response.taskExecutionId,

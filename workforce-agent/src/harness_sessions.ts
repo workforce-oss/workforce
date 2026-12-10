@@ -155,6 +155,11 @@ export class HarnessSessions {
         this.stopProcess(session);
     }
 
+    // The sessions this machine still runs, reported when it connects so Workforce reopens only the others.
+    ids(): string[] {
+        return [...this.sessions.keys()];
+    }
+
     closeAll(): void {
         for (const sessionId of [...this.sessions.keys()]) {
             this.close(sessionId);

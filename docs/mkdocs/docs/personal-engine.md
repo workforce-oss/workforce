@@ -27,10 +27,10 @@ Open [Excelsior](http://127.0.0.1:8085/excelsior/) and sign in as `developer`.
 
 ## Register your machine
 
-The coordinator's turns, and the coding runs it starts, run on a machine you register. Install Codex and the agent, and sign in to Codex:
+The coordinator's Codex sessions, and the coding runs it starts, run on a machine you register. Install Codex, its ACP program and the agent, and sign in to Codex:
 
 ```sh
-npm install --global --prefix "$HOME/.workforce/personal/agent" @openai/codex ./workforce-server/dist/workforce-agent.tgz
+npm install --global --prefix "$HOME/.workforce/personal/agent" @openai/codex @agentclientprotocol/codex-acp ./workforce-server/dist/workforce-agent.tgz
 export PATH="$HOME/.workforce/personal/agent/bin:$PATH"
 codex login status
 ```

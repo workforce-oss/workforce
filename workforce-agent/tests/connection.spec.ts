@@ -75,7 +75,7 @@ describe("AgentConnection", () => {
         await new Promise((resolve) => server.close(resolve));
     });
 
-    function connect(runner: RunnerStub, onRejected: () => void = () => undefined, turns?: TurnsStub, harnessSessions?: { handle: (command: unknown) => void }): AgentConnection {
+    function connect(runner: RunnerStub, onRejected: () => void = () => undefined, turns?: TurnsStub, harnessSessions?: { handle: (command: unknown) => void; ids: () => string[] }): AgentConnection {
         const sessions = new Sessions("/work", (peerId, payload) => connection?.send(peerId, payload), () => {
             throw new Error("unexpected process");
         });
@@ -152,8 +152,11 @@ describe("AgentConnection", () => {
         };
         const commands: unknown[] = [];
         const runner = new RunnerStub();
-        const agent = connect(runner, () => undefined, undefined, { handle: (command) => commands.push(command) });
+        const held = randomUUID();
+        const agent = connect(runner, () => undefined, undefined, { handle: (command) => commands.push(command), ids: () => [held] });
         await until(() => runner.connections.length === 1);
+        await until(() => received.length === 1);
+        expect(received.shift()).to.deep.equal({ type: "sessions-held", sessionIds: [held] });
         const sessionId = randomUUID();
         sockets[0].send(JSON.stringify({ type: "session-prompt", sessionId, promptId: "p1", text: "hello" }));
         await until(() => commands.length === 1);

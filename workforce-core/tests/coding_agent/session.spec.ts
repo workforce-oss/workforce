@@ -6,6 +6,7 @@ import { CodingAgentBroker } from "../../src/coding_agent/broker.js";
 import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingAgentSessionCommand, CodingAgentSessionEventEnvelope } from "../../src/coding_agent/model.js";
 import { CodingAgentRelay } from "../../src/coding_agent/relay.js";
+import { TaskExecutionDb } from "../../src/objects/task/db.task_execution.js";
 import { WorkerSessionDb } from "../../src/objects/worker/db.worker_session.js";
 import { WorkerSessionManager } from "../../src/objects/worker/session_manager.js";
 import { createBasicFlow, createBasicTask, createBasicWorker, createOrg, createTaskExecution, createUser, newDb } from "../helpers/db.js";
@@ -40,6 +41,7 @@ describe("Harness sessions on machines", () => {
             workerId: worker.id,
             taskExecutionId: execution.id,
             agentId: machine.id,
+            harness: "claude",
             status: "active",
             tokenDigest: "initial",
             functions: "[]",
@@ -59,7 +61,7 @@ describe("Harness sessions on machines", () => {
     });
 
     it("opens the session on its machine with a new token each time", async () => {
-        await WorkerSessionManager.start(session, "claude");
+        await WorkerSessionManager.start(session);
         const first = commands[0];
         expect(first).to.include({ type: "session-open", agentId: machine.id, sessionId: session.id, harness: "claude" });
         expect(first.type === "session-open" && first.mcpUrl).to.match(/\/worker-sessions\/mcp$/);
@@ -68,7 +70,7 @@ describe("Harness sessions on machines", () => {
 
         session.harnessSessionId = "harness-1";
         await session.save();
-        await WorkerSessionManager.start(session, "claude");
+        await WorkerSessionManager.start(session);
         const second = commands[1];
         expect(second).to.include({ harnessSessionId: "harness-1" });
         expect(await WorkerSessionManager.findByToken(firstToken)).to.equal(null);
@@ -112,5 +114,21 @@ describe("Harness sessions on machines", () => {
         ]) {
             expect(await CodingAgentRelay.handleSessionEvent(machine, message), JSON.stringify(message)).to.equal(false);
         }
+    });
+
+    it("reopens a reconnected machine's active sessions that it no longer runs", async () => {
+        const held = await WorkerSessionDb.create({
+            orgId: session.orgId,
+            workerId: session.workerId,
+            taskExecutionId: (await createTaskExecution(session.orgId, (await TaskExecutionDb.findByPk(session.taskExecutionId))!.taskId)).id,
+            agentId: machine.id,
+            harness: "codex",
+            status: "active",
+            tokenDigest: "held",
+            functions: "[]",
+        });
+        await CodingAgentRelay.resumeSessions(machine, [held.id]);
+        expect(commands.map((command) => command.type === "session-open" && command.sessionId)).to.deep.equal([session.id]);
+        expect((await WorkerSessionDb.findByPk(held.id))?.tokenDigest).to.equal("held");
     });
 });
