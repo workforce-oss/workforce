@@ -3,7 +3,9 @@ import { Command } from "commander";
 import { credential } from "./commands/credential.js";
 import { register } from "./commands/register.js";
 import { addRepository, listRepositories, removeRepository } from "./commands/repo.js";
+import { installService, restartService, serviceLogs, serviceStatus, uninstallService } from "./commands/service.js";
 import { start } from "./commands/start.js";
+import { update } from "./commands/update.js";
 
 const configOption = "Registration file (default ~/.workforce-agent/config.json). Use one per registered machine and directory";
 
@@ -59,6 +61,47 @@ cli
 .option("--model <model-id>", "Default model for automatic runs")
 .option("--build-profile <profile>", "Add a built-in build profile: workforce-development")
 .action(start);
+
+const service = cli
+.command("service")
+.description("Run the agent in the background: a launchd agent on macOS, a systemd user service on Linux");
+
+service
+.command("install")
+.description("Start the agent now, at every login, and again if it stops")
+.option("-c, --config <file>", configOption)
+.action(installService);
+
+service
+.command("uninstall")
+.description("Stop the background agent and remove its service")
+.option("-c, --config <file>", configOption)
+.action(uninstallService);
+
+service
+.command("restart")
+.description("Restart the background agent, for example after an update")
+.option("-c, --config <file>", configOption)
+.action(restartService);
+
+service
+.command("status")
+.description("Show whether the background agent is running")
+.option("-c, --config <file>", configOption)
+.action(serviceStatus);
+
+service
+.command("logs")
+.description("Show the background agent's recent log")
+.option("-c, --config <file>", configOption)
+.option("-n, --lines <count>", "Lines to show", "50")
+.action(serviceLogs);
+
+cli
+.command("update")
+.description("Install the agent this machine's Workforce server offers, and restart the background agent")
+.option("-c, --config <file>", configOption)
+.action(update);
 
 cli.parseAsync().catch((error: Error) => {
     console.error(error.message);

@@ -19,6 +19,22 @@ Registration credentials are stored in `~/.workforce-agent/config.json` (mode 06
 
 For a local server, use `http://localhost:8084/workforce-api`. Remote connections use HTTPS. No inbound port on the coding machine is required.
 
+### Running in the background
+
+Instead of keeping a terminal open, install the agent as a service of your user account: a launchd agent on macOS, a systemd user service on Linux. It starts at login and again if it stops.
+
+```sh
+workforce-agent service install     # starts it now
+workforce-agent service status
+workforce-agent service logs -n 100
+workforce-agent service restart
+workforce-agent service uninstall
+```
+
+The service runs `workforce-agent start` with the registration file (pass the same `--config`), the `PATH` of the shell that installed it, so it finds `claude`, `codex`, their ACP programs and `git`, and logs to `logs/agent.log` next to the registration file. Reinstall it after changing which Node.js or provider CLIs you use.
+
+`workforce-agent update` installs the agent your Workforce server currently offers and restarts the service.
+
 ### Repositories
 
 A machine works on any number of Git checkouts. Workforce knows each one by its `origin`, written as `host/owner/repo` (`git@github.com:acme/app.git` and `https://github.com/acme/app` are both `github.com/acme/app`), and matches it to a flow's coding tool that way.
