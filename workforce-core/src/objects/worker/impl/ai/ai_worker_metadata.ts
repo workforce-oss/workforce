@@ -41,6 +41,10 @@ export class AIWorkerMetadata {
 				...Object.keys(subscriptionModels)
 			],
 		});
+		schema.set("machine", {
+			type: "string",
+			description: "The registered machine whose signed-in CLI runs a subscription model",
+		});
 		schema.set("api_token", {
 			type: "string",
 			description: "The API token",

@@ -13,6 +13,9 @@ import { WorkerConfig } from "../../../src/objects/worker/model.js";
 import { createBasicWorker, createBasicWorkerConfig, createOrg, createUser, newDb } from "../../helpers/db.js";
 import { createJwt, issuerHandlers } from "../../helpers/jwt.js";
 import { CredentialConfig } from "../../../src/objects/credential/model.js";
+import { CodingAgentDb } from "../../../src/coding_agent/db.coding_agent.js";
+import { OrgUserRelationDb } from "../../../src/identity/db.org_user.js";
+import { UserDb } from "../../../src/identity/db.user.js";
 
 describe("Worker API", () => {
     const app = expressWs(express() as unknown as expressWs.Application).app as unknown as Application & expressWs.WithWebsocketMethod;
@@ -29,6 +32,7 @@ describe("Worker API", () => {
 
     let sequelize: Sequelize;
     let orgId: string;
+    let userId: string;
     let jwt: string;
     const server = setupServer(...issuerHandlers);
 
@@ -48,6 +52,7 @@ describe("Worker API", () => {
         await sequelize.sync({ force: true });
         await createOrg(orgId);
         const user = await createUser("test-user", orgId);
+        userId = user.id;
         jwt = await createJwt({ subject: user.id });
     });
     after(() => server.close());
@@ -303,6 +308,98 @@ describe("Worker API", () => {
                 .set("Authorization", `Bearer ${jwt}`)
                 .set("Content-Type", "application/json")
                 .expect(404)
+        });
+    });
+
+    describe("subscription workers", () => {
+        const machine = (owner: string) => CodingAgentDb.create({
+            orgId,
+            userId: owner,
+            name: "Laptop",
+            secretDigest: randomUUID(),
+        });
+
+        const subscriptionWorker = (variables: Record<string, unknown>): WorkerConfig => ({
+            orgId,
+            name: "Personal",
+            description: "Runs on a laptop",
+            type: "ai-worker",
+            variables: {
+                model: "subscription-openai",
+                ...variables,
+            },
+        });
+
+        const teammate = async (): Promise<{ id: string; jwt: string }> => {
+            const id = randomUUID();
+            await UserDb.create({ id, username: "teammate", email: "teammate@example.com", firstName: "t", lastName: "m" });
+            await OrgUserRelationDb.create({ orgId, userId: id, role: "admin" });
+            return { id, jwt: await createJwt({ subject: id }) };
+        };
+
+        it("requires a machine for a subscription model", async () => {
+            await request(app)
+                .post(`/orgs/${orgId}/workers`)
+                .set("Authorization", `Bearer ${jwt}`)
+                .send(subscriptionWorker({}))
+                .expect(400);
+        });
+
+        it("accepts only a machine of the user saving the worker", async () => {
+            const other = await teammate();
+            const theirs = await machine(other.id);
+            await request(app)
+                .post(`/orgs/${orgId}/workers`)
+                .set("Authorization", `Bearer ${jwt}`)
+                .send(subscriptionWorker({ machine: theirs.id }))
+                .expect(404);
+
+            const pairing = await machine(userId);
+            pairing.pairingExpiresAt = new Date(Date.now() + 60_000);
+            await pairing.save();
+            await request(app)
+                .post(`/orgs/${orgId}/workers`)
+                .set("Authorization", `Bearer ${jwt}`)
+                .send(subscriptionWorker({ machine: pairing.id }))
+                .expect(404);
+
+            const mine = await machine(userId);
+            const response = await request(app)
+                .post(`/orgs/${orgId}/workers`)
+                .set("Authorization", `Bearer ${jwt}`)
+                .send(subscriptionWorker({ machine: mine.id }))
+                .expect(201);
+            expect((response.body as WorkerConfig).variables?.machine).to.equal(mine.id);
+        });
+
+        it("lets a teammate edit the worker but not move it to another machine", async () => {
+            const mine = await machine(userId);
+            const created = await request(app)
+                .post(`/orgs/${orgId}/workers`)
+                .set("Authorization", `Bearer ${jwt}`)
+                .send(subscriptionWorker({ machine: mine.id }))
+                .expect(201);
+            const worker = created.body as WorkerConfig;
+
+            const other = await teammate();
+            await request(app)
+                .put(`/orgs/${orgId}/workers/${worker.id}`)
+                .set("Authorization", `Bearer ${other.jwt}`)
+                .send({ ...worker, description: "Renamed by a teammate" })
+                .expect(200);
+
+            const theirs = await machine(other.id);
+            const second = await machine(userId);
+            await request(app)
+                .put(`/orgs/${orgId}/workers/${worker.id}`)
+                .set("Authorization", `Bearer ${other.jwt}`)
+                .send({ ...worker, variables: { ...worker.variables, machine: second.id } })
+                .expect(404);
+            await request(app)
+                .put(`/orgs/${orgId}/workers/${worker.id}`)
+                .set("Authorization", `Bearer ${other.jwt}`)
+                .send({ ...worker, variables: { ...worker.variables, machine: theirs.id } })
+                .expect(200);
         });
     });
 });

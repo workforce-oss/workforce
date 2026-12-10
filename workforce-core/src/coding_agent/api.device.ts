@@ -7,11 +7,15 @@ import { boundedText, isUuid } from "../util/util.js";
 import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentHelper } from "./helper.js";
-import { CodingAgentRegistration, CodingRunClaimRequest, CodingRunFinish, CodingRunProgress, CodingRunStage } from "./model.js";
+import { subscriptionProviders } from "../objects/worker/impl/ai/ai_models.js";
+import { CodingAgentRegistration, CodingRunClaimRequest, CodingRunFinish, CodingRunProgress, CodingRunStage, CodingTurnClaimRequest, CodingTurnFinish } from "./model.js";
 import { CodingRunManager } from "./run_manager.js";
+import { CodingTurnManager } from "./turn_manager.js";
 
 const MAX_OUTPUT_LENGTH = 12000;
 const MAX_RESULT_LENGTH = 12000;
+// A turn's reply carries the conversation's next message or function calls.
+const MAX_TURN_OUTPUT_LENGTH = 1_000_000;
 const stages: CodingRunStage[] = ["coding", "building", "committing"];
 
 /**
@@ -177,6 +181,74 @@ export const CodingAgentDeviceRouter: Router = (() => {
             } catch (e) {
                 Logger.getInstance("coding-agent-device-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
                 res.status(500).send([{ message: "Unknown Error finishing run" }]);
+            }
+        },
+    ]);
+
+    router.post("/turns/claim", [
+        bodyParser.json({
+            reviver: reviver,
+            limit: "16kb",
+        }),
+        CodingAgentAuthorizationHelper.withDeviceToken(),
+        async (req: Request, res: Response) => {
+            res.set("Cache-Control", "no-store");
+            const agent = res.locals.agent as CodingAgentDb;
+            const body = (req.body ?? {}) as Partial<CodingTurnClaimRequest>;
+            if (!isUuid(body.connectionId) || !Array.isArray(body.providers) ||
+                !body.providers.every((provider) => subscriptionProviders.includes(provider))) {
+                res.status(400).send([{ message: "Invalid claim" }]);
+                return;
+            }
+            if (agent.connectionId !== body.connectionId) {
+                res.status(409).send([{ message: "Connect the machine before claiming turns" }]);
+                return;
+            }
+            try {
+                const claim = await CodingTurnManager.claim(agent, {
+                    connectionId: body.connectionId,
+                    providers: body.providers,
+                });
+                if (!claim) {
+                    res.status(204).send();
+                    return;
+                }
+                res.send(claim);
+            } catch (e) {
+                Logger.getInstance("coding-agent-device-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
+                res.status(500).send([{ message: "Unknown Error claiming turn" }]);
+            }
+        },
+    ]);
+
+    router.post("/turns/:id/finish", [
+        bodyParser.json({
+            reviver: reviver,
+            limit: "2mb",
+        }),
+        CodingAgentAuthorizationHelper.withDeviceToken(),
+        async (req: Request, res: Response) => {
+            const body = (req.body ?? {}) as Partial<CodingTurnFinish>;
+            if (!isUuid(req.params.id) || !isUuid(body.connectionId) || typeof body.failed !== "boolean" ||
+                typeof body.output !== "string" || body.output.length > MAX_TURN_OUTPUT_LENGTH) {
+                res.status(400).send([{ message: "Invalid answer" }]);
+                return;
+            }
+            try {
+                // The worker may have withdrawn the turn, or another connection taken it over.
+                const answered = await CodingTurnManager.finish(res.locals.agent as CodingAgentDb, req.params.id, {
+                    connectionId: body.connectionId,
+                    failed: body.failed,
+                    output: body.output,
+                });
+                if (!answered) {
+                    res.status(404).send([{ message: "Not Found" }]);
+                    return;
+                }
+                res.status(204).send();
+            } catch (e) {
+                Logger.getInstance("coding-agent-device-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
+                res.status(500).send([{ message: "Unknown Error answering turn" }]);
             }
         },
     ]);

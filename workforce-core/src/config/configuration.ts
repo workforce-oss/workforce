@@ -82,11 +82,6 @@ export class Configuration {
         return this.getProcess()?.BIND_HOST ?? "";
     }
 
-    // Personal engine: the single user allowed to run subscription AI workers on this machine.
-    static get PersonalUserId(): string {
-        return this.getProcess()?.WORKFORCE_PERSONAL_USER_ID ?? "";
-    }
-
     static get LocalAuthLoginUrl(): string {
         return this.getProcess()?.LOCAL_AUTH_LOGIN_URL ?? "http://localhost:3000/workforce-ui/login";
     }

@@ -2,9 +2,15 @@ import { execFile } from "child_process";
 import { accessSync, constants, statSync } from "fs";
 import { delimiter, isAbsolute, join } from "path";
 import { promisify } from "util";
-import { claudeModelAliases, CodingProvider } from "workforce-core/model";
+import { claudeModelAliases, CodingProvider, SubscriptionProvider, subscriptionProviders } from "workforce-core/model";
 
 const providers: CodingProvider[] = ["codex", "claude"];
+// The CLI that serves each subscription's turns, as SubscriptionCli runs it.
+const subscriptionCommands: Record<SubscriptionProvider, string> = {
+    openai: "codex",
+    anthropic: "claude",
+    google: "agy",
+};
 const modelPattern = /^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]*$/;
 
 export interface ProviderCommand {
@@ -55,6 +61,33 @@ export class ProviderHelper {
             }
         }
         throw new Error(`Install ${provider} on the agent machine and add it to PATH.`);
+    }
+
+    /**
+     * The subscriptions this machine can run turns for. SubscriptionCli runs
+     * each CLI by name, so only programs on PATH count.
+     */
+    static subscriptions(): SubscriptionProvider[] {
+        return subscriptionProviders.filter((provider) => this.onPath(subscriptionCommands[provider]));
+    }
+
+    private static onPath(program: string): boolean {
+        const names = process.platform === "win32" ? [`${program}.exe`, `${program}.cmd`] : [program];
+        const directories = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute);
+        for (const directory of directories) {
+            for (const name of names) {
+                try {
+                    const filename = join(directory, name);
+                    accessSync(filename, constants.X_OK);
+                    if (statSync(filename).isFile()) {
+                        return true;
+                    }
+                } catch {
+                    // Try the next PATH entry.
+                }
+            }
+        }
+        return false;
     }
 
     /**

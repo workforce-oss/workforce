@@ -6,6 +6,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import { AgentConnection } from "../src/connection.js";
 import { CodingRunner } from "../src/runner.js";
 import { Sessions } from "../src/sessions.js";
+import { TurnRunner } from "../src/turn_runner.js";
 
 async function until(check: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
@@ -32,6 +33,14 @@ class RunnerStub {
 
     wake(): void {
         this.wakes++;
+    }
+}
+
+class TurnsStub extends RunnerStub {
+    cancelled: string[] = [];
+
+    cancel(turnId: string): void {
+        this.cancelled.push(turnId);
     }
 }
 
@@ -65,7 +74,7 @@ describe("AgentConnection", () => {
         await new Promise((resolve) => server.close(resolve));
     });
 
-    function connect(runner: RunnerStub, onRejected: () => void = () => undefined): AgentConnection {
+    function connect(runner: RunnerStub, onRejected: () => void = () => undefined, turns?: TurnsStub): AgentConnection {
         const sessions = new Sessions("/work", (peerId, payload) => connection?.send(peerId, payload), () => {
             throw new Error("unexpected process");
         });
@@ -75,6 +84,7 @@ describe("AgentConnection", () => {
             workspace: "/work",
             sessions,
             runner: runner as unknown as CodingRunner,
+            turns: turns as unknown as TurnRunner | undefined,
             onRejected,
             log: () => undefined,
         });
@@ -110,6 +120,28 @@ describe("AgentConnection", () => {
 
         sockets[0].send(JSON.stringify({ type: "run-available" }));
         await until(() => runner.wakes === 1);
+    });
+
+    it("passes turn notices to the turn runner", async () => {
+        const connectionId = randomUUID();
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId }));
+        };
+        const runner = new RunnerStub();
+        const turns = new TurnsStub();
+        connect(runner, () => undefined, turns);
+        await until(() => turns.connections.length === 1);
+        expect(turns.connections).to.deep.equal([connectionId]);
+
+        sockets[0].send(JSON.stringify({ type: "turn-available" }));
+        await until(() => turns.wakes === 1);
+        sockets[0].send(JSON.stringify({ type: "turn-cancelled", turnId: "turn" }));
+        await until(() => turns.cancelled.length === 1);
+        expect(turns.cancelled).to.deep.equal(["turn"]);
+        expect(runner.wakes).to.equal(0);
+
+        sockets[0].terminate();
+        await until(() => turns.disconnects === 1);
     });
 
     it("reconnects after the server refuses a second connection", async () => {

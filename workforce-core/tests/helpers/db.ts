@@ -22,6 +22,7 @@ import { SecretReferenceDb } from "../../src/objects/credential/db.secret_refere
 import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingPreferenceDb } from "../../src/coding_agent/db.coding_preference.js";
 import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
+import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
 import { Sequelize } from "sequelize-typescript";
 import { Outbox } from "../../src/objects/base/outbox.js";
 import { ToolRequestDb } from "../../src/objects/tool/db.tool_request.js";
@@ -88,6 +89,7 @@ export function newDb(): Sequelize {
             CodingAgentDb,
             CodingPreferenceDb,
             CodingRunDb,
+            CodingTurnDb,
         ],
         logging: false,
 

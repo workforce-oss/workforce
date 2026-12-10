@@ -12,7 +12,7 @@ import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentBroker } from "./broker.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentHelper } from "./helper.js";
-import { CodingAgentRelayEnvelope, CodingRunEvent } from "./model.js";
+import { CodingAgentRelayEnvelope, CodingRunEvent, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 10_000;
@@ -32,7 +32,7 @@ interface RelaySession {
 
 /**
  * Relays terminal traffic between a user's browser and their registered
- * machine, and tells the machine when a run is waiting for it.
+ * machine, and tells the machine when a run or a turn is waiting for it.
  *
  * Both sides follow the websocket handshake used across Workforce: the first
  * message is { token } and the server answers { success, message }.
@@ -174,6 +174,14 @@ export class CodingAgentRelay {
             subscriptions.push(runEvents.subscribe((event: CodingRunEvent) => {
                 if (event.type === "available" && event.orgId === agent.orgId && event.userId === agent.userId) {
                     this.send(ws, { type: "run-available" });
+                }
+            }));
+            const turnEvents = await CodingAgentBroker.turnEvents();
+            subscriptions.push(turnEvents.subscribe((event: CodingTurnEvent) => {
+                if (event.type === "available" && event.agentId === agent.id) {
+                    this.send(ws, { type: "turn-available" });
+                } else if (event.type === "cancelled" && event.agentId === agent.id) {
+                    this.send(ws, { type: "turn-cancelled", turnId: event.turnId });
                 }
             }));
         }

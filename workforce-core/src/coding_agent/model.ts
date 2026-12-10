@@ -1,3 +1,5 @@
+import { SubscriptionProvider } from "../objects/worker/impl/ai/ai_models.js";
+
 export const codingProviders = ["codex", "claude"] as const;
 
 export type CodingProvider = typeof codingProviders[number];
@@ -131,6 +133,40 @@ export interface CodingRunFinish {
 export type CodingRunEvent =
     | { type: "available"; orgId: string; userId: string; runId: string }
     | { type: "updated"; runId: string; status: CodingRunStatus };
+
+/*
+ * A turn of a subscription worker's conversation, run by the subscription's
+ * CLI on the worker's machine. Turns are kept only until the machine answers.
+ *
+ * queued:  waiting for the machine
+ * running: claimed by the machine's current connection
+ */
+export type CodingTurnStatus = "queued" | "running";
+
+export interface CodingTurnClaimRequest {
+    connectionId: string;
+    // The subscriptions whose CLIs are installed on the machine.
+    providers: SubscriptionProvider[];
+}
+
+export interface CodingTurnClaim {
+    id: string;
+    provider: SubscriptionProvider;
+    prompt: string;
+}
+
+export interface CodingTurnFinish {
+    // Must be the connection that claimed the turn.
+    connectionId: string;
+    failed: boolean;
+    // The CLI's reply, or why it failed.
+    output: string;
+}
+
+export type CodingTurnEvent =
+    | { type: "available"; agentId: string; turnId: string }
+    | { type: "cancelled"; agentId: string; turnId: string }
+    | { type: "finished"; turnId: string; failed: boolean; output: string };
 
 // Carries terminal traffic between a browser and a machine through the relay.
 export interface CodingAgentRelayEnvelope {

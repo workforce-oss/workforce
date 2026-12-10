@@ -22,7 +22,7 @@ cli
 
 cli
 .command("start")
-.description("Connect the registered machine and serve terminal sessions")
+.description("Connect the registered machine, serve terminal sessions and answer subscription workers")
 .option("-c, --config <file>", configOption)
 .option("--auto-flow <workflow-uuid>", "Also run this workflow's automatic coding runs")
 .option("--provider <provider>", "Provider for automatic runs: codex or claude", "codex")

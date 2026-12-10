@@ -1,5 +1,5 @@
 import { WorkforceAPIClient } from "workforce-api-client";
-import type { CredentialConfig, Skill, VariableSchemaValidationError, WorkerConfig } from "workforce-core/model";
+import type { CodingAgent, CredentialConfig, Skill, VariableSchemaValidationError, WorkerConfig } from "workforce-core/model";
 import { create } from "zustand";
 
 export type WorkersState = {
@@ -7,6 +7,8 @@ export type WorkersState = {
     // Saved provider keys that AI workers can use.
     credentials: CredentialConfig[];
     skills: Skill[];
+    // The signed-in user's registered machines, which run subscription models.
+    machines: CodingAgent[];
     loaded: boolean;
     loadWorkers: (orgId: string) => Promise<WorkerConfig[]>;
     saveWorker: (worker: WorkerConfig) => Promise<WorkerConfig>;
@@ -29,17 +31,21 @@ export const workersStore = create<WorkersState>()((set, get) => ({
     workers: [],
     credentials: [],
     skills: [],
+    machines: [],
     loaded: false,
     loadWorkers: async (orgId: string) => {
-        const [workers, credentials, skills] = await Promise.all([
+        const [workers, credentials, skills, machines] = await Promise.all([
             WorkforceAPIClient.WorkerAPI.list({ orgId }),
             WorkforceAPIClient.CredentialAPI.list({ orgId }),
             WorkforceAPIClient.SkillAPI.list({ orgId }),
+            WorkforceAPIClient.CodingAgentAPI.list({ orgId }),
         ]);
         set({
             workers,
             credentials: credentials.filter((credential) => credential.type === "ai-worker"),
             skills,
+            // A machine still pairing can't run anything yet.
+            machines: machines.filter((machine) => machine.status === "online" || machine.status === "offline"),
             loaded: true,
         });
         return workers;

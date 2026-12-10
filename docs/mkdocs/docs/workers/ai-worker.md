@@ -57,8 +57,10 @@ credential:
 
 ## Subscription Models
 
-The models `subscription-openai`, `subscription-anthropic` and `subscription-google` run inference through a provider's CLI with a personal subscription login, instead of an API key: Codex (`codex login`, **Sign in with ChatGPT**), Claude Code (`claude auth login`, your Claude plan) or Antigravity (`agy`, your personal Google account). The CLI must be installed and signed in as the same OS user that runs the engine, on the engine's own machine.
+The models `subscription-openai`, `subscription-anthropic` and `subscription-google` run inference through a provider's CLI with a personal subscription login, instead of an API key: Codex (`codex login`, **Sign in with ChatGPT**), Claude Code (`claude auth login`, your Claude plan) or Antigravity (`agy`, your personal Google account).
 
-A subscription login belongs to one person, so these models only serve that person. Set `WORKFORCE_PERSONAL_USER_ID` on the engine to the owner's Workforce user id. The worker then only runs tasks in an organization whose only member is the owner, in tasks whose only participant is the owner. Use API-key models for shared deployments.
+Each turn runs on a machine you registered with `workforce-agent` (see [the personal engine](../personal-engine.md#register-your-machine)), not on the server. Set the worker's `machine` variable to that machine's id; Excelsior's Workers page offers your registered machines. The CLI must be installed and signed in on that machine, as the user who runs `workforce-agent start`. The agent answers turns for every installed subscription CLI, up to two at a time, while it is connected.
+
+A subscription login belongs to one person, so these models only serve that person. A worker can only be given a machine of the user saving it, and it only runs tasks whose only participant is the machine's owner. Use API-key models for work other people start.
 
 Subscription workers reply with text and call the task's functions. Image input, vision and realtime audio need an API-key worker. A coordinator with child tasks needs a concurrent task limit (`wipLimit`) of at least 2.

@@ -1,12 +1,17 @@
 import { randomUUID } from "crypto";
-import { Configuration } from "../../../../config/configuration.js";
-import { OrgUserRelationDb } from "../../../../identity/db.org_user.js";
+import { CodingAgentAuthorizationHelper } from "../../../../coding_agent/authorization_helper.js";
+import { CodingAgentDb } from "../../../../coding_agent/db.coding_agent.js";
 import { Logger } from "../../../../logging/logger.js";
+import { BrokerManager } from "../../../../manager/broker_manager.js";
 import { FunctionDocument } from "../../../../util/openapi.js";
+import { isUuid } from "../../../../util/util.js";
 import { TaskExecutionUserDb } from "../../../task/db.task_execution_users.js";
 import { ChatMessage, ChatSession, WorkerConfig } from "../../model.js";
+import { SubscriptionProvider } from "./ai_models.js";
 import { AIService } from "./ai_service.js";
-import { SubscriptionCli, SubscriptionProvider } from "./subscription_cli.js";
+
+// Long enough for a machine that is briefly offline, or busy with other turns.
+const TURN_TIMEOUT_MS = 30 * 60_000;
 
 interface SubscriptionToolCall {
     name: string;
@@ -19,11 +24,11 @@ interface SubscriptionReply {
 }
 
 /**
- * Inference through the AI subscription the engine's owner is signed in to
- * with a provider's CLI (Codex, Claude Code or Antigravity) on this machine.
+ * Inference through an AI subscription: each turn runs in the provider's CLI
+ * (Codex, Claude Code or Antigravity) on the worker's registered machine,
+ * signed in as the machine's owner.
  *
- * The login belongs to one person, so this only serves that person's own
- * organization and tasks, as configured by WORKFORCE_PERSONAL_USER_ID.
+ * The login belongs to one person, so this only serves that person's own tasks.
  */
 export class SubscriptionService implements AIService {
     private logger: Logger = Logger.getInstance("SubscriptionService");
@@ -33,7 +38,7 @@ export class SubscriptionService implements AIService {
 
     async inference(args: Parameters<AIService["inference"]>[0]): Promise<ChatMessage> {
         const { chatSession, functions = [], cancel, channelMessageId, username } = args;
-        await this.verifyOwner(chatSession.taskExecutionId);
+        const machine = await this.findMachine(chatSession.taskExecutionId);
 
         const controller = new AbortController();
         const subscription = cancel?.subscribe((cancelled) => {
@@ -58,7 +63,15 @@ export class SubscriptionService implements AIService {
             if (hasImage) {
                 throw new Error("This subscription worker accepts text. Use an API worker with vision for image input.");
             }
-            const output = await SubscriptionCli.complete(this.provider, this.prompt(chatSession, functions), controller.signal);
+            const output = await BrokerManager.codingAgentBroker.requestTurn({
+                orgId: this.config.orgId,
+                agentId: machine.id,
+                taskExecutionId: chatSession.taskExecutionId,
+                provider: this.provider,
+                prompt: this.prompt(chatSession, functions),
+                timeoutMs: TURN_TIMEOUT_MS,
+                signal: controller.signal,
+            });
             Object.assign(reply, this.parseReply(output, functions));
             return reply;
         } catch (error) {
@@ -72,30 +85,32 @@ export class SubscriptionService implements AIService {
         }
     }
 
-    private async verifyOwner(taskExecutionId: string): Promise<void> {
-        const owner = Configuration.PersonalUserId;
-        if (!owner) {
-            throw new Error("Set WORKFORCE_PERSONAL_USER_ID to the engine owner's user id to use subscription workers.");
+    /*
+     * The worker's machine, as long as its owner still may use it and the
+     * task is the owner's alone.
+     */
+    private async findMachine(taskExecutionId: string): Promise<CodingAgentDb> {
+        const machineId = this.config.variables?.machine;
+        const machine = isUuid(machineId) ? await CodingAgentDb.findOne({
+            where: {
+                id: machineId,
+                orgId: this.config.orgId,
+                pairingExpiresAt: null,
+            },
+        }) : null;
+        if (!machine || !(await CodingAgentAuthorizationHelper.ownerMayUse(machine))) {
+            throw new Error("Choose a registered machine to run this subscription worker.");
         }
-        const [members, participants] = await Promise.all([
-            OrgUserRelationDb.findAll({
-                where: {
-                    orgId: this.config.orgId,
-                },
-                attributes: ["userId"],
-            }),
-            TaskExecutionUserDb.findAll({
-                where: {
-                    taskExecutionId,
-                },
-                attributes: ["userId"],
-            }),
-        ]);
-        const ownOrganization = members.length > 0 && members.every((member) => member.userId === owner);
-        const ownTask = participants.length === 1 && participants[0].userId === owner;
-        if (!ownOrganization || !ownTask) {
-            throw new Error("Subscription inference requires the account owner's personal organization and task.");
+        const participants = await TaskExecutionUserDb.findAll({
+            where: {
+                taskExecutionId,
+            },
+            attributes: ["userId"],
+        });
+        if (participants.length !== 1 || participants[0].userId !== machine.userId) {
+            throw new Error("A subscription worker only works on tasks for the owner of its machine.");
         }
+        return machine;
     }
 
     /*

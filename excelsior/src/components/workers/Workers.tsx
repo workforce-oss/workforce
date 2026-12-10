@@ -24,6 +24,7 @@ const workersSelector = (state: WorkersState) => {
         workers: state.workers,
         credentials: state.credentials,
         skills: state.skills,
+        machines: state.machines,
         loaded: state.loaded,
         loadWorkers: state.loadWorkers,
         saveWorker: state.saveWorker,
@@ -37,7 +38,7 @@ type ModelGroup = {
     models: readonly string[];
 };
 
-// Subscription models run the provider's CLI that is signed in on the Workforce server.
+// Subscription models run the provider's CLI that is signed in on a registered machine.
 const subscriptionLabels: Record<keyof typeof subscriptionModels, string> = {
     "subscription-openai": "Codex (ChatGPT subscription)",
     "subscription-anthropic": "Claude Code (Claude subscription)",
@@ -51,7 +52,11 @@ const keyedModelGroups: ModelGroup[] = [
     { provider: "Groq", models: groqModels },
 ];
 
-const defaultModel = "subscription-openai";
+const subscriptionModel = "subscription-openai";
+// Someone without a registered machine needs an API key anyway.
+const defaultModel = (hasMachine: boolean): string => {
+    return hasMachine ? subscriptionModel : anthropicModels[0];
+};
 
 const isSubscription = (model: unknown): boolean => {
     return typeof model === "string" && model in subscriptionModels;
@@ -75,7 +80,7 @@ const workerSummary = (worker: WorkerConfig): string => {
     return modelLabel(worker.variables?.model) || "AI";
 };
 
-const newWorker = (orgId: string): WorkerConfig => {
+const newWorker = (orgId: string, hasMachine: boolean): WorkerConfig => {
     return {
         orgId,
         name: "",
@@ -84,14 +89,14 @@ const newWorker = (orgId: string): WorkerConfig => {
         wipLimit: 2,
         skills: [],
         variables: {
-            model: defaultModel,
+            model: defaultModel(hasMachine),
         },
     };
 };
 
 // Secrets live in credentials, so a worker carries only these settings.
 const settingNames: Record<string, string[]> = {
-    "ai-worker": ["model", "temperature", "max_tokens", "top_p"],
+    "ai-worker": ["model", "machine", "temperature", "max_tokens", "top_p"],
     "human-worker": ["user_id"],
 };
 
@@ -115,7 +120,7 @@ const uniqueName = (base: string, taken: string[]): string => {
 
 const WorkerFormComponent = (props: { orgId: string, userId: string, worker: WorkerConfig, first: boolean, onSaved: (worker: WorkerConfig) => void, onDeleted: () => void }) => {
     const { orgId, userId, first } = props;
-    const { credentials, skills, saveWorker, deleteWorker, createCredential } = workersStore(workersSelector, shallow);
+    const { credentials, skills, machines, saveWorker, deleteWorker, createCredential } = workersStore(workersSelector, shallow);
     const [draft, setDraft] = useState<WorkerConfig>(props.worker);
     const [skillText, setSkillText] = useState((props.worker.skills ?? []).join(", "));
     const [keyMode, setKeyMode] = useState<"saved" | "new">(props.worker.credential ? "saved" : "new");
@@ -130,6 +135,11 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
     const provider = providerFor(model);
     const savedKeys = credentials.map((credential) => credential.name);
     const editing = !!draft.id;
+    // A new subscription worker runs on the user's first machine unless they choose another.
+    const machine = (draft.variables?.machine as string | undefined) ?? (subscription ? machines[0]?.id : undefined);
+    // Another member may have given the worker their own machine; it stays unless changed.
+    const othersMachine = !!machine && !machines.some((m) => m.id === machine);
+    const machinesUrl = "?" + new URLSearchParams({ view: "coding", orgId }).toString();
 
     const update = (changes: Partial<WorkerConfig>) => {
         setNotice("");
@@ -144,7 +154,7 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
         if (type === "human-worker") {
             update({ type, credential: undefined, variables: { user_id: userId } });
         } else {
-            update({ type, variables: { model: defaultModel } });
+            update({ type, variables: { model: defaultModel(machines.length > 0) } });
         }
     };
 
@@ -160,7 +170,10 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
                 name: draft.name.trim(),
                 skills: skillText.split(",").map((skill) => skill.trim()).filter((skill) => skill),
             };
-            worker.variables = workerSettings(worker);
+            worker.variables = workerSettings({ ...worker, variables: { ...worker.variables, machine } });
+            if (!subscription) {
+                delete worker.variables.machine;
+            }
             if (!ai || subscription) {
                 worker.credential = undefined;
             } else if (keyMode === "new") {
@@ -203,6 +216,8 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
     };
 
     const needsKey = ai && !subscription && (keyMode === "new" ? !apiKey.trim() : !draft.credential);
+    const needsMachine = ai && subscription && !machine;
+    const cli = modelLabel(model).replace(/ \(.*\)$/, "");
 
     return (
         <form className={panelClass + " grid max-w-2xl gap-5"} onSubmit={submit}>
@@ -256,9 +271,24 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
                         </select>
                     </label>
                     {subscription ? (
-                        <p className={mutedClass}>
-                            Runs the {modelLabel(model).replace(/ \(.*\)$/, "")} CLI that is signed in on the machine running Workforce, using that subscription. Sign in to it there first.
-                        </p>
+                        machines.length > 0 || othersMachine ? (
+                            <label className={fieldClass}>
+                                Runs on
+                                <select value={machine ?? ""} onChange={(e) => setVariable("machine", e.target.value)} className={inputClass}>
+                                    {othersMachine && <option value={machine}>Another member’s machine</option>}
+                                    {machines.map((m) => <option key={m.id} value={m.id}>{m.name}{m.status === "online" ? "" : " (offline)"}</option>)}
+                                </select>
+                                <span className={mutedClass + " font-normal"}>
+                                    Each turn runs the {cli} CLI on this machine, signed in with your subscription. Sign in to {cli} there and keep <code>workforce-agent start</code> running.
+                                    {" "}It only works on tasks you start.
+                                </span>
+                            </label>
+                        ) : (
+                            <p className={mutedClass}>
+                                A subscription runs on a machine you registered, with the {cli} CLI signed in there.
+                                {" "}<a className={linkClass} href={machinesUrl}>Register a machine</a>, then come back to add this worker.
+                            </p>
+                        )
                     ) : (
                         <fieldset className="grid gap-2">
                             <legend className="mb-1 text-sm font-medium">{provider ?? "Provider"} API key</legend>
@@ -339,7 +369,7 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
 
             {error && <p role="alert" className={alertClass + " whitespace-pre-wrap text-sm"}>{error}</p>}
             <div className="flex flex-wrap items-center gap-3">
-                <button className={primaryButtonClass} disabled={busy || !draft.name.trim() || needsKey}>{editing ? "Save worker" : "Add worker"}</button>
+                <button className={primaryButtonClass} disabled={busy || !draft.name.trim() || needsKey || needsMachine}>{editing ? "Save worker" : "Add worker"}</button>
                 {notice && <span role="status" className="text-sm text-text-300">{notice}</span>}
                 {editing && (
                     <button type="button" className={buttonClass + " ml-auto text-sm text-danger-100"} disabled={busy} onClick={remove}>Delete worker</button>
@@ -355,7 +385,7 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
 export const WorkersComponent = () => {
     const { userId, error: sessionError, signIn } = sessionStore(sessionSelector, shallow);
     const loadOrgs = workspaceStore((state) => state.loadOrgs);
-    const { workers, loaded, loadWorkers } = workersStore(workersSelector, shallow);
+    const { workers, machines, loaded, loadWorkers } = workersStore(workersSelector, shallow);
     const [orgIds, setOrgIds] = useState<string[]>([]);
     const [orgId, setOrgId] = useState("");
     const [selected, setSelected] = useState<string>("");
@@ -441,7 +471,7 @@ export const WorkersComponent = () => {
                             key={shown}
                             orgId={orgId}
                             userId={userId}
-                            worker={worker ?? newWorker(orgId)}
+                            worker={worker ?? newWorker(orgId, machines.length > 0)}
                             first={!workers.length}
                             onSaved={(saved) => setSelected(saved.id ?? "")}
                             onDeleted={() => setSelected("")}

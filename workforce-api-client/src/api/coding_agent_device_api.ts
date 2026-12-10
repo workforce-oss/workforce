@@ -1,4 +1,4 @@
-import { CodingAgentRegistration, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunProgress } from "workforce-core/model";
+import { CodingAgentRegistration, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunProgress, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnFinish } from "workforce-core/model";
 import { RestApi, RestApiInstanceOptions } from "./base/rest_api.js";
 
 /**
@@ -38,5 +38,16 @@ export class CodingAgentDeviceAPI extends RestApi<CodingRun, string> {
 
     public async finish(runId: string, finish: CodingRunFinish): Promise<CodingRun> {
         return await this.call<CodingRun>({ method: "POST", subpath: `/runs/${runId}/finish`, body: finish });
+    }
+
+    /**
+     * Returns the next turn a subscription worker sent this machine, or undefined when there is none.
+     */
+    public async claimTurn(request: CodingTurnClaimRequest): Promise<CodingTurnClaim | undefined> {
+        return await this.call<CodingTurnClaim | undefined>({ method: "POST", subpath: "/turns/claim", body: request });
+    }
+
+    public async finishTurn(turnId: string, finish: CodingTurnFinish): Promise<void> {
+        await this.call<void>({ method: "POST", subpath: `/turns/${turnId}/finish`, body: finish });
     }
 }

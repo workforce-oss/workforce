@@ -30,3 +30,16 @@ test("reports no coding run when the server has none for the machine", async t =
     assert.equal(url.pathname, "/workforce-api/coding-agent/runs/claim");
     assert.equal(options.method, "POST");
 });
+
+test("reports no turn when no worker is waiting on the machine", async t => {
+    const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+    const { CodingAgentDeviceAPI } = await import("../dist/api/coding_agent_device_api.js");
+    const api = CodingAgentDeviceAPI.getInstance({ baseUrl: "https://workforce.example", accessToken: "device-token" });
+    assert.equal(await api.claimTurn({ connectionId: "c", providers: ["openai"] }), undefined);
+    await api.finishTurn("turn", { connectionId: "c", failed: false, output: "{}" });
+    const [claimUrl] = request.mock.calls[0].arguments;
+    const [finishUrl, finishOptions] = request.mock.calls[1].arguments;
+    assert.equal(claimUrl.pathname, "/workforce-api/coding-agent/turns/claim");
+    assert.equal(finishUrl.pathname, "/workforce-api/coding-agent/turns/turn/finish");
+    assert.equal(finishOptions.method, "POST");
+});

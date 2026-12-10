@@ -2,10 +2,10 @@ import { execFile } from "child_process";
 import { mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
+import { SubscriptionProvider } from "./ai_models.js";
 
-export const subscriptionProviders = ["google", "openai", "anthropic"] as const;
-
-export type SubscriptionProvider = typeof subscriptionProviders[number];
+export { subscriptionProviders } from "./ai_models.js";
+export type { SubscriptionProvider } from "./ai_models.js";
 
 const TIMEOUT_MS = 300_000;
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024;

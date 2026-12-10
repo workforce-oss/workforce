@@ -38,6 +38,28 @@ describe("ProviderHelper", () => {
         });
     });
 
+    describe("subscriptions", () => {
+        it("lists the subscriptions whose CLI is on PATH", async function () {
+            if (process.platform === "win32") {
+                this.skip();
+            }
+            const path = process.env.PATH;
+            process.env.PATH = "";
+            try {
+                expect(ProviderHelper.subscriptions()).to.deep.equal([]);
+            } finally {
+                process.env.PATH = path;
+            }
+            const fake = await installFakeProviders();
+            try {
+                process.env.PATH = fake.dir;
+                expect(ProviderHelper.subscriptions()).to.deep.equal(["openai", "anthropic"]);
+            } finally {
+                await fake.restore();
+            }
+        });
+    });
+
     describe("command", () => {
         it("rejects programs other than the providers", () => {
             expect(() => ProviderHelper.command("bash")).to.throw(/Choose/);

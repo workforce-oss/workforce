@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { access, chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 
@@ -40,8 +40,6 @@ const publicKey = join(directory, "public.pem");
 const workerId = await setting("worker-id", randomUUID());
 const password = await setting("login-password", randomBytes(24).toString("base64url"));
 
-// The coding agent installs its provider shims here.
-process.env.PATH = join(directory, "agent", "bin") + delimiter + process.env.PATH;
 Object.assign(process.env, {
     ENV_NAME: "personal",
     COMPONENT_NAME: "all",
@@ -75,7 +73,7 @@ Object.assign(process.env, {
 });
 
 const { ServerContext } = await import("../dist/context.js");
-const { CodingAgentBroker, CodingRunDb, FlowDb, OrgUserRelationDb, SubjectFactory, UserDb, WorkerDb, WorkRequestDb } = await import("workforce-core");
+const { CodingAgentBroker, CodingAgentDb, CodingRunDb, FlowDb, OrgUserRelationDb, SubjectFactory, UserDb, WorkerDb, WorkRequestDb } = await import("workforce-core");
 
 await new ServerContext(["all"]).init();
 
@@ -85,8 +83,6 @@ const membership = owner && await OrgUserRelationDb.findOne({ where: { userId: o
 if (!owner || !membership) {
     throw new Error("The personal engine's owner or organization is missing.");
 }
-// Subscription workers use the owner's own CLI logins, so only the owner may use them.
-process.env.WORKFORCE_PERSONAL_USER_ID = owner.id;
 const orgId = membership.orgId;
 
 if (!(await WorkerDb.findByPk(workerId))) {
@@ -94,7 +90,7 @@ if (!(await WorkerDb.findByPk(workerId))) {
         id: workerId,
         orgId,
         name: "Development coordinator",
-        description: "Coordinates work through the owner's local Codex CLI.",
+        description: "Coordinates work through the Codex CLI on the owner's machine.",
         type: "ai-worker",
         wipLimit: 2,
         variables: {
@@ -102,6 +98,19 @@ if (!(await WorkerDb.findByPk(workerId))) {
         },
     });
     await worker.save();
+}
+
+// The worker's turns run on the owner's machine, so it gets the first one registered.
+const worker = await WorkerDb.findByPk(workerId);
+const workerConfig = worker.toModel();
+let machine = workerConfig.variables?.machine;
+if (!machine) {
+    const registered = await CodingAgentDb.findOne({ where: { orgId, userId: owner.id, pairingExpiresAt: null }, order: [["createdAt", "ASC"]] });
+    if (registered) {
+        machine = registered.id;
+        worker.loadModel({ ...workerConfig, variables: { ...workerConfig.variables, machine } });
+        await worker.save();
+    }
 }
 
 const { flows } = YAML.parse(await readFile(flowsFile, "utf8"));
@@ -126,6 +135,9 @@ const development = await FlowDb.findOne({ where: { orgId, name: "Workforce Deve
 console.log(`Personal Excelsior: ${origin}/excelsior/`);
 console.log("Username: developer");
 console.log(`Password file: ${join(directory, "login-password")}`);
+if (!machine) {
+    console.log("Register this machine under Coding sessions in Excelsior, then restart the engine to run the Development coordinator on it.");
+}
 if (development) {
     // Pass this to workforce-agent start --auto-flow.
     console.log(`Workforce Development flow: ${development.id}`);

@@ -13,6 +13,10 @@ import { CodingAgentDb } from "../../src/coding_agent/db.coding_agent.js";
 import { CodingRunDb } from "../../src/coding_agent/db.coding_run.js";
 import { CodingAgent, CodingAgentPairing, CodingAgentRegistration, CodingPreferences, CodingRun, CodingRunClaim, CodingRunOutput } from "../../src/coding_agent/model.js";
 import { CodingRunManager } from "../../src/coding_agent/run_manager.js";
+import { CodingAgentBroker } from "../../src/coding_agent/broker.js";
+import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
+import { CodingTurnClaim } from "../../src/coding_agent/model.js";
+import { CodingTurnManager } from "../../src/coding_agent/turn_manager.js";
 import { UserDb } from "../../src/identity/db.user.js";
 import { OrgUserRelationDb } from "../../src/identity/db.org_user.js";
 import { ChannelDb } from "../../src/objects/channel/db.js";
@@ -267,6 +271,101 @@ describe("Coding agent API", () => {
             expect((completed.body as CodingRun).status).to.equal("completed");
             await request(app).post(`/orgs/${orgId}/coding-runs/${manual.id}/result`).set("Authorization", `Bearer ${jwt}`).send({ result: "Done" }).expect(200);
             await request(app).post(`/orgs/${orgId}/coding-runs/${manual.id}/result`).set("Authorization", `Bearer ${jwt}`).send({ result: "Changed" }).expect(409);
+        });
+    });
+
+    describe("turns", () => {
+        const queueTurn = (registration: CodingAgentRegistration, provider: "openai" | "anthropic" = "openai") => CodingTurnManager.create({
+            orgId,
+            agentId: registration.id,
+            taskExecutionId: execution.id,
+            provider,
+            prompt: "Reply with a greeting",
+        });
+
+        const claimTurn = (registration: CodingAgentRegistration, connectionId: string, providers: string[] = ["openai", "anthropic"]) => request(app)
+            .post("/coding-agent/turns/claim")
+            .set("Authorization", `Bearer ${registration.token}`)
+            .send({ connectionId, providers });
+
+        const answer = (registration: CodingAgentRegistration, turnId: string, connectionId: string, output = "{\"text\":\"Hello\"}") => request(app)
+            .post(`/coding-agent/turns/${turnId}/finish`)
+            .set("Authorization", `Bearer ${registration.token}`)
+            .send({ connectionId, failed: false, output });
+
+        it("gives the current connection its oldest turn for an installed CLI", async () => {
+            const registration = await register();
+            const connectionId = await connect(registration);
+            await claimTurn(registration, randomUUID()).expect(409);
+            await claimTurn(registration, connectionId).expect(204);
+
+            const claude = await queueTurn(registration, "anthropic");
+            const codex = await queueTurn(registration, "openai");
+            const claimed = await claimTurn(registration, connectionId, ["openai"]).expect(200);
+            expect((claimed.body as CodingTurnClaim).id).to.equal(codex.id);
+            expect((claimed.body as CodingTurnClaim).prompt).to.equal("Reply with a greeting");
+            await claimTurn(registration, connectionId, ["openai"]).expect(204);
+            const next = await claimTurn(registration, connectionId).expect(200);
+            expect((next.body as CodingTurnClaim).id).to.equal(claude.id);
+        });
+
+        it("gives another machine's turns to no one else", async () => {
+            const registration = await register();
+            const other = await register();
+            await queueTurn(registration);
+            await claimTurn(other, await connect(other)).expect(204);
+        });
+
+        it("accepts one answer from the claiming connection and deletes the turn", async () => {
+            const registration = await register();
+            const connectionId = await connect(registration);
+            const turn = await queueTurn(registration);
+            await claimTurn(registration, connectionId).expect(200);
+            await answer(registration, turn.id, randomUUID()).expect(404);
+
+            const events = await CodingAgentBroker.turnEvents("in-memory");
+            const outputs: string[] = [];
+            const subscription = events.subscribe((event) => {
+                if (event.type === "finished") {
+                    outputs.push(event.output);
+                }
+            });
+            await answer(registration, turn.id, connectionId).expect(204);
+            subscription.unsubscribe();
+            expect(outputs).to.deep.equal(["{\"text\":\"Hello\"}"]);
+            expect(await CodingTurnDb.count()).to.equal(0);
+            await answer(registration, turn.id, connectionId).expect(404);
+        });
+
+        it("queues a turn again when a new connection takes over", async () => {
+            const registration = await register();
+            const first = await connect(registration);
+            const turn = await queueTurn(registration);
+            await claimTurn(registration, first).expect(200);
+
+            await CodingAgentDb.update({ connectionId: null }, { where: { id: registration.id } });
+            const second = await connect(registration);
+            const reclaimed = await claimTurn(registration, second).expect(200);
+            expect((reclaimed.body as CodingTurnClaim).id).to.equal(turn.id);
+            await answer(registration, turn.id, first).expect(404);
+            await answer(registration, turn.id, second).expect(204);
+        });
+
+        it("withdraws a turn the machine does not answer in time", async () => {
+            const registration = await register();
+            const broker = await CodingAgentBroker.create({ mode: "in-memory" });
+            const error = await broker.requestTurn({
+                orgId,
+                agentId: registration.id,
+                taskExecutionId: execution.id,
+                provider: "openai",
+                prompt: "Reply with a greeting",
+                timeoutMs: 50,
+            }).then(() => undefined, (e: Error) => e);
+            await broker.destroy();
+            expect(error?.message).to.match(/did not answer in time/);
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(await CodingTurnDb.count()).to.equal(0);
         });
     });
 });

@@ -51,6 +51,11 @@ export const googleModels = [
     "gemini-3-flash-preview",
 ]
 
+// The subscriptions a registered machine can run turns with, named by provider.
+export const subscriptionProviders = ["google", "openai", "anthropic"] as const;
+
+export type SubscriptionProvider = typeof subscriptionProviders[number];
+
 export const subscriptionModels = {
     "subscription-google": "google",
     "subscription-openai": "openai",

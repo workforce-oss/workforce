@@ -10,6 +10,7 @@ jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
     WorkerAPI: { list: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     CredentialAPI: { list: jest.fn(), create: jest.fn() },
     SkillAPI: { list: jest.fn() },
+    CodingAgentAPI: { list: jest.fn() },
 } }));
 // Jest here can't resolve the package's "./model" export, so the test brings its own model lists.
 jest.mock("workforce-core/model", () => ({
@@ -25,13 +26,14 @@ jest.mock("workforce-ui-core", () => ({
 }));
 
 const api = WorkforceAPIClient;
-let host, root, workers;
+let host, root, workers, machines;
 
 beforeAll(() => {
     global.IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(() => {
     workers = [];
+    machines = [];
     api.UserAPI.get.mockResolvedValue({ id: "owner", relations: [{ orgId: "org", userId: "owner", role: "admin" }] });
     api.WorkerAPI.list.mockImplementation(async () => workers);
     api.WorkerAPI.create.mockImplementation(async (worker) => {
@@ -42,6 +44,7 @@ beforeEach(() => {
     api.CredentialAPI.list.mockResolvedValue([]);
     api.CredentialAPI.create.mockImplementation(async (credential) => ({ ...credential, id: "c1" }));
     api.SkillAPI.list.mockResolvedValue([{ orgId: "org", name: "research" }]);
+    api.CodingAgentAPI.list.mockImplementation(async () => machines);
     host = document.createElement("div");
     root = createRoot(host);
 });
@@ -57,8 +60,7 @@ const type = (selector, value) => {
         Simulate.change(input);
     });
 };
-const choose = (value) => {
-    const select = host.querySelector("select");
+const choose = (value, select = host.querySelector("select")) => {
     act(() => {
         select.value = value;
         Simulate.change(select);
@@ -87,15 +89,34 @@ test("a first worker with an API key stores the key as a credential and refers t
     expect(host.querySelector("nav[aria-label=Workers]").textContent).toContain("Writer");
 });
 
-test("a subscription worker saves without a credential", async () => {
+test("a subscription worker runs on one of the user's machines, without a credential", async () => {
+    machines = [
+        { id: "laptop", orgId: "org", userId: "owner", name: "Laptop", status: "online" },
+        { id: "desktop", orgId: "org", userId: "owner", name: "Desktop", status: "offline" },
+        { id: "pending", orgId: "org", userId: "owner", name: "New", status: "pairing" },
+    ];
     await render();
     type("input[placeholder='Research assistant']", "Coordinator");
     expect(host.querySelector("input[type=password]")).toBeNull();
+    const runsOn = host.querySelectorAll("select")[1];
+    expect([...runsOn.options].map((option) => option.textContent)).toEqual(["Laptop", "Desktop (offline)"]);
+    choose("desktop", runsOn);
     await submit();
     expect(api.CredentialAPI.create).not.toHaveBeenCalled();
     const [worker] = api.WorkerAPI.create.mock.calls[0];
     expect(worker.credential).toBeUndefined();
-    expect(worker.variables).toEqual({ model: "subscription-openai" });
+    expect(worker.variables).toEqual({ model: "subscription-openai", machine: "desktop" });
+});
+
+test("without a registered machine a subscription points to registering one", async () => {
+    await render();
+    // The default is an API-key model then.
+    expect(host.querySelector("select").value).toBe("claude-sonnet-4-6");
+    type("input[placeholder='Research assistant']", "Coordinator");
+    choose("subscription-openai");
+    const register = [...host.querySelectorAll("a")].find((link) => link.textContent === "Register a machine");
+    expect(register.getAttribute("href")).toBe("?view=coding&orgId=org");
+    expect(host.querySelector("form button:not([type=button])").disabled).toBe(true);
 });
 
 test("a person worker sends tasks to the signed-in user", async () => {

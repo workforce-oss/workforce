@@ -177,4 +177,5 @@ export { CodingAgentBroker } from "./coding_agent/broker.js";
 export { CodingAgentDb } from "./coding_agent/db.coding_agent.js";
 export { CodingPreferenceDb } from "./coding_agent/db.coding_preference.js";
 export { CodingRunDb } from "./coding_agent/db.coding_run.js";
+export { CodingTurnDb } from "./coding_agent/db.coding_turn.js";
 export { CodingAgentHelper } from "./coding_agent/helper.js";

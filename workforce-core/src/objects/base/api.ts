@@ -19,7 +19,7 @@ import { BaseConfig } from "./model.js";
  * These handlers are used by the API router to handle requests.
  */
 export function ModelRouter(type: ObjectType, routerOptions?: RouterOptions): Router {
-	const handlers = ModelHandlers(type, routerOptions?.authorizationOptions);
+	const handlers = ModelHandlers(type, routerOptions?.authorizationOptions, routerOptions?.validators);
 	handlers.update = handlers.create;
 	return CrudRouter(handlers, routerOptions?.additionalRoutes);
 }
@@ -38,7 +38,7 @@ export function CrudRouter(handlers: CrudHandlers, additionalHandlers?: ((router
 	return router;
 }
 
-export function ModelHandlers(type: ObjectType, authorizationOptions?: AuthorizationOptions): CrudHandlers {
+export function ModelHandlers(type: ObjectType, authorizationOptions?: AuthorizationOptions, validators?: RequestHandler[]): CrudHandlers {
 	return {
 		create: [
 			bodyParser.json({
@@ -46,6 +46,7 @@ export function ModelHandlers(type: ObjectType, authorizationOptions?: Authoriza
 			}),
 			AuthorizationHelper.withOrgRole(authorizationOptions?.routePermissions?.create ?? ["admin", "maintainer"]),
 			validateVariablesSchema(type),
+			...(validators ?? []),
 			async (req: express.Request, res: express.Response) => {
 				try {
 					const orgId = req.params.orgId;
@@ -225,6 +226,8 @@ export interface CrudHandlers {
 export interface RouterOptions {
 	additionalRoutes?: ((router: Router) => void)[];
 	authorizationOptions?: AuthorizationOptions;
+	// Run after the variables schema check on create and update.
+	validators?: RequestHandler[];
 }
 
 export interface AuthorizationOptions {

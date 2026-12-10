@@ -1,6 +1,7 @@
 import WebSocket from "ws";
 import { CodingRunner } from "./runner.js";
 import { Sessions, TerminalMessage } from "./sessions.js";
+import { TurnRunner } from "./turn_runner.js";
 
 const HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_PAYLOAD_BYTES = 256 * 1024;
@@ -19,6 +20,7 @@ export interface AgentConnectionOptions {
     workspace: string;
     sessions: Sessions;
     runner?: CodingRunner;
+    turns?: TurnRunner;
     // Called once the server has rejected the registration; the agent stops.
     onRejected: () => void;
     log?: (message: string) => void;
@@ -29,14 +31,15 @@ interface ServerMessage {
     message?: unknown;
     connectionId?: unknown;
     type?: unknown;
+    turnId?: unknown;
     peerId?: unknown;
     payload?: unknown;
 }
 
 /**
  * The machine's relay connection, /coding-agent/connect. It is the
- * machine's presence: terminal traffic arrives over it, and so does the
- * notice that a run is waiting. Reconnects with backoff until stopped.
+ * machine's presence: terminal traffic arrives over it, and so do the
+ * notices that a run or a worker's turn is waiting. Reconnects with backoff until stopped.
  */
 export class AgentConnection {
     private readonly log: (message: string) => void;
@@ -73,7 +76,7 @@ export class AgentConnection {
     }
 
     connect(): void {
-        const { server, token, workspace, sessions, runner } = this.options;
+        const { server, token, workspace, sessions, runner, turns } = this.options;
         const socket = new WebSocket(AgentConnection.socketUrl(server), {
             handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
             maxPayload: MAX_PAYLOAD_BYTES,
@@ -108,6 +111,7 @@ export class AgentConnection {
                     this.reconnectDelay = MIN_RECONNECT_DELAY_MS;
                     this.log(`Connected · ${workspace}`);
                     runner?.connected(message.connectionId);
+                    turns?.connected(message.connectionId);
                 } else {
                     // The server closes the socket after a failed handshake.
                     this.log(`Workforce refused the connection: ${String(message.message)}`);
@@ -116,6 +120,14 @@ export class AgentConnection {
             }
             if (message.type === "run-available") {
                 runner?.wake();
+                return;
+            }
+            if (message.type === "turn-available") {
+                turns?.wake();
+                return;
+            }
+            if (message.type === "turn-cancelled" && typeof message.turnId === "string") {
+                turns?.cancel(message.turnId);
                 return;
             }
             if (typeof message.peerId === "string" && message.payload && typeof message.payload === "object") {
@@ -130,6 +142,7 @@ export class AgentConnection {
         socket.on("close", (code) => {
             clearInterval(watchdog);
             runner?.disconnected();
+            turns?.disconnected();
             sessions.detach();
             if (this.stopping) {
                 return;

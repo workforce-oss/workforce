@@ -5,6 +5,7 @@ import { ProviderHelper } from "../provider.js";
 import { RegistrationFile } from "../registration.js";
 import { CodingRunner } from "../runner.js";
 import { Sessions } from "../sessions.js";
+import { TurnRunner } from "../turn_runner.js";
 import { BuildProfile } from "../verified_job.js";
 
 const flowId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -19,7 +20,8 @@ export interface StartOptions {
 }
 
 /**
- * Connects the registered machine: serves interactive terminals and, with
+ * Connects the registered machine: serves interactive terminals, answers
+ * the turns of subscription workers that use this machine and, with
  * --auto-flow, runs the workflow's automatic coding runs.
  */
 export async function start(options: StartOptions): Promise<void> {
@@ -65,12 +67,23 @@ export async function start(options: StartOptions): Promise<void> {
         await runner.resume();
     }
 
+    const subscriptions = ProviderHelper.subscriptions();
+    if (subscriptions.length > 0) {
+        console.error(`Answering subscription workers with: ${subscriptions.join(", ")}`);
+    } else {
+        console.error("Install codex, claude or agy to answer subscription workers on this machine.");
+    }
+    const turns = new TurnRunner({
+        api: DeviceAPI.forServer(server, token),
+    });
+
     let connection: AgentConnection | undefined = undefined;
     const sessions = new Sessions(workspace, (peerId, payload) => connection?.send(peerId, payload));
     const stop = () => {
         connection?.close();
         sessions.close();
         runner?.stop().catch((error: Error) => console.error(`start() error=${error.message}`));
+        turns.stop().catch((error: Error) => console.error(`start() error=${error.message}`));
     };
     connection = new AgentConnection({
         server,
@@ -78,6 +91,7 @@ export async function start(options: StartOptions): Promise<void> {
         workspace,
         sessions,
         runner,
+        turns,
         onRejected: () => {
             process.exitCode = 1;
             stop();
