@@ -70,20 +70,13 @@ export async function start(options: StartOptions): Promise<void> {
         await runner.resume();
     }
 
-    const subscriptions = ProviderHelper.subscriptions();
-    if (subscriptions.length > 0) {
-        console.error(`Answering subscription workers with: ${subscriptions.join(", ")}`);
-    } else {
-        console.error("Install codex, claude or agy to answer subscription workers on this machine.");
+    for (const line of HarnessHelper.subscriptionStatus()) {
+        console.error(line);
     }
     const turns = new TurnRunner({
         api: DeviceAPI.forServer(server, token),
     });
 
-    const harnesses = HarnessHelper.installed();
-    if (harnesses.length > 0) {
-        console.error(`Running worker sessions with: ${harnesses.join(", ")}`);
-    }
 
     let connection: AgentConnection | undefined = undefined;
     const harnessSessions = new HarnessSessions({

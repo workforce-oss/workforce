@@ -1,4 +1,4 @@
-import { Harness, harnesses } from "workforce-core/model";
+import { Harness, harnesses, subscriptionHarnesses, subscriptionModels } from "workforce-core/model";
 import { ProviderHelper } from "./provider.js";
 
 // Long Workforce functions (subtasks, coding runs) hold an MCP call open this long.
@@ -27,6 +27,30 @@ const programs: Record<Harness, string> = {
     opencode: "opencode",
 };
 
+// Where to get each harness's ACP program.
+const packages: Record<Harness, string> = {
+    claude: "@agentclientprotocol/claude-agent-acp",
+    codex: "@agentclientprotocol/codex-acp",
+    opencode: "opencode-ai",
+};
+
+const harnessNames: Record<Harness, string> = {
+    claude: "Claude Code",
+    codex: "Codex",
+    opencode: "opencode",
+};
+
+const subscriptionNames: Record<keyof typeof subscriptionModels, string> = {
+    "subscription-anthropic": "Claude subscription",
+    "subscription-openai": "ChatGPT subscription",
+    "subscription-google": "Google subscription",
+};
+
+// The CLI that answers a turn-by-turn subscription.
+const turnCommands: Record<string, string> = {
+    "subscription-google": "agy",
+};
+
 /**
  * How to start each harness so that a Workforce session gets only the task's
  * MCP server, without the user's own skills, plugins and MCP servers.
@@ -36,9 +60,24 @@ export class HarnessHelper {
         return harnesses.includes(value as Harness);
     }
 
-    // The harnesses whose ACP program is installed on this machine.
-    static installed(): Harness[] {
-        return harnesses.filter((harness) => ProviderHelper.findOnPath(programs[harness]) !== undefined);
+    /**
+     * One line per subscription: how this machine runs that subscription's
+     * workers, or what to install so it can.
+     */
+    static subscriptionStatus(): string[] {
+        return (Object.keys(subscriptionNames) as (keyof typeof subscriptionModels)[]).map((model) => {
+            const name = subscriptionNames[model];
+            const harness = subscriptionHarnesses[model];
+            if (harness) {
+                return ProviderHelper.findOnPath(programs[harness])
+                    ? `${name}: ${harnessNames[harness]} sessions (${programs[harness]})`
+                    : `${name}: not available, install ${packages[harness]}`;
+            }
+            const command = turnCommands[model];
+            return ProviderHelper.findOnPath(command)
+                ? `${name}: answered turn by turn (${command})`
+                : `${name}: not available, install ${command}`;
+        });
     }
 
     static launch(harness: Harness, mcp: WorkforceMcp): HarnessLaunch {

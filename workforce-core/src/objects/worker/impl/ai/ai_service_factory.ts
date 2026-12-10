@@ -1,5 +1,5 @@
 import { WorkerConfig } from "../../model.js";
-import { anthropicModels, googleModels, groqModels, subscriptionModels, mockModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
+import { anthropicModels, googleModels, groqModels, subscriptionHarnesses, subscriptionModels, mockModels, openAIModels, openAIRealtimeModels } from "./ai_models.js";
 import { AIService } from "./ai_service.js";
 import { AnthropicAIService } from "./anthropic_service.js";
 import { GoogleAIService } from "./google_service.js";
@@ -9,13 +9,6 @@ import { OpenAIService } from "./openai_service.js";
 
 import { SubscriptionService } from "./subscription_service.js";
 import { HarnessSessionService } from "./harness_session_service.js";
-import { Harness } from "../../../../coding_agent/model.js";
-
-// Subscriptions whose CLI runs as a harness session on the worker's machine. The others answer turn by turn.
-const subscriptionHarnesses: Partial<Record<keyof typeof subscriptionModels, Harness>> = {
-    "subscription-anthropic": "claude",
-    "subscription-openai": "codex",
-};
 
 export class AIServiceFactory {
     static create(config: WorkerConfig): AIService {

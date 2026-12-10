@@ -61,3 +61,9 @@ export const subscriptionModels = {
     "subscription-openai": "openai",
     "subscription-anthropic": "anthropic",
 } as const;
+
+// Subscriptions whose CLI runs each task as a harness session on the worker's machine. The others answer turn by turn.
+export const subscriptionHarnesses: Partial<Record<keyof typeof subscriptionModels, "claude" | "codex">> = {
+    "subscription-anthropic": "claude",
+    "subscription-openai": "codex",
+};
