@@ -66,6 +66,8 @@ A coding tool can name a build profile that must pass before each push. Profiles
 
 The command runs in the task's worktree, which starts without installed dependencies: a profile for a Node.js project usually installs them first, for example `["sh", "-c", "yarn install --frozen-lockfile --prefer-offline && npm run build"]`. A failed build stops the push and reports the end of its output; it may run for up to 30 minutes. A registration written before repositories, with a top-level `buildProfiles`, is read as its workspace's checkout with those profiles; their old `branch` and `publish` fields are ignored.
 
+See also [Coding Tool](../docs/CODING_TOOL.md).
+
 ## Protocol
 
 The agent talks to the server through `CodingAgentDeviceAPI` (`workforce-api-client`) and one WebSocket:
