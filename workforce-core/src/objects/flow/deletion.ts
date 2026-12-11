@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 import { Logger } from "../../logging/logger.js";
 import { BrokerManager } from "../../manager/broker_manager.js";
 import { WebhookRouteManager } from "../../manager/webhook_route_manager.js";
@@ -66,28 +66,59 @@ export class FlowDeletion {
 
     static async delete(flow: FlowDb): Promise<void> {
         const objects = await this.objects(flow);
+        const executions = await this.deleteObjects(flow.orgId, flow.sequelize, objects);
+        await flow.destroy();
+        this.logger.info(`delete() flowId=${flow.id} taskExecutions=${executions}`);
+    }
+
+    /**
+     * Deletes objects an update removed from a flow, with their history, as
+     * delete() does for a whole flow. Without it a removed object that has
+     * history can't be deleted.
+     */
+    static async deleteRemoved(orgId: string, sequelize: Sequelize, removed: BaseModel[]): Promise<void> {
+        if (removed.length === 0) {
+            return;
+        }
+        const objects: FlowObjects = {
+            tasks: removed.filter((object): object is TaskDb => object instanceof TaskDb),
+            channels: removed.filter((object): object is ChannelDb => object instanceof ChannelDb),
+            tools: removed.filter((object): object is ToolDb => object instanceof ToolDb),
+            resources: removed.filter((object): object is ResourceDb => object instanceof ResourceDb),
+            trackers: removed.filter((object): object is TrackerDb => object instanceof TrackerDb),
+            documentation: removed.filter((object): object is DocumentationDb => object instanceof DocumentationDb),
+        };
+        const executions = await this.deleteObjects(orgId, sequelize, objects);
+        this.logger.info(`deleteRemoved() orgId=${orgId} objects=${removed.length} taskExecutions=${executions}`);
+    }
+
+    /**
+     * Cancels the objects' running tasks, deletes their history, then the
+     * objects. Returns how many task executions went.
+     */
+    private static async deleteObjects(orgId: string, sequelize: Sequelize, objects: FlowObjects): Promise<number> {
         const executions = await this.executions(objects);
         for (const execution of executions) {
             if (execution.status === "started") {
                 try {
                     BrokerManager.workerBroker.removeTaskExecution(execution.id);
                 } catch (error) {
-                    this.logger.warn(`delete() flowId=${flow.id} taskExecutionId=${execution.id} couldn't cancel: ${(error as Error).message}`);
+                    this.logger.warn(`deleteObjects() taskExecutionId=${execution.id} couldn't cancel: ${(error as Error).message}`);
                 }
             }
         }
-        // Executions' webhook routes go too; a failure here doesn't keep the flow.
+        // Executions' webhook routes go too; a failure here doesn't keep the objects.
         try {
             const routes = await WebhookRouteManager.getInstance();
-            executions.forEach((execution) => routes.removeRoutesByTaskExecutionId(flow.orgId, execution.id));
+            executions.forEach((execution) => routes.removeRoutesByTaskExecutionId(orgId, execution.id));
         } catch (error) {
-            this.logger.warn(`delete() flowId=${flow.id} couldn't remove task routes: ${(error as Error).message}`);
+            this.logger.warn(`deleteObjects() orgId=${orgId} couldn't remove task routes: ${(error as Error).message}`);
         }
 
         // History first, in one transaction: nothing in it is an object the engine runs.
         const ids = (list: { id: string }[]) => list.map((item) => item.id);
         const executionIds = ids(executions);
-        await flow.sequelize.transaction(async (transaction) => {
+        await sequelize.transaction(async (transaction) => {
             await TaskExecutionUserDb.destroy({ where: { taskExecutionId: { [Op.in]: executionIds } }, transaction });
             // The database cascades to each execution's work requests, chats, sessions, tool states and workspaces.
             await TaskExecutionDb.destroy({ where: { id: { [Op.in]: executionIds } }, transaction });
@@ -99,13 +130,12 @@ export class FlowDeletion {
             await TicketRequestDb.destroy({ where: { trackerId: { [Op.in]: ids(objects.trackers) } }, transaction });
         });
 
-        // Then the objects, each through its model so the engine is told to drop it, and the flow.
+        // Then the objects, each through its model so the engine is told to drop it.
         const all: BaseModel[] = [...objects.tasks, ...objects.tools, ...objects.resources, ...objects.trackers, ...objects.documentation, ...objects.channels];
         for (const object of all) {
             await object.destroy();
         }
-        await flow.destroy();
-        this.logger.info(`delete() flowId=${flow.id} objects=${all.length} taskExecutions=${executionIds.length}`);
+        return executionIds.length;
     }
 
     private static async objects(flow: FlowDb): Promise<FlowObjects> {

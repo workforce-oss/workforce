@@ -1,6 +1,7 @@
 import { UUID } from "sequelize";
 import { BelongsTo, Column, ForeignKey, HasMany, HasOne, Table } from "sequelize-typescript";
 import { BaseModel } from "../base/db.js";
+import { ObjectType } from "../base/factory/types.js";
 import { CredentialDb } from "../credential/db.js";
 import { FlowDb } from "../flow/db.js";
 import { ToolRequestDb } from "./db.tool_request.js";
@@ -45,6 +46,10 @@ export class ToolDb extends BaseModel {
         allowNull: true,
     })
     declare channelId?: string | null;
+
+    protected objectType(): ObjectType {
+        return "tool";
+    }
 
     public toModel(): ToolConfig {
         const base = super.toModel();

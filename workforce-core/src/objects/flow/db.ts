@@ -19,6 +19,7 @@ import { mapDocumentationIdsToNames, mapDocumentationNamesToIds } from "./db.doc
 import { mapSubtaskNamesToIds, mapTaskIdsToNames, mapTaskNamesToIds } from "./db.task.js";
 import { FlowConfig } from "./model.js";
 import { mapToolIdsToNames, mapToolNamesToIds } from "./db.tool.js";
+import { FlowDeletion } from "./deletion.js";
 import { ToolConfig } from "../tool/model.js";
 import { OrgDb } from "../../identity/db.org.js";
 import { SpaceDb } from "../../identity/db.space.js";
@@ -263,10 +264,8 @@ export class FlowDb extends Model<BaseModelAttributes, BaseModelCreationAttribut
 					matchedModel.loadModel({ ...modelConfig, flowId: this.id, orgId: this.orgId });
 				}
 			}
-			//delete models
-			for (const model of modelsToDelete) {
-				await model.destroy();
-			}
+			//delete models, with their history
+			await FlowDeletion.deleteRemoved(this.orgId, this.sequelize, modelsToDelete);
 			//new models
 			const newModelConfigs = models.filter((c) => !foundModels.find((ch) => ch.name === c.name || (ch.id && ch.id === c.id)));
 			const newModels = newModelConfigs.map((c) =>

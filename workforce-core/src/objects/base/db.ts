@@ -5,7 +5,7 @@ import { OutboxManager } from "../../manager/outbox_manager.js";
 import { jsonParse, jsonStringify } from "../../util/json.js";
 import { BaseConfig } from "./model.js";
 import { Outbox } from "./outbox.js";
-import { objectSubtypes, ObjectSubtype } from "./factory/types.js";
+import { objectSubtypes, ObjectSubtype, ObjectType } from "./factory/types.js";
 import { Logger } from "../../logging/logger.js";
 import { OrgDb } from "../../identity/db.org.js";
 import { SpaceDb } from "../../identity/db.space.js";
@@ -134,11 +134,19 @@ export class BaseModel extends Model<BaseModelAttributes, BaseModelCreationAttri
         return this;
     }
 
+    /**
+     * The object type outbox events carry. A subclass whose subtypes can be
+     * retired names it, so its rows of a retired subtype can still be deleted.
+     */
+    protected objectType(): ObjectType {
+        return ConfigFactory.getTypeForSubtype(this.type as ObjectSubtype);
+    }
+
     public async save(options?: SaveOptions<BaseModelAttributes>): Promise<this> {
         const t = await this.sequelize?.transaction(async (t) => {
             Logger.getInstance(`baseModel`).info(`Saving object: ${jsonStringify(this)}`);
             const original = await super.save({ transaction: t, ...options });
-            const type = ConfigFactory.getTypeForSubtype(this.type as ObjectSubtype);
+            const type = this.objectType();
             const outbox = await Outbox.create({
                 type,
                 objectId: this.id,
@@ -161,7 +169,7 @@ export class BaseModel extends Model<BaseModelAttributes, BaseModelCreationAttri
     public async destroy(options?: InstanceDestroyOptions): Promise<void> {
         await this.sequelize?.transaction(async (t) => {
             await super.destroy({ transaction: t, ...options });
-            const type = ConfigFactory.getTypeForSubtype(this.type as ObjectSubtype);
+            const type = this.objectType();
             const outbox = await Outbox.create({
                 type,
                 objectId: this.id,

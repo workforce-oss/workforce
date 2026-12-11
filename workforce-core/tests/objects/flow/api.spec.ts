@@ -19,6 +19,7 @@ import { ResourceDb } from "../../../src/objects/resource/db.js";
 import { TaskExecutionDb } from "../../../src/objects/task/db.task_execution.js";
 import { TaskExecutionUserDb } from "../../../src/objects/task/db.task_execution_users.js";
 import { TaskDb } from "../../../src/objects/task/db.js";
+import { ToolStateDb } from "../../../src/objects/tool/db.state.js";
 import { ToolRequestDb } from "../../../src/objects/tool/db.tool_request.js";
 import { ToolDb } from "../../../src/objects/tool/db.js";
 import { createJwt, issuerHandlers } from "../../helpers/jwt.js";
@@ -331,6 +332,57 @@ describe("Flow API", () => {
 
 			updatedFlowConfig.id = flowDb.id;
 			expect(retrievedFlowConfig).to.deep.equalInAnyOrder(updatedFlowConfig);
+		});
+		it("deletes the objects an update removes, with their history", async () => {
+			const flowDb = await new FlowDb().loadModel(basicConfig());
+			await flowDb.save();
+			const tool = await new ToolDb().loadModel({ ...createBasicToolConfig(orgId, flowDb.id), flowId: flowDb.id });
+			await tool.save();
+			const kept = (await TaskDb.findOne({ where: { flowId: flowDb.id, name: "test-input-task" } }))!;
+			const removed = (await TaskDb.findOne({ where: { flowId: flowDb.id, name: "test-input-task2" } }))!;
+			const [channel] = await ChannelDb.findAll({ where: { flowId: flowDb.id } });
+			const [resource] = await ResourceDb.findAll({ where: { flowId: flowDb.id } });
+			const keptExecution = await createTaskExecution(orgId, kept.id);
+			const removedExecution = await createTaskExecution(orgId, removed.id);
+			await ChannelMessageDb.create({ channelId: channel.id, taskExecutionId: keptExecution.id });
+			await ToolRequestDb.create({ toolId: tool.id, taskExecutionId: keptExecution.id, status: "complete" });
+			await ToolStateDb.create({ toolId: tool.id, taskExecutionId: keptExecution.id });
+			await ResourceVersionDb.create({ resourceId: resource.id, timestamp: Date.now() });
+
+			const updated = basicConfig();
+			updated.resources = [];
+			updated.tasks = [{ ...updated.tasks![0], subtasks: [] }];
+			await request(app)
+				.put(`/orgs/${orgId}/flows/${flowDb.id}`)
+				.set("Authorization", `Bearer ${jwt}`)
+				.send(updated)
+				.expect(200);
+
+			expect(await ToolDb.findByPk(tool.id)).to.equal(null);
+			expect(await ToolRequestDb.count()).to.equal(0);
+			expect(await ToolStateDb.count()).to.equal(0);
+			expect(await ResourceDb.findByPk(resource.id)).to.equal(null);
+			expect(await ResourceVersionDb.count()).to.equal(0);
+			expect(await TaskDb.findByPk(removed.id)).to.equal(null);
+			expect(await TaskExecutionDb.findByPk(removedExecution.id)).to.equal(null);
+			expect(await TaskExecutionDb.findByPk(keptExecution.id)).to.not.equal(null);
+			expect(await ChannelMessageDb.count({ where: { channelId: channel.id } })).to.equal(1);
+		});
+		it("deletes a removed tool whose type has been retired", async () => {
+			const flowDb = await new FlowDb().loadModel(basicConfig());
+			await flowDb.save();
+			const tool = await new ToolDb().loadModel({ ...createBasicToolConfig(orgId, flowDb.id), flowId: flowDb.id });
+			await tool.save();
+			// A row saved before its type was retired.
+			await ToolDb.update({ type: "retired-tool" }, { where: { id: tool.id }, validate: false });
+
+			await request(app)
+				.put(`/orgs/${orgId}/flows/${flowDb.id}`)
+				.set("Authorization", `Bearer ${jwt}`)
+				.send(basicConfig())
+				.expect(200);
+
+			expect(await ToolDb.findByPk(tool.id)).to.equal(null);
 		});
 		it("should not update a flow for a different org", async () => {
 			const otherOrgId = randomUUID();
