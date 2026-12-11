@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { Subscription } from "rxjs";
 import { GitBroker } from "../../../../git/broker.js";
 import { GitRepositoryDb } from "../../../../git/db.git_repository.js";
-import { GitDiff, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType } from "../../../../git/model.js";
+import { GitCheckRun, GitDiff, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType } from "../../../../git/model.js";
 import { Logger } from "../../../../logging/logger.js";
 import { FunctionParameters } from "../../../../util/openapi.js";
 import { snakeify } from "../../../../util/snake.js";
@@ -12,10 +12,14 @@ import { ResourceConfig, ResourceObject, ResourceVersion, WriteRequest } from ".
 import { gitActorFor } from "../git_repo/git_actor.js";
 import { GitPullRequestResourceMetadata } from "./git_pull_request_resource_metadata.js";
 
-// The pull request activity that is news for a task: something to review or answer.
-const newsTypes: GitPullRequestEventType[] = ["opened", "reopened", "updated", "commented", "reviewed"];
+// The pull request activity that is news for a task: something to review, answer or fix.
+const newsTypes: GitPullRequestEventType[] = ["opened", "reopened", "updated", "commented", "reviewed", "check_failed"];
 // A pull request shown to a worker is cut to this length.
 const MAX_CONTENT_LENGTH = 60_000;
+// And the end of each failed check's output it shows to this.
+const MAX_CHECK_OUTPUT_LENGTH = 8_000;
+
+type PullRequestRead = GitPullRequestDetail & { diff?: GitDiff, failedChecks?: GitCheckRun[] };
 
 /**
  * Pull requests of a Workforce repository. Opening, updating, commenting on
@@ -83,7 +87,7 @@ export class GitPullRequestResource extends Resource {
 
     async fetchObject(resourceVersion: ResourceVersion): Promise<ResourceObject> {
         const number = Number(resourceVersion.metadata?.pullRequestId ?? resourceVersion.objectNames?.[0]);
-        const pullRequest = await GitBroker.call<GitPullRequestDetail & { diff?: GitDiff }>({
+        const pullRequest = await GitBroker.call<PullRequestRead>({
             op: "readPullRequest",
             orgId: this.config.orgId,
             repository: this.repositoryName,
@@ -97,8 +101,8 @@ export class GitPullRequestResource extends Resource {
         };
     }
 
-    // The pull request as a worker reads it: what it is, the conversation, then the changes.
-    private describe(pullRequest: GitPullRequestDetail & { diff?: GitDiff }): string {
+    // The pull request as a worker reads it: what it is, its checks, the conversation, then the changes.
+    private describe(pullRequest: PullRequestRead): string {
         const lines = [
             `Pull request #${pullRequest.number} in ${this.repositoryName}: ${pullRequest.title}`,
             `Status: ${pullRequest.status}`,
@@ -109,6 +113,17 @@ export class GitPullRequestResource extends Resource {
             lines.push(pullRequest.mergeability.mergeable
                 ? "It merges cleanly."
                 : `It can't merge yet: ${pullRequest.mergeability.reason ?? `conflicts in ${(pullRequest.mergeability.conflicts ?? []).join(", ")}`}.`);
+        }
+        const requiredChecks = pullRequest.mergeability?.requiredChecks ?? [];
+        if (requiredChecks.length) {
+            lines.push(`Required checks: ${requiredChecks.map((check) => `${check.job} ${check.status ?? "not run"}`).join(", ")}`);
+        }
+        for (const run of pullRequest.failedChecks ?? []) {
+            lines.push("", `Check ${run.job} ${run.status} on ${run.commit.slice(0, 10)}${run.exitCode !== undefined ? ` with exit code ${run.exitCode}` : ""}${run.error ? `: ${run.error}` : ""}`);
+            if (run.output) {
+                const output = run.output.length > MAX_CHECK_OUTPUT_LENGTH ? run.output.slice(-MAX_CHECK_OUTPUT_LENGTH) : run.output;
+                lines.push("The end of its output:", output);
+            }
         }
         lines.push("", "Description:", pullRequest.body ?? "(none)");
         if (pullRequest.reviews.length) {

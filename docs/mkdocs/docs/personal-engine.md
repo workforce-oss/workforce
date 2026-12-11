@@ -76,7 +76,7 @@ Git asks for a password: create a personal access token on the **Repositories** 
 
 ## Deploy merged work
 
-The repository's `.workforce/ci.yaml` builds each pull request into `v2` with the `workforce` profile, and deploys `v2` to the engine with the `deploy-personal` profile whenever it changes ([native CI](https://github.com/workforce-oss/workforce/blob/v2/docs/NATIVE_CI.md)). The engine must run as a service. Add the profile to the `workforce` checkout in `~/.workforce-agent/config.json`:
+The repository's `.workforce/ci.yaml` builds each pull request into `v2` with the `workforce` profile, and a pull request merges only once that build has passed on its latest commit. It also deploys `v2` to the engine with the `deploy-personal` profile whenever it changes ([native CI](https://github.com/workforce-oss/workforce/blob/v2/docs/NATIVE_CI.md)). The engine must run as a service. Add the profile to the `workforce` checkout in `~/.workforce-agent/config.json`:
 
 ```json
 "deploy-personal": { "command": ["node", "workforce-server/scripts/deploy-personal.mjs"] }

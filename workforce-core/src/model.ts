@@ -8,7 +8,7 @@ export { VariableSchemaValidationError } from "./objects/base/variables_schema_m
 export {validateFlowSchema} from "./objects/flow/validation.js";
 
 export type {UserAccessToken, UserAccessTokenCreated, UserAccessTokenRequest, WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser} from "./identity/model.js";
-export type { GitBranch, GitCheckRun, GitCheckRunEvent, GitCheckRunStatus, GitCheckRunTrigger, GitCiJob, GitDiff, GitDiffFile, GitDiffFileStatus, GitMergeability, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitPushEvent, GitRefUpdate, GitRepository, GitRepositoryRequest, GitReviewState } from "./git/model.js";
+export type { GitBranch, GitCheckRun, GitCheckRunEvent, GitCheckRunStatus, GitCheckRunTrigger, GitCiJob, GitDiff, GitDiffFile, GitDiffFileStatus, GitMergeability, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitPushEvent, GitRefUpdate, GitRepository, GitRepositoryRequest, GitRequiredCheck, GitReviewState } from "./git/model.js";
 
 export { BaseConfig, ToolCall } from "./objects/base/model.js";
 

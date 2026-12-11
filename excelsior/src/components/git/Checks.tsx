@@ -102,9 +102,10 @@ const RunComponent = (props: { run: GitCheckRun, canWrite: boolean, onRerun: () 
 
 /**
  * A repository's check runs: a pull request's, those of one commit, or the
- * newest. Opening one shows the end of its output.
+ * newest. Opening one shows the end of its output. required names the jobs
+ * a pull request must pass to merge; onRefresh reloads what they gate.
  */
-export const ChecksComponent = (props: { orgId: string, repository: GitRepository, title: string, query: ChecksQuery, commit?: string, canWrite: boolean, empty: string }) => {
+export const ChecksComponent = (props: { orgId: string, repository: GitRepository, title: string, query: ChecksQuery, commit?: string, canWrite: boolean, empty: string, required?: string[], onRefresh?: () => void }) => {
     const { orgId, repository, query, commit, canWrite } = props;
     const { runs, opened, loadRuns, openRun, closeRun, rerun, cancel } = checksStore(checksSelector, shallow);
     const [error, setError] = useState("");
@@ -122,6 +123,7 @@ export const ChecksComponent = (props: { orgId: string, repository: GitRepositor
         if (opened) {
             openRun(orgId, repository.id, opened.id).catch((e) => setError(reason(e)));
         }
+        props.onRefresh?.();
     };
     const shown = commit ? runs.filter((run) => run.commit === commit) : runs;
 
@@ -148,6 +150,7 @@ export const ChecksComponent = (props: { orgId: string, repository: GitRepositor
                             <button type="button" className="flex w-full flex-wrap items-center gap-x-2 rounded-md px-2 py-1.5 text-left hover:bg-bg-200" onClick={() => openRun(orgId, repository.id, run.id).catch((e) => setError(reason(e)))}>
                                 <span className={statusBadge(run.status)}>{statusLabels[run.status]}</span>
                                 <span className="font-medium">{run.job}</span>
+                                {props.required?.includes(run.job) && <span className={mutedClass + " text-xs"}>required</span>}
                                 <span className={mutedClass + " text-xs"}>{where(run)}</span>
                                 <span className={mutedClass + " ml-auto text-xs"}>{timing(run)}</span>
                             </button>

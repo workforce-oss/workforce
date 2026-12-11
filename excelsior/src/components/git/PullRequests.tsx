@@ -253,6 +253,8 @@ const PullRequestComponent = (props: { orgId: string, repository: GitRepository,
                 commit={current.sourceCommit}
                 canWrite={canWrite}
                 empty="No checks on this version. The repository's .workforce/ci.yaml names the jobs pull requests run."
+                required={mergeability?.requiredChecks?.map((check) => check.job)}
+                onRefresh={() => loadPullRequest(orgId, repository.id, number).catch((e) => setError(reason(e)))}
             />
 
             <section className={panelClass + " space-y-3"}>

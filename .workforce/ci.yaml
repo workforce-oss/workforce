@@ -1,11 +1,12 @@
 # Jobs Workforce runs for this repository on machines that have its build
 # profiles. See docs/NATIVE_CI.md.
 jobs:
-  # Pull requests into v2 must build.
+  # Pull requests into v2 must build before they merge.
   build:
     on:
       pull_request: [v2]
     profile: workforce
+    required: true
   # What reaches v2 runs on the owner's personal engine. The deploy builds it,
   # and rolls back if the engine doesn't come up.
   deploy:

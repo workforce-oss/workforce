@@ -17,6 +17,7 @@ const branchPattern = /^[A-Za-z0-9*][A-Za-z0-9._/*-]{0,199}$/;
  *     build:
  *       on: [pull_request]
  *       profile: workforce
+ *       required: true
  *     deploy:
  *       on:
  *         push: [v2]
@@ -51,6 +52,14 @@ export class GitCiConfig {
         return new RegExp(`^${expression}$`).test(branch);
     }
 
+    /*
+     * The jobs that must pass before a pull request merges into a branch,
+     * from ci.yaml at that branch, so a pull request can't drop its own.
+     */
+    static requiredFor(jobs: GitCiJob[], targetBranch: string): GitCiJob[] {
+        return this.jobsFor(jobs, "pull_request", targetBranch).filter((job) => job.required);
+    }
+
     // The jobs a push to a branch, or a pull request into one, starts.
     static jobsFor(jobs: GitCiJob[], trigger: "push" | "pull_request", branch: string): GitCiJob[] {
         return jobs.filter((job) => {
@@ -66,7 +75,7 @@ export class GitCiConfig {
         if (!value || typeof value !== "object" || Array.isArray(value)) {
             throw new GitCiConfigError(`Job ${name} needs on and profile`);
         }
-        const job = value as { on?: unknown, profile?: unknown, timeout_minutes?: unknown };
+        const job = value as { on?: unknown, profile?: unknown, timeout_minutes?: unknown, required?: unknown };
         if (typeof job.profile !== "string" || !profileName.test(job.profile)) {
             throw new GitCiConfigError(`Job ${name} needs the name of a build profile`);
         }
@@ -85,6 +94,15 @@ export class GitCiConfig {
         }
         if (triggers.push) {
             parsed.push = triggers.push;
+        }
+        if (job.required !== undefined && typeof job.required !== "boolean") {
+            throw new GitCiConfigError(`Job ${name}: required is true or false`);
+        }
+        if (job.required) {
+            if (!parsed.pullRequest) {
+                throw new GitCiConfigError(`Job ${name}: only a pull_request job can be required`);
+            }
+            parsed.required = true;
         }
         return parsed;
     }

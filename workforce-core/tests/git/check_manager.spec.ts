@@ -16,8 +16,8 @@ import { CheckManager } from "../../src/git/check_manager.js";
 import { GitCheckRunDb } from "../../src/git/db.git_check_run.js";
 import { GitPullRequestDb } from "../../src/git/db.git_pull_request.js";
 import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
-import { GitCheckRunEvent } from "../../src/git/model.js";
-import { PullRequestManager } from "../../src/git/pull_request_manager.js";
+import { GitCheckRunEvent, GitPullRequestEvent } from "../../src/git/model.js";
+import { PullRequestError, PullRequestManager } from "../../src/git/pull_request_manager.js";
 import { GitStorage } from "../../src/git/storage.js";
 import { createOrg, createUser, newDb } from "../helpers/db.js";
 
@@ -31,6 +31,8 @@ const ci = `jobs:
     profile: release
     timeout_minutes: 10
 `;
+// The same jobs, with build required before a pull request merges.
+const requiredCi = ci.replace("    profile: app\n", "    profile: app\n    required: true\n");
 const author = { name: "Test", email: "test@example.invalid" };
 
 describe("Check runs", function () {
@@ -142,7 +144,7 @@ describe("Check runs", function () {
         const [run] = await runs();
         await report({ type: "check-finished", checkRunId: run.id, exitCode: 2, output: "boom" });
         expect((await run.reload()).toModel()).to.deep.include({ status: "failed", exitCode: 2 });
-        const again = await CheckManager.rerun(run);
+        const again = await CheckManager.rerun(await run.reload());
         await report({ type: "check-finished", checkRunId: again.id, output: "", error: "This machine has no build profile named release." });
         expect((await again.reload()).toModel()).to.deep.include({ status: "error", error: "This machine has no build profile named release." });
     });
@@ -180,6 +182,49 @@ describe("Check runs", function () {
         await CheckManager.handlePullRequest({ type: "closed", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
         expect((await run.reload()).status).to.equal("cancelled");
         expect(await GitPullRequestDb.count()).to.equal(1);
+    });
+
+    it("refuses a merge until the target's required checks pass on the source commit", async () => {
+        await commitFile("main", ".workforce/ci.yaml", requiredCi);
+        // Dropping the requirement on the pull request's own branch doesn't count until it merges.
+        await commitFile("feature", ".workforce/ci.yaml", ci);
+        const pullRequest = await PullRequestManager.open(repository, { title: "Relax", sourceBranch: "feature", targetBranch: "main" }, { userId });
+        expect(await PullRequestManager.mergeability(pullRequest)).to.deep.equal({ mergeable: false, reason: "Required checks haven't passed: build hasn't run", requiredChecks: [{ job: "build" }] });
+
+        await CheckManager.handlePullRequest({ type: "opened", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
+        const [run] = await runs();
+        expect((await PullRequestManager.mergeability(pullRequest)).reason).to.equal("Required checks haven't passed: build is queued");
+        await report({ type: "check-started", checkRunId: run.id });
+        await report({ type: "check-finished", checkRunId: run.id, exitCode: 1, output: "1 failing" });
+        expect(await PullRequestManager.mergeability(pullRequest)).to.deep.include({ mergeable: false, reason: "Required checks haven't passed: build failed" });
+        const refused = await PullRequestManager.merge(pullRequest, { userId }).catch((error: Error) => error);
+        expect(refused).to.be.instanceOf(PullRequestError);
+        expect((refused as Error).message).to.equal("Required checks haven't passed: build failed");
+
+        const again = await CheckManager.rerun(await run.reload());
+        await report({ type: "check-started", checkRunId: again.id });
+        await report({ type: "check-finished", checkRunId: again.id, exitCode: 0, output: "ok" });
+        expect(await PullRequestManager.mergeability(pullRequest)).to.deep.equal({ mergeable: true, requiredChecks: [{ job: "build", status: "passed", checkRunId: again.id }] });
+        expect((await PullRequestManager.merge(pullRequest, { userId })).status).to.equal("merged");
+    });
+
+    it("tells the pull request's flows when a required check fails on its current commit", async () => {
+        const seen: GitPullRequestEvent[] = [];
+        subscriptions.push((await GitBroker.pullRequests("in-memory")).subscribe((event) => seen.push(event)));
+        await commitFile("main", ".workforce/ci.yaml", `${requiredCi}  lint:\n    on: [pull_request]\n    profile: app\n`);
+        await commitFile("feature", "greeting.txt", "hi\n");
+        const pullRequest = await PullRequestManager.open(repository, { title: "Greet", sourceBranch: "feature", targetBranch: "main" }, { userId });
+        await CheckManager.handlePullRequest({ type: "opened", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
+        const [build, lint] = await runs();
+        expect([build.job, lint.job]).to.deep.equal(["build", "lint"]);
+        await report({ type: "check-started", checkRunId: build.id });
+        await report({ type: "check-finished", checkRunId: build.id, exitCode: 2, output: "type error" });
+        // The machine gets lint next; it isn't required, so its failure isn't news.
+        await report({ type: "check-started", checkRunId: lint.id });
+        await report({ type: "check-finished", checkRunId: lint.id, exitCode: 1, output: "style" });
+        const failures = seen.filter((event) => event.type === "check_failed");
+        expect(failures).to.have.length(1);
+        expect(failures[0]).to.deep.include({ orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, checkRunId: build.id });
     });
 
     it("reports a ci.yaml it can't use as an errored run", async () => {

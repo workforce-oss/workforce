@@ -3,6 +3,7 @@ import { UserDb } from "../identity/db.user.js";
 import { Logger } from "../logging/logger.js";
 import { WorkerDb } from "../objects/worker/db.js";
 import { GitBroker } from "./broker.js";
+import { GitCheckRunDb } from "./db.git_check_run.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
 import { GitRequest } from "./model.js";
@@ -66,7 +67,14 @@ export class GitRequestHandler {
                 const source = detail.status === "open" ? await GitStorage.resolve(repository, pullRequest.sourceBranch) ?? pullRequest.sourceCommit : pullRequest.sourceCommit;
                 const target = detail.status === "merged" && pullRequest.mergeCommit ? `${pullRequest.mergeCommit}^1` : await GitStorage.resolve(repository, pullRequest.targetBranch);
                 const diff = source && target ? await GitStorage.diff(repository, target, source) : undefined;
-                return { ...detail, diff };
+                // The worker reads why a required check failed, to fix it.
+                const failed = (detail.mergeability?.requiredChecks ?? []).filter((check) => check.status === "failed" || check.status === "error");
+                const checks = failed.length ? await GitCheckRunDb.findAll({
+                    where: {
+                        id: failed.map((check) => check.checkRunId!),
+                    },
+                }) : [];
+                return { ...detail, diff, failedChecks: checks.map((run) => run.toModel({ output: true })) };
             }
             case "openPullRequest": {
                 this.checkText(request.title, "title");

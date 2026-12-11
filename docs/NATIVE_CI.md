@@ -1,6 +1,6 @@
 # Native CI
 
-**Status: in progress.** Steps 1–3 are built.
+**Status: built.** Steps 1–4 are done.
 
 Workforce runs checks and deployments for its own [Git repositories](NATIVE_GIT.md). A push or a pull request starts the jobs a repository's `.workforce/ci.yaml` names. A registered machine runs them in a fresh worktree with one of its [build profiles](CODING_TOOL.md), and the results show on the pull request. A deployment is a job that runs when a branch changes. For the personal engine, that job builds the merged commit into a release, switches to it and restarts the engine, and goes back to the previous release if the new one isn't healthy.
 
@@ -36,6 +36,7 @@ Made on 2026-12-10:
      build:
        on: [pull_request]
        profile: workforce
+       required: true
      deploy:
        on:
          push: [v2]
@@ -45,6 +46,7 @@ Made on 2026-12-10:
 
    - `on` is `pull_request` (pull requests into any branch, or `pull_request: [branches]` for some target branches), `push: [branches]`, or both. A branch is a name or a pattern with `*`.
    - `timeout_minutes` is 30 by default, at most 120.
+   - `required: true` makes a `pull_request` job required: a pull request merges into a branch only once the job has passed on its source commit. Which jobs are required is read from the file at the target branch, so a pull request can't drop its own requirement. A change to them applies once it merges.
    - The file is read at the commit being checked: for a pull request, its source commit. A file that doesn't parse gives one failed run, named `ci.yaml`, with the error. A repository without the file has no checks.
 2. **Starting runs.**
    - A push starts the `push` jobs matching each updated branch, at its new commit. Deleting a branch starts nothing.
@@ -58,8 +60,11 @@ Made on 2026-12-10:
    - The job's command runs with `WORKFORCE_CHECK_RUN`, `WORKFORCE_COMMIT`, `WORKFORCE_BRANCH` and `WORKFORCE_EVENT` set, on top of the profile's own variables.
    - A machine that disconnects keeps running its job and reports the result when it reconnects. That's what lets a deployment restart the engine it reports to. A machine that's gone for longer than the job's timeout has its run marked `error`.
 4. **Results.** The run keeps the last 64 KiB of its output. `passed` and `failed` follow the exit code. `error` means the job didn't run to the end: the profile was missing, the fetch failed, the run timed out or the machine was lost. Each change is published on `git.check_run`.
-5. **Pull requests.** A pull request shows the runs of its current source commit. A repository can name required jobs: then a merge is refused until each of them has passed on that commit.
-6. **Flows.** The `git-pull-request-resource` treats a failed required check as activity on the pull request, so a flow can give the failure back to the task that opened it.
+5. **Pull requests.** A pull request shows the runs of its current source commit, with its required jobs marked.
+   - Its mergeability lists each required job with its latest run on the source commit (`requiredChecks`). A required job that hasn't passed there, whether it is waiting, running, failed or hasn't run, makes it unmergeable, and the reason names the job. A merge is refused with that reason.
+   - A rerun that passes counts: the latest run of each job decides.
+   - A target branch whose `ci.yaml` doesn't parse requires nothing, so the pull request that fixes the file can merge. The pull request's own runs show the problem.
+6. **Flows.** A required check that fails (a nonzero exit code) on an open pull request's current source commit is published as `check_failed` on `git.pull_request`, with the run's id. The `git-pull-request-resource` makes it a version of the pull request, so a task the resource triggers can fix it. A worker reading the pull request sees its required checks and the end of each failed one's output.
 7. **Personal engine deployment.**
    - The engine runs `~/.workforce/personal/releases/current`, a link to one release folder, as the launchd agent `dev.workforce.engine` (a systemd user unit, `workforce-engine.service`, on Linux). Its data (database, keys, repositories) stays in `~/.workforce/personal`. The first deploy, `deploy-personal.mjs --install`, sets up the service.
    - The repository's `deploy` job runs on pushes to `v2`, with a profile the owner adds to their machine: `{"deploy-personal": {"command": ["node", "workforce-server/scripts/deploy-personal.mjs"]}}`.
@@ -75,11 +80,13 @@ Each step is one commit, reviewed before the next.
 1. **Check runs.** (Done.) `ci.yaml`, `git_check_runs`, the check manager and events, the machine protocol and the agent's check worktrees, and the check API. The agent is updated.
 2. **Excelsior.** (Done.) Checks on the pull request page, with output, rerun and cancel, and recent runs on the repository page.
 3. **Personal deployment.** (Done.) The engine service and the deployment script, and this repository's own `.workforce/ci.yaml` with `build` and `deploy` jobs. The running engine moves to the service, with a first release built from `v2`.
-4. **Required checks and flows.** Required jobs on merges, and failed checks as pull request activity.
+4. **Required checks and flows.** (Done.) Required jobs on merges, and failed checks as pull request activity.
 
 ## Known limits
 
 - A deployment without registered machines has no CI. Runners hosted by Workforce could come later.
 - Pull request checks run on the source commit, not on the result of merging it into the target.
+- Required checks gate merges through the pull request. A push straight to the target branch, including one that merges a pull request by hand, isn't checked first.
+- Only a failed run is news for flows. A run that stops with `error` (timed out, machine lost, missing profile) blocks the merge but doesn't trigger a task, since the fix is rarely in the code.
 - The database only gains tables on start (`sequelize.sync`), so a release that changes existing tables still needs a manual migration. The backup taken before each deployment makes that recoverable.
 - Only the end of a run's output is kept, and it shows once the run finishes. Live output can come later.

@@ -106,12 +106,26 @@ export interface GitPullRequestReview {
     createdAt?: number;
 }
 
-// Whether the source branch merges into the target without conflicts, checked when asked.
+/*
+ * A job the target branch's ci.yaml requires before a pull request merges,
+ * and its latest run on the source commit. status is missing until it runs.
+ */
+export interface GitRequiredCheck {
+    job: string;
+    status?: GitCheckRunStatus;
+    checkRunId?: string;
+}
+
+/*
+ * Whether the source branch merges into the target, checked when asked: it
+ * merges without conflicts and each required check passed on its commit.
+ */
 export interface GitMergeability {
     mergeable: boolean;
     conflicts?: string[];
-    // The source branch is gone, or already part of the target.
+    // The source branch is gone or already part of the target, or required checks haven't passed.
     reason?: string;
+    requiredChecks?: GitRequiredCheck[];
 }
 
 export interface GitPullRequestDetail extends GitPullRequest {
@@ -145,7 +159,8 @@ export interface GitBranch {
     commit: string;
 }
 
-export type GitPullRequestEventType = "opened" | "updated" | "commented" | "reviewed" | "merged" | "closed" | "reopened";
+// check_failed: a required check failed on the pull request's current source commit.
+export type GitPullRequestEventType = "opened" | "updated" | "commented" | "reviewed" | "check_failed" | "merged" | "closed" | "reopened";
 
 export interface GitPullRequestEvent {
     type: GitPullRequestEventType;
@@ -160,6 +175,7 @@ export interface GitPullRequestEvent {
     resourceId?: string;
     commentId?: string;
     reviewId?: string;
+    checkRunId?: string;
     timestamp: number;
 }
 
@@ -167,6 +183,8 @@ export interface GitPullRequestEvent {
  * A job in a repository's .workforce/ci.yaml. It names a build profile that
  * machines define, never a command. pullRequest lists target branches
  * (["*"] for any), push lists branches; a branch may use * as a wildcard.
+ * A required job must pass on a pull request's source commit before it
+ * merges into a branch whose ci.yaml requires it.
  */
 export interface GitCiJob {
     name: string;
@@ -174,6 +192,7 @@ export interface GitCiJob {
     pullRequest?: string[];
     push?: string[];
     timeoutMinutes: number;
+    required?: boolean;
 }
 
 export type GitCheckRunTrigger = "push" | "pull_request";

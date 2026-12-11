@@ -4,11 +4,12 @@ import { UserDb } from "../identity/db.user.js";
 import { WorkerDb } from "../objects/worker/db.js";
 import { Logger } from "../logging/logger.js";
 import { GitBroker } from "./broker.js";
+import { CheckManager } from "./check_manager.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
 import { GitPullRequestCommentDb } from "./db.git_pull_request_comment.js";
 import { GitPullRequestReviewDb } from "./db.git_pull_request_review.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
-import { GitActor, GitMergeability, GitPullRequestDetail, GitPullRequestEventType, GitPullRequestRequest, GitPushEvent, GitReviewState } from "./model.js";
+import { GitActor, GitMergeability, GitPullRequestDetail, GitPullRequestEventType, GitPullRequestRequest, GitPushEvent, GitRequiredCheck, GitReviewState } from "./model.js";
 import { GitStorage } from "./storage.js";
 
 const NUMBER_ATTEMPTS = 5;
@@ -143,7 +144,33 @@ export class PullRequestManager {
             return { mergeable: false, reason: `${pullRequest.targetBranch} already has these changes` };
         }
         const { conflicts } = await GitStorage.mergeTree(repository, targetCommit, sourceCommit);
-        return conflicts.length ? { mergeable: false, conflicts } : { mergeable: true };
+        const requiredChecks = await CheckManager.requiredChecks(repository, pullRequest, targetCommit, sourceCommit);
+        const checks = requiredChecks.length ? { requiredChecks } : {};
+        if (conflicts.length) {
+            return { mergeable: false, conflicts, ...checks };
+        }
+        const unpassed = requiredChecks.filter((check) => check.status !== "passed");
+        if (unpassed.length) {
+            return { mergeable: false, reason: `Required checks haven't passed: ${unpassed.map((check) => this.describeCheck(check)).join(", ")}`, ...checks };
+        }
+        return { mergeable: true, ...checks };
+    }
+
+    private static describeCheck(check: GitRequiredCheck): string {
+        switch (check.status) {
+            case undefined:
+                return `${check.job} hasn't run`;
+            case "queued":
+                return `${check.job} is queued`;
+            case "running":
+                return `${check.job} is running`;
+            case "failed":
+                return `${check.job} failed`;
+            case "cancelled":
+                return `${check.job} was cancelled`;
+            default:
+                return `${check.job} stopped with an error`;
+        }
     }
 
     /**

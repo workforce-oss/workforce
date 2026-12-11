@@ -122,3 +122,19 @@ test("shows the checks of the pull request's current version", async () => {
     expect(host.textContent).toContain("Passedbuild");
     expect(host.textContent).not.toContain("Failedbuild");
 });
+
+test("waits for required checks to merge, and refreshes the pull request with its checks", async () => {
+    const run = { id: "c1", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "running", timeoutMinutes: 30 };
+    api.listCheckRuns.mockResolvedValue([run]);
+    pullRequest = { ...pullRequest, mergeability: { mergeable: false, reason: "Required checks haven't passed: build is running", requiredChecks: [{ job: "build", status: "running", checkRunId: "c1" }] } };
+    await render({ number: 1 });
+    expect(host.textContent).toContain("Required checks haven't passed: build is running.");
+    expect(host.textContent).toContain("Runningbuildrequired");
+    expect(button("Merge pull request").disabled).toBe(true);
+
+    api.listCheckRuns.mockResolvedValue([{ ...run, status: "passed", exitCode: 0 }]);
+    pullRequest = { ...pullRequest, mergeability: { mergeable: true, requiredChecks: [{ job: "build", status: "passed", checkRunId: "c1" }] } };
+    await act(async () => Simulate.click(button("Refresh")));
+    expect(host.textContent).toContain("Passedbuildrequired");
+    expect(button("Merge pull request").disabled).toBe(false);
+});

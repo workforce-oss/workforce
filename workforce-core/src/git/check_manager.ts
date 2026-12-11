@@ -13,7 +13,7 @@ import { GitCiConfig, GitCiConfigError } from "./ci_config.js";
 import { GitCheckRunDb } from "./db.git_check_run.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
-import { GitCheckRunEvent, GitCheckRunTrigger, GitPullRequestEvent, GitPushEvent } from "./model.js";
+import { GitCheckRunEvent, GitCheckRunStatus, GitCheckRunTrigger, GitCiJob, GitPullRequestEvent, GitPushEvent, GitRequiredCheck } from "./model.js";
 import { GitStorage } from "./storage.js";
 
 // The end of a run's output that's kept.
@@ -219,6 +219,58 @@ export class CheckManager {
         return started;
     }
 
+    /**
+     * The jobs ci.yaml at the target branch requires before the pull request
+     * merges, with each one's latest run on the source commit.
+     */
+    static async requiredChecks(repository: GitRepositoryDb, pullRequest: GitPullRequestDb, targetCommit: string, sourceCommit: string): Promise<GitRequiredCheck[]> {
+        const jobs = await this.requiredJobs(repository, pullRequest.targetBranch, targetCommit);
+        if (!jobs.length) {
+            return [];
+        }
+        const runs = await GitCheckRunDb.findAll({
+            where: {
+                pullRequestId: pullRequest.id,
+                commit: sourceCommit,
+                job: {
+                    [Op.in]: jobs.map((job) => job.name),
+                },
+            },
+            order: [["createdAt", "DESC"]],
+        });
+        return jobs.map((job) => {
+            const run = runs.find((candidate) => candidate.job === job.name);
+            if (!run) {
+                return { job: job.name };
+            }
+            return {
+                job: job.name,
+                status: run.status as GitCheckRunStatus,
+                checkRunId: run.id,
+            };
+        });
+    }
+
+    /*
+     * A target branch whose ci.yaml doesn't parse requires nothing, so the
+     * pull request that fixes it can merge. Its own runs show the problem.
+     */
+    private static async requiredJobs(repository: GitRepositoryDb, targetBranch: string, targetCommit: string): Promise<GitCiJob[]> {
+        const text = await GitStorage.readFile(repository, targetCommit, GitCiConfig.path);
+        if (text === undefined) {
+            return [];
+        }
+        try {
+            return GitCiConfig.requiredFor(GitCiConfig.parse(text), targetBranch);
+        } catch (error) {
+            if (!(error instanceof GitCiConfigError)) {
+                throw error;
+            }
+            this.logger.warn(`requiredJobs() repositoryId=${repository.id} branch=${targetBranch} error=${error.message}`);
+            return [];
+        }
+    }
+
     // Runs a job again on the same commit, as a new run.
     static async rerun(run: GitCheckRunDb): Promise<GitCheckRunDb> {
         if (!run.profile) {
@@ -403,7 +455,41 @@ export class CheckManager {
         await run.save();
         this.clearDeadline(run.id);
         await this.publish("finished", run);
+        await this.reportFailure(run);
         await this.dispatch(run.orgId);
+    }
+
+    /*
+     * A required check that fails on an open pull request's current commit is
+     * activity on the pull request, so the task that opened it can fix it.
+     */
+    private static async reportFailure(run: GitCheckRunDb): Promise<void> {
+        if (run.status !== "failed" || !run.pullRequestId) {
+            return;
+        }
+        const pullRequest = await GitPullRequestDb.findByPk(run.pullRequestId);
+        const repository = pullRequest && await GitRepositoryDb.findByPk(pullRequest.repositoryId);
+        if (!pullRequest || !repository || pullRequest.status !== "open" || pullRequest.sourceCommit !== run.commit) {
+            return;
+        }
+        const targetCommit = await GitStorage.resolve(repository, pullRequest.targetBranch);
+        if (!targetCommit) {
+            return;
+        }
+        const jobs = await this.requiredJobs(repository, pullRequest.targetBranch, targetCommit);
+        if (!jobs.some((job) => job.name === run.job)) {
+            return;
+        }
+        const events = await GitBroker.pullRequests();
+        events.next({
+            type: "check_failed",
+            orgId: pullRequest.orgId,
+            repositoryId: pullRequest.repositoryId,
+            pullRequestId: pullRequest.id,
+            number: pullRequest.number,
+            checkRunId: run.id,
+            timestamp: Date.now(),
+        });
     }
 
     /**

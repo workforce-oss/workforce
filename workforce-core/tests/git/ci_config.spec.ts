@@ -33,6 +33,13 @@ describe("ci.yaml", () => {
         expect(GitCiConfig.jobsFor(jobs, "push", "main")).to.deep.equal([]);
     });
 
+    it("picks the required jobs of pull requests into a branch", () => {
+        const jobs = GitCiConfig.parse("jobs:\n  build:\n    on: [pull_request]\n    profile: p\n    required: true\n  lint:\n    on: [pull_request]\n    profile: p\n  release:\n    on:\n      pull_request: [main]\n    profile: p\n    required: true\n");
+        expect(jobs[0]).to.deep.equal({ name: "build", profile: "p", timeoutMinutes: 30, pullRequest: ["*"], required: true });
+        expect(GitCiConfig.requiredFor(jobs, "dev").map((job) => job.name)).to.deep.equal(["build"]);
+        expect(GitCiConfig.requiredFor(jobs, "main").map((job) => job.name)).to.deep.equal(["build", "release"]);
+    });
+
     it("matches * as anything, and nothing else as a pattern", () => {
         expect(GitCiConfig.matches("release/*", "release/a/b")).to.equal(true);
         expect(GitCiConfig.matches("v2", "v2")).to.equal(true);
@@ -51,6 +58,8 @@ describe("ci.yaml", () => {
             ["jobs:\n  build:\n    on:\n      push: []\n    profile: p\n", "takes a list of branches"],
             ["jobs:\n  build:\n    on:\n      tag: [v1]\n    profile: p\n", "no trigger tag"],
             ["jobs:\n  build:\n    on: [pull_request]\n    profile: p\n    timeout_minutes: 500\n", "timeout_minutes"],
+            ["jobs:\n  build:\n    on:\n      push: [main]\n    profile: p\n    required: true\n", "only a pull_request job can be required"],
+            ["jobs:\n  build:\n    on: [pull_request]\n    profile: p\n    required: yes please\n", "required is true or false"],
             ["jobs:\n  \"bad name\":\n    on: [pull_request]\n    profile: p\n", "name it with letters"],
         ];
         for (const [text, message] of problems) {

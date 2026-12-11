@@ -8,6 +8,7 @@ import { Subscription } from "rxjs";
 import { Sequelize } from "sequelize-typescript";
 import { promisify } from "util";
 import { GitBroker } from "../../src/git/broker.js";
+import { GitCheckRunDb } from "../../src/git/db.git_check_run.js";
 import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
 import { GitPullRequestDb } from "../../src/git/db.git_pull_request.js";
 import { GitPullRequestEvent, GitPushEvent } from "../../src/git/model.js";
@@ -195,6 +196,25 @@ describe("Workforce repository resources", function () {
         expect(object.content).to.contain("Pull request #1").and.contain("Add feature").and.contain("Merges feature into main");
         expect(object.content).to.contain(`${workerName}: Looks good to me.`);
         expect(object.content).to.contain("added feature.txt (+1 -0)").and.contain("+feature");
+    });
+
+    it("makes a version when a required check fails, and shows the worker why", async () => {
+        const author = { name: "Test", email: "test@example.invalid" };
+        await GitStorage.commitFile(repository, { branch: "main", path: ".workforce/ci.yaml", content: "jobs:\n  build:\n    on: [pull_request]\n    profile: app\n    required: true\n", message: "ci", author });
+        const { after: source } = await GitStorage.commitFile(repository, { branch: "feature", path: "feature.txt", content: "feature\n", message: "feature", author });
+        const resource = pullRequestResource();
+        const versions = versionsOf(resource);
+        const opened = await PullRequestManager.open(repository, { title: "Add feature", sourceBranch: "feature", targetBranch: "main" }, { userId });
+        await until(() => versions.length === 1);
+        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: source, pullRequestId: opened.id, status: "failed", exitCode: 2, timeoutMinutes: 30, output: "src/a.ts(1,1): error TS2322", finishedAt: new Date() });
+        (await GitBroker.pullRequests()).next({ type: "check_failed", orgId, repositoryId: repository.id, pullRequestId: opened.id, number: opened.number, checkRunId: run.id, timestamp: Date.now() });
+        await until(() => versions.length === 2);
+        expect(versions[1].metadata).to.deep.include({ pullRequestId: opened.number, event: "check_failed" });
+
+        const object = await resource.fetchObject(versions[1]);
+        expect(object.content).to.contain("It can't merge yet: Required checks haven't passed: build failed.");
+        expect(object.content).to.contain("Required checks: build failed");
+        expect(object.content).to.contain(`Check build failed on ${source.slice(0, 10)} with exit code 2`).and.contain("error TS2322");
     });
 
     it("opens a pull request as the task's worker", async () => {
