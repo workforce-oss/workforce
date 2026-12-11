@@ -14,6 +14,16 @@ export interface BuildProfile {
     env?: Record<string, string>;
 }
 
+/**
+ * A command that didn't succeed. exitCode is set when it exited on its own;
+ * timedOut when it ran past its time.
+ */
+export class BuildError extends Error {
+    constructor(message: string, readonly exitCode?: number, readonly timedOut = false) {
+        super(message);
+    }
+}
+
 export class Build {
     /**
      * Runs a configured command without a shell. Cancelling or timing out
@@ -25,7 +35,8 @@ export class Build {
         cwd: string,
         env: Record<string, string> | undefined,
         signal: AbortSignal | undefined,
-        report: (line: string) => void
+        report: (line: string) => void,
+        timeoutMs = COMMAND_TIMEOUT_MS
     ): Promise<void> {
         if (!Array.isArray(argv) || !argv.length || !argv.every((arg) => typeof arg === "string" && arg.length > 0)) {
             throw new Error("Configure a build command as an array of arguments.");
@@ -60,13 +71,20 @@ export class Build {
             }
         };
         signal?.addEventListener("abort", stop, { once: true });
-        const timeout = setTimeout(stop, COMMAND_TIMEOUT_MS);
+        let timedOut = false;
+        const timeout = setTimeout(() => {
+            timedOut = true;
+            stop();
+        }, timeoutMs);
         try {
             createInterface({ input: child.stdout }).on("line", report);
             createInterface({ input: child.stderr }).on("line", report);
             const [code, killedBy] = await closed;
+            if (timedOut) {
+                throw new BuildError(`${command.join(" ")} ran longer than ${Math.round(timeoutMs / 60_000)} minutes`, undefined, true);
+            }
             if (code !== 0) {
-                throw new Error(`${command.join(" ")} failed (${killedBy ?? code})`);
+                throw new BuildError(`${command.join(" ")} failed (${killedBy ?? code})`, code ?? undefined);
             }
         } finally {
             clearTimeout(timeout);

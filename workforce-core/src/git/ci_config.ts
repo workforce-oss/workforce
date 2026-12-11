@@ -1,0 +1,139 @@
+import yaml from "js-yaml";
+import { GitCiJob } from "./model.js";
+
+const MAX_JOBS = 50;
+const MAX_BRANCHES = 50;
+const DEFAULT_TIMEOUT_MINUTES = 30;
+const MAX_TIMEOUT_MINUTES = 120;
+const jobName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+// As build profiles are named on machines.
+const profileName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const branchPattern = /^[A-Za-z0-9*][A-Za-z0-9._/*-]{0,199}$/;
+
+/**
+ * A repository's jobs, from .workforce/ci.yaml:
+ *
+ *   jobs:
+ *     build:
+ *       on: [pull_request]
+ *       profile: workforce
+ *     deploy:
+ *       on:
+ *         push: [v2]
+ *       profile: deploy-personal
+ *       timeout_minutes: 45
+ */
+export class GitCiConfig {
+    static readonly path = ".workforce/ci.yaml";
+
+    // The jobs in the file. Throws a GitCiConfigError saying what's wrong with it.
+    static parse(text: string): GitCiJob[] {
+        let document: unknown;
+        try {
+            document = yaml.load(text);
+        } catch (error) {
+            throw new GitCiConfigError(`${this.path} isn't valid YAML: ${(error as Error).message}`);
+        }
+        const jobs = (document as { jobs?: unknown } | undefined)?.jobs;
+        if (!jobs || typeof jobs !== "object" || Array.isArray(jobs)) {
+            throw new GitCiConfigError(`${this.path} needs a jobs map`);
+        }
+        const entries = Object.entries(jobs as Record<string, unknown>);
+        if (entries.length > MAX_JOBS) {
+            throw new GitCiConfigError(`${this.path} has more than ${MAX_JOBS} jobs`);
+        }
+        return entries.map(([name, job]) => this.job(name, job));
+    }
+
+    // Whether a branch matches a pattern, where * matches anything.
+    static matches(pattern: string, branch: string): boolean {
+        const expression = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\/]/g, "\\$&")).join(".*");
+        return new RegExp(`^${expression}$`).test(branch);
+    }
+
+    // The jobs a push to a branch, or a pull request into one, starts.
+    static jobsFor(jobs: GitCiJob[], trigger: "push" | "pull_request", branch: string): GitCiJob[] {
+        return jobs.filter((job) => {
+            const patterns = trigger === "push" ? job.push : job.pullRequest;
+            return patterns?.some((pattern) => this.matches(pattern, branch)) ?? false;
+        });
+    }
+
+    private static job(name: string, value: unknown): GitCiJob {
+        if (!jobName.test(name)) {
+            throw new GitCiConfigError(`Job ${name}: name it with letters, digits, '.', '_' and '-'`);
+        }
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new GitCiConfigError(`Job ${name} needs on and profile`);
+        }
+        const job = value as { on?: unknown, profile?: unknown, timeout_minutes?: unknown };
+        if (typeof job.profile !== "string" || !profileName.test(job.profile)) {
+            throw new GitCiConfigError(`Job ${name} needs the name of a build profile`);
+        }
+        const timeout = job.timeout_minutes ?? DEFAULT_TIMEOUT_MINUTES;
+        if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > MAX_TIMEOUT_MINUTES) {
+            throw new GitCiConfigError(`Job ${name}: timeout_minutes is a whole number from 1 to ${MAX_TIMEOUT_MINUTES}`);
+        }
+        const parsed: GitCiJob = {
+            name,
+            profile: job.profile,
+            timeoutMinutes: timeout,
+        };
+        const triggers = this.triggers(name, job.on);
+        if (triggers.pullRequest) {
+            parsed.pullRequest = triggers.pullRequest;
+        }
+        if (triggers.push) {
+            parsed.push = triggers.push;
+        }
+        return parsed;
+    }
+
+    /*
+     * on: [pull_request, push] with every branch, or a map naming branches:
+     * { pull_request: [main], push: [main] }. pull_request without branches
+     * means pull requests into any branch; push needs its branches.
+     */
+    private static triggers(name: string, on: unknown): { pullRequest?: string[], push?: string[] } {
+        if (on === "pull_request") {
+            return { pullRequest: ["*"] };
+        }
+        if (Array.isArray(on)) {
+            if (on.some((trigger) => trigger !== "pull_request")) {
+                throw new GitCiConfigError(`Job ${name}: list only pull_request in on, and name a push's branches as push: [branches]`);
+            }
+            return on.length ? { pullRequest: ["*"] } : {};
+        }
+        if (!on || typeof on !== "object") {
+            throw new GitCiConfigError(`Job ${name} needs on: pull_request, push or both`);
+        }
+        const map = on as Record<string, unknown>;
+        const unknown = Object.keys(map).find((key) => key !== "pull_request" && key !== "push");
+        if (unknown) {
+            throw new GitCiConfigError(`Job ${name}: on has no trigger ${unknown}`);
+        }
+        const triggers: { pullRequest?: string[], push?: string[] } = {};
+        if ("pull_request" in map) {
+            triggers.pullRequest = map.pull_request === null || map.pull_request === true ? ["*"] : this.branches(name, "pull_request", map.pull_request);
+        }
+        if ("push" in map) {
+            triggers.push = this.branches(name, "push", map.push);
+        }
+        if (!triggers.pullRequest && !triggers.push) {
+            throw new GitCiConfigError(`Job ${name} needs on: pull_request, push or both`);
+        }
+        return triggers;
+    }
+
+    private static branches(name: string, trigger: string, value: unknown): string[] {
+        const list = typeof value === "string" ? [value] : value;
+        if (!Array.isArray(list) || !list.length || list.length > MAX_BRANCHES || !list.every((branch) => typeof branch === "string" && branchPattern.test(branch))) {
+            throw new GitCiConfigError(`Job ${name}: ${trigger} takes a list of branches, such as [main]`);
+        }
+        return list as string[];
+    }
+}
+
+// A ci.yaml that can't be used; its message says why.
+export class GitCiConfigError extends Error {
+}

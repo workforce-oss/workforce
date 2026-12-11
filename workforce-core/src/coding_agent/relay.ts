@@ -17,7 +17,7 @@ import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
 import { WorkerSessionManager } from "../objects/worker/session_manager.js";
-import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentWorkspaceCommand, CodingTurnEvent } from "./model.js";
+import { CodingAgentCheckCommand, CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentWorkspaceCommand, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 10_000;
@@ -192,6 +192,15 @@ export class CodingAgentRelay {
                 delete message.agentId;
                 this.send(ws, message);
             }));
+            const checkCommands = await CodingAgentBroker.checkCommands();
+            subscriptions.push(checkCommands.subscribe((command: CodingAgentCheckCommand) => {
+                if (command.agentId !== agent.id) {
+                    return;
+                }
+                const message: Record<string, unknown> = { ...command };
+                delete message.agentId;
+                this.send(ws, message);
+            }));
             const sessionCommands = await CodingAgentBroker.sessionCommands();
             subscriptions.push(sessionCommands.subscribe((command: CodingAgentSessionCommand) => {
                 if (command.agentId !== agent.id) {
@@ -251,6 +260,17 @@ export class CodingAgentRelay {
                     }
                 }).catch((err: Error) => {
                     this.logger.error(`open() agentId=${agent.id} error updating repositories error=${err.message}`);
+                });
+                return;
+            }
+            if (parsed.type === "checks-held" || (typeof parsed.type === "string" && parsed.type.startsWith("check-"))) {
+                // After the repositories it reported, so the Git component sees what the machine can run.
+                repositoryReports = repositoryReports.then(() => this.handleCheckEvent(agent, parsed)).then((accepted) => {
+                    if (!accepted) {
+                        ws.close(1008, "Invalid check message");
+                    }
+                }).catch((err: Error) => {
+                    this.logger.error(`open() agentId=${agent.id} check event error=${err.message}`);
                 });
                 return;
             }
@@ -349,6 +369,23 @@ export class CodingAgentRelay {
             await WorkerSessionManager.turnEnded(session, event.promptId);
         }
         const events = await CodingAgentBroker.sessionEvents();
+        events.next({
+            ...event,
+            agentId: agent.id,
+        });
+        return true;
+    }
+
+    /**
+     * Publishes what a machine reports about its check runs, for the Git
+     * component, which records it. Returns false for a malformed message.
+     */
+    static async handleCheckEvent(agent: CodingAgentDb, message: Record<string, unknown>): Promise<boolean> {
+        const event = CodingAgentHelper.checkEvent(message);
+        if (!event) {
+            return false;
+        }
+        const events = await CodingAgentBroker.checkEvents();
         events.next({
             ...event,
             agentId: agent.id,

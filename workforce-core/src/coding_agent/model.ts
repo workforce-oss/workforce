@@ -170,3 +170,24 @@ export type CodingAgentWorkspaceEvent =
 
 export type CodingAgentWorkspaceEventEnvelope = CodingAgentWorkspaceEvent & { agentId: string };
 
+/*
+ * What Workforce asks a machine to do with a check run: run a repository's
+ * job, a build profile, on a commit in a fresh worktree, or stop it.
+ */
+export type CodingAgentCheckCommand =
+    | { type: "check-run"; agentId: string; checkRunId: string; repository: string; branch: string; commit: string; trigger: "push" | "pull_request"; profile: string; timeoutMs: number }
+    | { type: "check-cancel"; agentId: string; checkRunId: string };
+
+/*
+ * What a machine reports about its check runs. checks-held lists the runs it
+ * is running; it follows each report of the machine's repositories, so
+ * Workforce knows the machine can take more.
+ */
+export type CodingAgentCheckEvent =
+    | { type: "check-started"; checkRunId: string }
+    // exitCode: the command's, when it ran to the end; error: why it didn't.
+    | { type: "check-finished"; checkRunId: string; exitCode?: number; output: string; error?: string }
+    | { type: "checks-held"; checkRunIds: string[] };
+
+export type CodingAgentCheckEventEnvelope = CodingAgentCheckEvent & { agentId: string };
+

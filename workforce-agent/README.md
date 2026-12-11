@@ -68,12 +68,16 @@ The command runs in the task's worktree, which starts without installed dependen
 
 See also [Coding Tool](../docs/CODING_TOOL.md).
 
+### Check runs
+
+A Workforce repository's `.workforce/ci.yaml` names jobs that run on pushes and pull requests, each with a build profile ([Native CI](../docs/NATIVE_CI.md)). Workforce gives a job to a connected machine of the organization that has the repository and the profile, one at a time. The agent fetches the commit, checks it out into `checks/<run id>` next to the registration file, runs the profile there with `WORKFORCE_CHECK_RUN`, `WORKFORCE_COMMIT`, `WORKFORCE_BRANCH` and `WORKFORCE_EVENT` (`push` or `pull_request`) set, removes the worktree and reports the exit code with the last 64 KiB of output. A run keeps going while the agent is disconnected and reports when it reconnects. Worktrees left by an agent that stopped mid-run are removed when the next one starts.
+
 ## Protocol
 
 The agent talks to the server through `CodingAgentDeviceAPI` (`workforce-api-client`) and one WebSocket:
 
 - `POST /coding-agent/register` with the pairing code as the bearer token returns `{ id, token }`. The other calls use the device token.
-- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves), turn notices, and harness session and worktree commands, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last.
+- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves), turn notices, and harness session, worktree and check run commands, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last. After it, and after the results it held while disconnected, comes `{ type: "checks-held", checkRunIds }`, the check runs it still has. The server sends `check-run` and `check-cancel`; the agent answers `check-started` and `check-finished` (`exitCode`, or `error` when the job didn't run to the end, and `output`).
 - `POST /coding-agent/turns/claim` with `{ connectionId, providers }` returns the next turn a subscription worker sent the machine, or 204, and `POST /coding-agent/turns/:id/finish` with `{ connectionId, failed, output }` answers it.
 
 ## Development

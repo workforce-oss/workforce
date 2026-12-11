@@ -5,7 +5,7 @@ import { BrokerMode, SubjectFactory } from "../manager/impl/subject_factory.js";
 import { BrokerConfig } from "../objects/base/broker.js";
 import { SubscriptionProvider } from "../objects/worker/impl/ai/ai_models.js";
 import { CodingTurnDb } from "./db.coding_turn.js";
-import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, CodingAgentWorkspaceCommand, CodingAgentWorkspaceEventEnvelope, CodingTurnEvent } from "./model.js";
+import { CodingAgentCheckCommand, CodingAgentCheckEventEnvelope, CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentSessionEventEnvelope, CodingAgentWorkspaceCommand, CodingAgentWorkspaceEventEnvelope, CodingTurnEvent } from "./model.js";
 import { CodingTurnManager } from "./turn_manager.js";
 
 export class CodingAgentBroker {
@@ -67,6 +67,22 @@ export class CodingAgentBroker {
     static async workspaceEvents(mode?: BrokerMode): Promise<Subject<CodingAgentWorkspaceEventEnvelope>> {
         return SubjectFactory.createSubject<CodingAgentWorkspaceEventEnvelope>({
             channel: SubjectFactory.CODING_AGENT_WORKSPACE_EVENT,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    // Check runs for machines, sent by the Git component.
+    static async checkCommands(mode?: BrokerMode): Promise<Subject<CodingAgentCheckCommand>> {
+        return SubjectFactory.createSubject<CodingAgentCheckCommand>({
+            channel: SubjectFactory.CODING_AGENT_CHECK_COMMAND,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    // What machines report about their check runs, published by the relay for the Git component.
+    static async checkEvents(mode?: BrokerMode): Promise<Subject<CodingAgentCheckEventEnvelope>> {
+        return SubjectFactory.createSubject<CodingAgentCheckEventEnvelope>({
+            channel: SubjectFactory.CODING_AGENT_CHECK_EVENT,
             mode: mode ?? this.defaultMode(),
         });
     }

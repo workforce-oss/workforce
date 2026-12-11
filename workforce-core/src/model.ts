@@ -8,7 +8,7 @@ export { VariableSchemaValidationError } from "./objects/base/variables_schema_m
 export {validateFlowSchema} from "./objects/flow/validation.js";
 
 export type {UserAccessToken, UserAccessTokenCreated, UserAccessTokenRequest, WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser} from "./identity/model.js";
-export type { GitBranch, GitDiff, GitDiffFile, GitDiffFileStatus, GitMergeability, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitPushEvent, GitRefUpdate, GitRepository, GitRepositoryRequest, GitReviewState } from "./git/model.js";
+export type { GitBranch, GitCheckRun, GitCheckRunEvent, GitCheckRunStatus, GitCheckRunTrigger, GitCiJob, GitDiff, GitDiffFile, GitDiffFileStatus, GitMergeability, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestEvent, GitPullRequestEventType, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitPushEvent, GitRefUpdate, GitRepository, GitRepositoryRequest, GitReviewState } from "./git/model.js";
 
 export { BaseConfig, ToolCall } from "./objects/base/model.js";
 
@@ -35,5 +35,5 @@ export { NativeChannelMessage, NativeChannelFormEvent, NativeChannelFormSubmissi
 export type { CustomChannelEvent, CustomChannelMessageEvent, CustomChannelJoinEvent, CustomChannelLeaveEvent, CustomChannelErrorEvent, CustomChannelNewSessionEvent, CustomChannelDestroyEvent } from "./objects/channel/impl/custom/custom_channel_model.js";
 export { buildWorkflow } from "./objects/flow/builder.js";
 export type { WorkflowOutline } from "./objects/flow/builder.js";
-export type { CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentSessionEventEnvelope, Harness, CodingAgent, CodingAgentPairing, CodingAgentRepository, CodingAgentRegistration, CodingAgentWorkspaceCommand, CodingAgentWorkspaceEvent, CodingAgentWorkspaceEventEnvelope, TaskWorkspace, TaskWorkspaceStatus, CodingAgentStatus, CodingProvider, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnEvent, CodingTurnFinish, CodingTurnStatus } from "./coding_agent/model.js";
+export type { CodingAgentCheckCommand, CodingAgentCheckEvent, CodingAgentCheckEventEnvelope, CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentSessionEventEnvelope, Harness, CodingAgent, CodingAgentPairing, CodingAgentRepository, CodingAgentRegistration, CodingAgentWorkspaceCommand, CodingAgentWorkspaceEvent, CodingAgentWorkspaceEventEnvelope, TaskWorkspace, TaskWorkspaceStatus, CodingAgentStatus, CodingProvider, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnEvent, CodingTurnFinish, CodingTurnStatus } from "./coding_agent/model.js";
 export { claudeModelAliases, codingProviders, harnesses } from "./coding_agent/model.js";

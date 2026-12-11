@@ -12,6 +12,8 @@ export class SubjectFactory {
     public static readonly CODING_AGENT_SESSION_EVENT: string = "coding-agent.session.event";
     public static readonly CODING_AGENT_WORKSPACE_COMMAND: string = "coding-agent.workspace.command";
     public static readonly CODING_AGENT_WORKSPACE_EVENT: string = "coding-agent.workspace.event";
+    public static readonly CODING_AGENT_CHECK_COMMAND: string = "coding-agent.check.command";
+    public static readonly CODING_AGENT_CHECK_EVENT: string = "coding-agent.check.event";
 
     public static readonly DOCUMENT_REPOSITORY_SEARCH_REQUEST: string = "document-repository.search.request";
     public static readonly DOCUMENT_REPOSITORY_SEARCH_RESPONSE: string = "document-repository.search.response";
@@ -30,6 +32,7 @@ export class SubjectFactory {
 
     public static readonly GIT_PUSH: string = "git.push";
     public static readonly GIT_PULL_REQUEST: string = "git.pull_request";
+    public static readonly GIT_CHECK_RUN: string = "git.check_run";
     public static readonly GIT_REQUEST: string = "git.request";
     public static readonly GIT_RESPONSE: string = "git.response";
     public static readonly REMOVE_TASK_EXECUTION: string = "task.execution.remove";

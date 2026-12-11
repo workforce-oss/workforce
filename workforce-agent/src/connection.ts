@@ -3,10 +3,12 @@ import { Sessions, TerminalMessage } from "./sessions.js";
 import { TurnRunner } from "./turn_runner.js";
 import { HarnessSessions } from "./harness_sessions.js";
 import { WorkspaceCommand, Worktrees } from "./worktrees.js";
-import { CodingAgentRepository, CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentWorkspaceEvent } from "workforce-core/model";
+import { CheckCommand, Checks } from "./checks.js";
+import { CodingAgentCheckEvent, CodingAgentRepository, CodingAgentSessionCommand, CodingAgentSessionEvent, CodingAgentWorkspaceEvent } from "workforce-core/model";
 
 const sessionCommands = ["session-open", "session-prompt", "session-cancel", "session-close"];
 const workspaceCommands = ["workspace-open", "workspace-push", "workspace-checkout", "workspace-close"];
+const checkCommands = ["check-run", "check-cancel"];
 // Session events held while disconnected; the oldest are dropped beyond this.
 const MAX_HELD_EVENTS = 2000;
 
@@ -30,6 +32,7 @@ export interface AgentConnectionOptions {
     turns?: TurnRunner;
     harnessSessions?: HarnessSessions;
     worktrees?: Worktrees;
+    checks?: Checks;
     // The repositories this machine has checkouts of, reported on each connection.
     repositories?: () => CodingAgentRepository[];
     // Called once the server has rejected the registration; the agent stops.
@@ -60,7 +63,7 @@ export class AgentConnection {
     private reconnectDelay = MIN_RECONNECT_DELAY_MS;
     private stopping = false;
     private authenticated = false;
-    private held: (CodingAgentSessionEvent | CodingAgentWorkspaceEvent)[] = [];
+    private held: (CodingAgentSessionEvent | CodingAgentWorkspaceEvent | CodingAgentCheckEvent)[] = [];
 
     constructor(private readonly options: AgentConnectionOptions) {
         this.log = options.log ?? ((message) => console.error(message));
@@ -81,10 +84,11 @@ export class AgentConnection {
     }
 
     /**
-     * Reports what a harness session or a task's worktree did to Workforce. Events are held while
-     * the relay is disconnected and sent, in order, when it reconnects.
+     * Reports what a harness session, a task's worktree or a check run did to Workforce. Events are
+     * held while the relay is disconnected and sent, in order, when it reconnects: a check run that
+     * restarted the server reports its result then.
      */
-    sendSessionEvent(event: CodingAgentSessionEvent | CodingAgentWorkspaceEvent): void {
+    sendSessionEvent(event: CodingAgentSessionEvent | CodingAgentWorkspaceEvent | CodingAgentCheckEvent): void {
         if (!this.authenticated || this.socket?.readyState !== WebSocket.OPEN) {
             this.held.push(event);
             if (this.held.length > MAX_HELD_EVENTS) {
@@ -100,10 +104,27 @@ export class AgentConnection {
      * disconnected machine reports them when it reconnects.
      */
     reportRepositories(): void {
-        if (this.authenticated && this.options.repositories) {
+        if (this.authenticated) {
+            this.writeRepositories();
+            this.writeChecksHeld();
+        }
+    }
+
+    private writeRepositories(): void {
+        if (this.options.repositories) {
             this.write({
                 type: "repositories",
                 repositories: this.options.repositories(),
+            });
+        }
+    }
+
+    // After the repositories, so Workforce gives this machine the runs they allow.
+    private writeChecksHeld(): void {
+        if (this.options.checks) {
+            this.write({
+                type: "checks-held",
+                checkRunIds: this.options.checks.held(),
             });
         }
     }
@@ -158,11 +179,13 @@ export class AgentConnection {
                     this.reconnectDelay = MIN_RECONNECT_DELAY_MS;
                     this.log(`Connected · ${workspace}`);
                     turns?.connected(message.connectionId);
-                    this.reportRepositories();
-                    // Events first, so Workforce knows what was answered before it resends anything.
+                    this.writeRepositories();
+                    // Events first, so Workforce knows what was answered before it resends anything,
+                    // and which check runs finished before it hears which are still running.
                     const held = this.held;
                     this.held = [];
                     held.forEach((event) => this.write(event));
+                    this.writeChecksHeld();
                     if (this.options.worktrees) {
                         // Before the sessions: a session opens in its task's worktree.
                         this.write({
@@ -192,6 +215,10 @@ export class AgentConnection {
             }
             if (typeof message.type === "string" && workspaceCommands.includes(message.type) && typeof (message as { workspaceId?: unknown }).workspaceId === "string") {
                 this.options.worktrees?.handle(message as unknown as WorkspaceCommand);
+                return;
+            }
+            if (typeof message.type === "string" && checkCommands.includes(message.type) && typeof (message as { checkRunId?: unknown }).checkRunId === "string") {
+                this.options.checks?.handle(message as unknown as CheckCommand);
                 return;
             }
             if (typeof message.type === "string" && sessionCommands.includes(message.type) && typeof (message as { sessionId?: unknown }).sessionId === "string") {

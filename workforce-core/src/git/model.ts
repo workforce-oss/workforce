@@ -164,6 +164,71 @@ export interface GitPullRequestEvent {
 }
 
 /*
+ * A job in a repository's .workforce/ci.yaml. It names a build profile that
+ * machines define, never a command. pullRequest lists target branches
+ * (["*"] for any), push lists branches; a branch may use * as a wildcard.
+ */
+export interface GitCiJob {
+    name: string;
+    profile: string;
+    pullRequest?: string[];
+    push?: string[];
+    timeoutMinutes: number;
+}
+
+export type GitCheckRunTrigger = "push" | "pull_request";
+
+/*
+ * queued:    waiting for a machine, or sent to one that hasn't started it
+ * running:   a machine is running it
+ * passed:    the job's command exited with 0
+ * failed:    it exited with another code
+ * cancelled: a newer commit replaced it, or someone cancelled it
+ * error:     it didn't run to the end: no such profile, the fetch failed,
+ *            it timed out or the machine was lost
+ */
+export type GitCheckRunStatus = "queued" | "running" | "passed" | "failed" | "cancelled" | "error";
+
+// One run of one job on one commit.
+export interface GitCheckRun {
+    id: string;
+    orgId: string;
+    repositoryId: string;
+    job: string;
+    profile?: string;
+    trigger: GitCheckRunTrigger;
+    // The pushed branch, or the pull request's source branch.
+    branch: string;
+    commit: string;
+    pullRequestId?: string;
+    pullRequestNumber?: number;
+    // The machine that has it.
+    agentId?: string;
+    status: GitCheckRunStatus;
+    timeoutMinutes: number;
+    exitCode?: number;
+    // The end of the job's output.
+    output?: string;
+    // Why it didn't run to the end.
+    error?: string;
+    queuedAt?: number;
+    startedAt?: number;
+    finishedAt?: number;
+}
+
+export interface GitCheckRunEvent {
+    type: "queued" | "started" | "finished";
+    orgId: string;
+    repositoryId: string;
+    checkRunId: string;
+    job: string;
+    commit: string;
+    status: GitCheckRunStatus;
+    pullRequestId?: string;
+    timestamp: number;
+}
+
+/*
  * Who does something in a repository: a person (or a machine's owner), or a
  * worker writing through a resource.
  */

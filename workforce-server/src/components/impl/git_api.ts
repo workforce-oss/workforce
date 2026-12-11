@@ -1,7 +1,7 @@
 import expressWs from "express-ws";
 import { RequestHandler } from "express";
 import { ModelCtor } from "sequelize-typescript";
-import { GitHttpRouter, GitPullRequestCommentDb, GitPullRequestDb, GitPullRequestReviewDb, GitPullRequestRouter, GitRepositoryDb, GitRepositoryRouter, GitRequestHandler, PullRequestManager, OrgDb, OrgUserRelationDb, SpaceDb, SpaceUserRelationDb, UserAccessTokenDb, UserDb, WorkforceClient } from "workforce-core";
+import { CheckManager, GitCheckRunDb, GitCheckRunRouter, GitHttpRouter, GitPullRequestCommentDb, GitPullRequestDb, GitPullRequestReviewDb, GitPullRequestRouter, GitRepositoryDb, GitRepositoryRouter, GitRequestHandler, PullRequestManager, OrgDb, OrgUserRelationDb, SpaceDb, SpaceUserRelationDb, UserAccessTokenDb, UserDb, WorkforceClient } from "workforce-core";
 import { BaseComponent } from "../base.js";
 import { EngineComponent } from "./engine.js";
 import { WorkforceComponent } from "../model.js";
@@ -19,6 +19,8 @@ export class GitApiComponent extends BaseComponent {
     async init(_app: expressWs.WithWebsocketMethod): Promise<void> {
         // Pushes update and merge pull requests.
         await PullRequestManager.listen();
+        // Pushes and pull requests start check runs, which machines run.
+        await CheckManager.listen();
         // Resources in other processes read and write repositories through this component.
         await GitRequestHandler.serve();
         this.logger.info(`${this.componentName} is ready`);
@@ -33,6 +35,7 @@ export class GitApiComponent extends BaseComponent {
             GitPullRequestDb,
             GitPullRequestCommentDb,
             GitPullRequestReviewDb,
+            GitCheckRunDb,
         ];
         return [...models, ...own.filter((model) => !models.includes(model))];
     }
@@ -46,6 +49,11 @@ export class GitApiComponent extends BaseComponent {
             // Git clients authenticate with HTTP Basic credentials, checked by the router.
             "/git": [
                 GitHttpRouter,
+            ],
+            "/orgs/:orgId/git-repositories/:repositoryId/check-runs": [
+                cors,
+                auth,
+                GitCheckRunRouter,
             ],
             "/orgs/:orgId/git-repositories/:repositoryId/pull-requests": [
                 cors,

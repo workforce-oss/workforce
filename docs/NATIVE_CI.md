@@ -1,6 +1,6 @@
 # Native CI
 
-**Status: proposal.** Nothing here is built yet.
+**Status: in progress.** Step 1 is built.
 
 Workforce runs checks and deployments for its own [Git repositories](NATIVE_GIT.md). A push or a pull request starts the jobs a repository's `.workforce/ci.yaml` names. A registered machine runs them in a fresh worktree with one of its [build profiles](CODING_TOOL.md), and the results show on the pull request. A deployment is a job that runs when a branch changes. For the personal engine, that job builds the merged commit into a release, switches to it and restarts the engine, and goes back to the previous release if the new one isn't healthy.
 
@@ -72,7 +72,7 @@ Made on 2026-12-10:
 
 Each step is one commit, reviewed before the next.
 
-1. **Check runs.** `ci.yaml`, `git_check_runs`, the check manager and events, the machine protocol and the agent's check worktrees, and the check API. The agent is updated.
+1. **Check runs.** (Done.) `ci.yaml`, `git_check_runs`, the check manager and events, the machine protocol and the agent's check worktrees, and the check API. The agent is updated.
 2. **Excelsior.** Checks on the pull request page, with output, rerun and cancel, and recent runs on the repository page.
 3. **Personal deployment.** The engine service and the deployment script, and this repository's own `.workforce/ci.yaml` with `build` and `deploy` jobs. The running engine moves to the service, with a first release built from `v2`.
 4. **Required checks and flows.** Required jobs on merges, and failed checks as pull request activity.

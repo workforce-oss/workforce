@@ -8,6 +8,7 @@ import { Sessions } from "../src/sessions.js";
 import { TurnRunner } from "../src/turn_runner.js";
 import { HarnessSessions } from "../src/harness_sessions.js";
 import { Worktrees } from "../src/worktrees.js";
+import { Checks } from "../src/checks.js";
 
 async function until(check: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
@@ -245,6 +246,45 @@ describe("AgentConnection", () => {
         sockets[0].send(JSON.stringify({ type: "workspace-open", workspaceId: "w2", requestId: "r1", repository: "github.com/acme/app", baseBranch: "main" }));
         await until(() => handled.length === 1);
         expect(handled[0]).to.include({ type: "workspace-open", workspaceId: "w2" });
+    });
+
+    it("reports finished check runs before the runs it holds, after its repositories, and passes check commands on", async () => {
+        accept = (ws) => {
+            ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
+        };
+        const handled: unknown[] = [];
+        const sessions = new Sessions("/work", () => undefined, () => {
+            throw new Error("unexpected process");
+        });
+        connection = new AgentConnection({
+            server: url,
+            token: "device-token",
+            workspace: "/work",
+            sessions,
+            checks: { held: () => ["c2"], handle: (command: unknown) => handled.push(command) } as unknown as Checks,
+            repositories: () => [],
+            onRejected: () => undefined,
+            log: () => undefined,
+        });
+        // A run that finished while the server was restarting.
+        connection.sendSessionEvent({ type: "check-finished", checkRunId: "c1", exitCode: 0, output: "deployed" });
+        connection.connect();
+        await until(() => received.length === 3);
+        expect(received).to.deep.equal([
+            { type: "repositories", repositories: [] },
+            { type: "check-finished", checkRunId: "c1", exitCode: 0, output: "deployed" },
+            { type: "checks-held", checkRunIds: ["c2"] },
+        ]);
+        received.length = 0;
+        // A change to the repositories says again what it holds, since it may take other runs now.
+        connection.reportRepositories();
+        await until(() => received.length === 2);
+        expect(received[1]).to.deep.equal({ type: "checks-held", checkRunIds: ["c2"] });
+        sockets[0].send(JSON.stringify({ type: "check-run", checkRunId: "c3", repository: "github.com/acme/app", branch: "main", commit: "a".repeat(40), trigger: "push", profile: "test", timeoutMs: 1000 }));
+        sockets[0].send(JSON.stringify({ type: "check-cancel", checkRunId: "c3" }));
+        await until(() => handled.length === 2);
+        expect(handled[0]).to.include({ type: "check-run", checkRunId: "c3" });
+        expect(handled[1]).to.deep.equal({ type: "check-cancel", checkRunId: "c3" });
     });
 
     it("reconnects after the server refuses a second connection", async () => {

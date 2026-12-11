@@ -9,6 +9,7 @@ import { TurnRunner } from "../turn_runner.js";
 import { HarnessHelper } from "../harness.js";
 import { HarnessSessions } from "../harness_sessions.js";
 import { Worktrees } from "../worktrees.js";
+import { Checks } from "../checks.js";
 
 export interface StartOptions {
     config?: string;
@@ -17,7 +18,8 @@ export interface StartOptions {
 /**
  * Connects the registered machine: serves interactive terminals, answers
  * the turns of subscription workers that use this machine, runs workers'
- * sessions in agent harnesses and keeps tasks' worktrees.
+ * sessions in agent harnesses, keeps tasks' worktrees and runs
+ * repositories' check runs.
  */
 export async function start(options: StartOptions): Promise<void> {
     const config = RegistrationFile.path(options.config);
@@ -39,6 +41,12 @@ export async function start(options: StartOptions): Promise<void> {
         checkouts: () => repositories,
         send: (event) => connection?.sendSessionEvent(event),
     });
+    const checks = new Checks({
+        root: join(dirname(config), "checks"),
+        checkouts: () => repositories,
+        send: (event) => connection?.sendSessionEvent(event),
+    });
+    await checks.cleanup();
     const harnessSessions = new HarnessSessions({
         workspace,
         worktree: (workspaceId) => worktrees.path(workspaceId),
@@ -63,6 +71,7 @@ export async function start(options: StartOptions): Promise<void> {
         turns,
         harnessSessions,
         worktrees,
+        checks,
         repositories: () => Repositories.report(repositories),
         onRejected: () => {
             process.exitCode = 1;

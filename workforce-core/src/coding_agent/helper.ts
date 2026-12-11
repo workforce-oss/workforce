@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { isUuid } from "../util/util.js";
-import { CodingAgentRepository, CodingAgentSessionEvent, CodingAgentWorkspaceEvent, CodingProvider, codingProviders } from "./model.js";
+import { CodingAgentCheckEvent, CodingAgentRepository, CodingAgentSessionEvent, CodingAgentWorkspaceEvent, CodingProvider, codingProviders } from "./model.js";
 
 const MAX_REPOSITORY_URL_LENGTH = 2048;
 const MAX_REPOSITORIES = 100;
@@ -93,6 +93,32 @@ export class CodingAgentHelper {
                 return value.keptBranch === undefined || text(value.keptBranch, 255) ? value as CodingAgentWorkspaceEvent : undefined;
             case "workspace-failed":
                 return text(value.message, 12_000) ? value as CodingAgentWorkspaceEvent : undefined;
+            default:
+                return undefined;
+        }
+    }
+
+    /**
+     * A check event from a machine, or undefined when the message is not a
+     * well-formed one.
+     */
+    static checkEvent(value: Record<string, unknown>): CodingAgentCheckEvent | undefined {
+        if (value.type === "checks-held") {
+            const ids = value.checkRunIds;
+            return Array.isArray(ids) && ids.length <= 100 && ids.every(isUuid) ? value as CodingAgentCheckEvent : undefined;
+        }
+        if (!isUuid(value.checkRunId)) {
+            return undefined;
+        }
+        switch (value.type) {
+            case "check-started":
+                return value as CodingAgentCheckEvent;
+            case "check-finished": {
+                const exitCode = value.exitCode === undefined || (typeof value.exitCode === "number" && Number.isInteger(value.exitCode));
+                const output = typeof value.output === "string" && value.output.length <= 262_144;
+                const error = value.error === undefined || (typeof value.error === "string" && value.error.length > 0 && value.error.length <= 12_000);
+                return exitCode && output && error ? value as CodingAgentCheckEvent : undefined;
+            }
             default:
                 return undefined;
         }

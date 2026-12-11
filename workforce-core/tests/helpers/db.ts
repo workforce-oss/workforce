@@ -26,6 +26,7 @@ import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
 import { GitPullRequestDb } from "../../src/git/db.git_pull_request.js";
 import { GitPullRequestCommentDb } from "../../src/git/db.git_pull_request_comment.js";
 import { GitPullRequestReviewDb } from "../../src/git/db.git_pull_request_review.js";
+import { GitCheckRunDb } from "../../src/git/db.git_check_run.js";
 import { UserAccessTokenDb } from "../../src/identity/db.user_access_token.js";
 import { CodingTurnDb } from "../../src/coding_agent/db.coding_turn.js";
 import { Sequelize } from "sequelize-typescript";
@@ -102,6 +103,7 @@ export function newDb(): Sequelize {
             GitPullRequestDb,
             GitPullRequestCommentDb,
             GitPullRequestReviewDb,
+            GitCheckRunDb,
             UserAccessTokenDb,
             CodingTurnDb,
         ],

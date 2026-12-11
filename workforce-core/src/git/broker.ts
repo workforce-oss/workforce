@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { Subject } from "rxjs";
 import { Configuration } from "../config/configuration.js";
 import { BrokerMode, SubjectFactory } from "../manager/impl/subject_factory.js";
-import { GitPullRequestEvent, GitPushEvent, GitRequest, GitResponse } from "./model.js";
+import { GitCheckRunEvent, GitPullRequestEvent, GitPushEvent, GitRequest, GitResponse } from "./model.js";
 
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -24,6 +24,13 @@ export class GitBroker {
     static async pullRequests(mode?: BrokerMode): Promise<Subject<GitPullRequestEvent>> {
         return SubjectFactory.createSubject<GitPullRequestEvent>({
             channel: SubjectFactory.GIT_PULL_REQUEST,
+            mode: mode ?? this.defaultMode(),
+        });
+    }
+
+    static async checkRuns(mode?: BrokerMode): Promise<Subject<GitCheckRunEvent>> {
+        return SubjectFactory.createSubject<GitCheckRunEvent>({
+            channel: SubjectFactory.GIT_CHECK_RUN,
             mode: mode ?? this.defaultMode(),
         });
     }
