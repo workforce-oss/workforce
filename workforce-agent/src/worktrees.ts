@@ -5,7 +5,7 @@ import { dirname, join } from "path";
 import { promisify } from "util";
 import { CodingAgentWorkspaceCommand, CodingAgentWorkspaceEvent } from "workforce-core/model";
 import { IdentifiedCheckout } from "./repositories.js";
-import { VerifiedJob } from "./verified_job.js";
+import { Build } from "./build.js";
 
 const execute = promisify(execFile);
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -135,7 +135,7 @@ export class Worktrees {
             build = profile.command.join(" ");
             const output: string[] = [];
             try {
-                await VerifiedJob.localCommand(profile.command, path, profile.env, undefined, (line) => {
+                await Build.run(profile.command, path, profile.env, undefined, (line) => {
                     output.push(line);
                     if (output.length > 40) {
                         output.shift();

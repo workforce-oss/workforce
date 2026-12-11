@@ -34,14 +34,6 @@ export class ExcelsiorLinks {
         };
     }
 
-    static codingRun(args: { orgId: string; flowId: string; channelId: string; runId: string }): HumanState {
-        return {
-            name: "Coding task",
-            type: "workforce-coding-run",
-            directUrl: this.url({ ...args }),
-        };
-    }
-
     private static url(params: Record<string, string | undefined>): string {
         const query = new URLSearchParams();
         for (const [key, value] of Object.entries(params)) {

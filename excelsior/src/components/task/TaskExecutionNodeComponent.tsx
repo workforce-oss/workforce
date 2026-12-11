@@ -1,13 +1,4 @@
-import { HiCommandLine } from "react-icons/hi2";
-import type { CodingRun } from "workforce-core/model";
 import { TaskExecutionTreeNode, taskExecutionDataStore } from "workforce-ui-core";
-
-const runStatusLabel = (run: CodingRun): string => {
-    if (run.status === "queued") {
-        return "waiting for agent";
-    }
-    return run.status;
-};
 
 // Task executions are "started", "complete" or "error".
 const statusDotClass = (status?: string): string => {
@@ -24,13 +15,10 @@ const statusDotClass = (status?: string): string => {
 export const TaskExecutionNodeComponent = (props: {
     taskExecutionTreeNode: TaskExecutionTreeNode,
     selectedTaskExecutionId?: string,
-    runs: CodingRun[],
-    onOpenCoding: (runId: string) => void,
 }) => {
-    const { taskExecutionTreeNode: node, selectedTaskExecutionId, runs, onOpenCoding } = props;
+    const { taskExecutionTreeNode: node, selectedTaskExecutionId } = props;
     const selected = node.data.id === selectedTaskExecutionId;
     const brief = node.data.inputs?.message;
-    const nodeRuns = runs.filter((run) => run.taskExecutionId === node.data.id);
     const select = () => taskExecutionDataStore.getState().selectTaskExecutionData(node.data.id);
 
     return (
@@ -46,20 +34,7 @@ export const TaskExecutionNodeComponent = (props: {
                     <span className="block text-xs text-text-500">{node.data.status}</span>
                 </span>
             </button>
-            {nodeRuns.map((run) => (
-                <button
-                    key={run.id}
-                    className="ml-5 mt-0.5 flex items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs text-accent-main-000 hover:bg-bg-000"
-                    onClick={() => {
-                        select();
-                        onOpenCoding(run.id);
-                    }}
-                >
-                    <HiCommandLine aria-hidden="true" size={14} />
-                    Coding task · {runStatusLabel(run)}
-                </button>
-            ))}
-            {selected && !nodeRuns.length && brief && <p className="ml-5 px-2 py-1 text-xs text-text-300">{brief}</p>}
+            {selected && brief && <p className="ml-5 px-2 py-1 text-xs text-text-300">{brief}</p>}
             {node.children.length > 0 && (
                 <div className="ml-3 border-l border-border-100 pl-1">
                     {node.children.map((child) => (
@@ -67,8 +42,6 @@ export const TaskExecutionNodeComponent = (props: {
                             key={child.data.id}
                             taskExecutionTreeNode={child}
                             selectedTaskExecutionId={selectedTaskExecutionId}
-                            runs={runs}
-                            onOpenCoding={onOpenCoding}
                         />
                     ))}
                 </div>

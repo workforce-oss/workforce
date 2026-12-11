@@ -2,7 +2,7 @@ import { expect } from "chai";
 import { randomUUID } from "crypto";
 import { once } from "events";
 import WebSocket from "ws";
-import { BrokerManager, CodingAgentDb, Configuration, FlowConfig, SecretReferenceHelper, TaskExecutionDb, TaskExecutionUserDb } from "workforce-core";
+import { BrokerManager, Configuration, FlowConfig, SecretReferenceHelper, TaskExecutionDb, TaskExecutionUserDb } from "workforce-core";
 import { Form, InboxMessage } from "workforce-core/model";
 import { buildWorkflow } from "workforce-core/workflow";
 
@@ -22,7 +22,7 @@ function subject(jwt: string): string {
 }
 
 /**
- * Exercises the channel inbox, forms and coding runs through the mounted
+ * Exercises the channel inbox and forms through the mounted
  * routes, the engine's brokers and a native chat socket.
  */
 export async function testInbox(orgId: string, jwt: string, outsider: string): Promise<void> {
@@ -39,7 +39,6 @@ export async function testInbox(orgId: string, jwt: string, outsider: string): P
     draft.status = "active";
     draft.tools = [
         { name: "Collaborate", type: "workforce-collaboration-tool", description: "Request information", orgId },
-        { name: "Development", type: "workforce-agent-tool", description: "Code on a registered machine", variables: { build_profile: "verified" }, orgId },
     ];
     // Exercise transport without dispatching inference in this test.
     for (const task of draft.tasks!) {
@@ -178,50 +177,4 @@ export async function testInbox(orgId: string, jwt: string, outsider: string): P
     const linkedForm = linked.machine_state!.form as Form;
     expect((await call(`/forms/${linkedForm.id}/submit`, { body: { values: { region: "eu" }, privateFields: [] }, token: outsider })).status).to.equal(404);
     expect((await call(`/forms/${linkedForm.id}/submit`, { body: { values: { region: "eu" }, privateFields: [] } })).status).to.equal(200);
-
-    // Manual coding runs are completed by a person.
-    const manual = await execute("workforce-agent-tool", "request_coding_task", { prompt: "Add a unit test for empty input." });
-    const manualRun = JSON.parse(manual.machine_message!) as { id: string; status: string };
-    expect(manualRun.status).to.equal("open");
-    expect((await call(`/coding-runs/${manualRun.id}/result`, { body: { result: "Done" }, token: outsider })).status).to.equal(404);
-    expect((await call(`/coding-runs/${manualRun.id}/result`, { body: { result: "Test added" } })).status).to.equal(200);
-    expect((await call(`/coding-runs/${manualRun.id}/result`, { body: { result: "Replacement" } })).status).to.equal(409);
-
-    // Automatic coding runs are claimed and finished by the owner's paired machine.
-    const pairing = await (await call("/coding-agents", { body: { name: "Test runner" } })).json() as { id: string; code: string };
-    const registration = await fetch(`${Configuration.BaseUrl}/coding-agent/register`, { method: "POST", headers: { Authorization: `Bearer ${pairing.code}` } });
-    expect(registration.status).to.equal(201);
-    const { token } = await registration.json() as { token: string };
-    // The relay assigns the connection; this test drives the device API directly.
-    const connectionId = randomUUID();
-    await CodingAgentDb.update({ connectionId, lastSeenAt: new Date() }, { where: { id: pairing.id } });
-    const device = (path: string, body: unknown) => fetch(`${Configuration.BaseUrl}/coding-agent${path}`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(body),
-    });
-
-    const automatic = execute("workforce-agent-tool", "run_coding_task", { prompt: "Verify the checkout", provider: "claude", model: "sonnet" });
-    const attemptId = randomUUID();
-    const claimRequest = { connectionId, attemptId, provider: "codex", workspace: "/checkout", buildProfiles: ["verified"] };
-    const claimResponse = await until(() => device("/runs/claim", claimRequest), (response) => response.status === 200);
-    const claim = await claimResponse.json() as { id: string; prompt: string; provider: string; model: string; buildProfile: string };
-    expect(claim).to.include({ prompt: "Verify the checkout", provider: "claude", model: "sonnet", buildProfile: "verified" });
-
-    expect((await device(`/runs/${claim.id}/progress`, { attemptId, sequence: 1, output: "$ pwd\n/checkout" })).status).to.equal(204);
-    const output = await (await call(`/coding-runs/${claim.id}/output`)).json() as { output: string };
-    expect(output.output).to.equal("$ pwd\n/checkout");
-    expect((await call(`/coding-runs/${claim.id}/output`, { token: outsider })).status).to.equal(404);
-
-    const receipt = { branch: "v2", base: "a".repeat(40), commit: "b".repeat(40), files: ["README.md"], build: "npm run build" };
-    expect((await device(`/runs/${claim.id}/finish`, { attemptId, failed: false, result: "Checkout verified" })).status).to.equal(400);
-    expect((await device(`/runs/${claim.id}/finish`, { attemptId, failed: false, result: "Checkout verified", receipt })).status).to.equal(200);
-    const finished = await automatic;
-    expect(finished.success).to.equal(true);
-    expect(JSON.parse(finished.machine_message!)).to.deep.include({ result: "Checkout verified", receipt });
-
-    expect((await call(`/coding-agents/${pairing.id}`, { method: "DELETE" })).status).to.equal(200);
 }

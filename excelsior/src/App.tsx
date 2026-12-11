@@ -11,7 +11,6 @@ import { ChannelTreeComponent } from "./components/task/ChannelTree";
 import { TaskExecutionListComponent } from "./components/task/TaskExecutionListComponent";
 import { ToolOutputComponent } from "./components/tool/ToolOutputComponent";
 import { workforceOutput } from "./components/tool/tools/workforceLink";
-import { codingStore } from "./state/store.coding";
 import { SessionState, sessionStore } from "./state/store.session";
 import { workspaceStore } from "./state/store.workspace";
 
@@ -103,7 +102,6 @@ const App = (props: {
     const { selectedTaskExecutionId, addTaskExecutions, updateTaskExecution, selectTaskExecutionData } = taskExecutionDataStore(taskExecutionSelector, shallow);
     const { userId, apiVersion } = sessionStore(sessionSelector, shallow);
     const channel = workspaceStore((state) => state.channels.find((c) => c.id === channelId));
-    const loadRuns = codingStore((state) => state.loadRuns);
 
     const nativeChat = !channel || (channel.active && channel.type === "native-channel");
     const flowId = channel?.flowId;
@@ -114,7 +112,6 @@ const App = (props: {
     const [toolOutputHidden, setToolOutputHidden] = useState(!initialOutput);
     const [chatSocketApi, setChatSocketAPI] = useState<NativeChatSocketAPI | undefined>(undefined);
     const [taskExecutionSocketAPI, setTaskExecutionSocketAPI] = useState<TaskExecutionWatchAPI | undefined>(undefined);
-    const discovered = useRef<string>();
     // A panel the user opened stays put until they send another message.
     const panelPinned = useRef(!!initialOutput);
 
@@ -124,27 +121,6 @@ const App = (props: {
         }
         return workforceOutput("workforce-workflow", { orgId, flowId: channel.flowId, channelId });
     }, [channel?.management, channel?.flowId, orgId, channelId]);
-
-    const codingOutput = useCallback((runId: string): HumanState => {
-        return workforceOutput("workforce-coding-run", { orgId, flowId, channelId, runId });
-    }, [orgId, flowId, channelId]);
-
-    const discoverCoding = useCallback((runId: string) => {
-        if (discovered.current === runId) {
-            return;
-        }
-        discovered.current = runId;
-        if (!panelPinned.current) {
-            setOutput(codingOutput(runId));
-            setToolOutputHidden(false);
-        }
-    }, [codingOutput]);
-
-    const openCoding = (runId: string) => {
-        panelPinned.current = true;
-        setOutput(codingOutput(runId));
-        setToolOutputHidden(false);
-    };
 
     // Load the thread's earlier messages from the channel inbox.
     useEffect(() => {
@@ -261,9 +237,6 @@ const App = (props: {
                     setOutputEvent(message.messageId);
                     setToolOutputHidden(false);
                 }
-                if (canReadInbox) {
-                    loadRuns(orgId, channelId).catch((e: Error) => console.error(e));
-                }
             }
             selectSession(sessionId);
             if (message.taskExecutionId) {
@@ -365,13 +338,10 @@ const App = (props: {
                                     orgId={orgId}
                                     selectedChannel={channelId}
                                     sessionId={sessionId}
-                                    onDiscoverCoding={discoverCoding}
-                                    onOpenCoding={openCoding}
                                 />
                             ) : (
                                 <TaskExecutionListComponent
                                     canReadInbox={canReadInbox}
-                                    onOpenCoding={openCoding}
                                     selectedTaskExecutionId={selectedTaskExecutionId ?? undefined}
                                     orgId={orgId}
                                     channelId={channelId}

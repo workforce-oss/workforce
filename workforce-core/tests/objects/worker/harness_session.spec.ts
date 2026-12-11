@@ -241,7 +241,7 @@ describe("Harness session AI service", () => {
             if (command.type === "session-prompt") {
                 emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "Checking. " });
                 emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t0", title: "Guardian Review", status: "in_progress" });
-                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: run_coding_task", status: "in_progress" });
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: commit_and_push", status: "in_progress" });
                 emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "", status: "completed" });
                 setTimeout(() => {
                     emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "All set." });
@@ -259,7 +259,7 @@ describe("Harness session AI service", () => {
                 parts.push(part);
             },
         });
-        expect(parts.map((part) => part.text)).to.deep.equal(["Checking. \n\n_workforce: run_coding_task…_\n\n"]);
+        expect(parts.map((part) => part.text)).to.deep.equal(["Checking. \n\n_workforce: commit_and_push…_\n\n"]);
         expect(parts.every((part) => part.done === false && part.channelMessageId === reply.channelMessageId)).to.equal(true);
         expect(reply).to.include({ text: "Checking. All set.", done: true });
     });
@@ -286,7 +286,7 @@ describe("Harness session AI service", () => {
         machineBehavior = (command, emit) => {
             if (command.type === "session-prompt") {
                 emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "Checking. " });
-                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: run_coding_task", status: "in_progress" });
+                emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t1", title: "workforce: commit_and_push", status: "in_progress" });
                 emit({ type: "session-text", sessionId: command.sessionId, promptId: command.promptId, text: "Done, closing." });
                 emit({ type: "session-tool", sessionId: command.sessionId, promptId: command.promptId, toolCallId: "t2", title: `workforce: ${TASK_COMPLETE_FUNCTION_NAME}`, status: "pending" });
                 setTimeout(() => {
@@ -298,7 +298,7 @@ describe("Harness session AI service", () => {
         };
         const parts: ChatMessage[] = [];
         const reply = await service().inference({ chatSession, functions: [completion], intermediateMessageCallback: async (part) => { parts.push(part); } });
-        expect(parts.map((part) => part.text)).to.deep.equal(["Checking. \n\n_workforce: run_coding_task…_\n\n"]);
+        expect(parts.map((part) => part.text)).to.deep.equal(["Checking. \n\n_workforce: commit_and_push…_\n\n"]);
         expect(reply).to.include({ text: "Checking.", done: true });
         expect(reply.cancelled).to.equal(undefined);
     });

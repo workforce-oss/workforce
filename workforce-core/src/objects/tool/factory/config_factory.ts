@@ -13,7 +13,6 @@ import { TrelloTicketToolMetadata } from "../impl/trello_ticket/trello_ticket_to
 import { WebServiceToolMetadata } from "../impl/webservice/web_service_tool_metadata.js";
 import { CollaborationToolMetadata } from "../impl/collaboration/collaboration_tool_metadata.js";
 import { WorkflowManagementToolMetadata } from "../impl/workflow_management/workflow_management_tool_metadata.js";
-import { WorkforceAgentToolMetadata } from "../impl/workforce_agent/workforce_agent_tool_metadata.js";
 import { ToolConfig, ToolType } from "../model.js";
 
 export class ToolConfigFactory {
@@ -47,8 +46,6 @@ export class ToolConfigFactory {
                 return CollaborationToolMetadata.variablesSchema();
             case "workflow-management-tool":
                 return WorkflowManagementToolMetadata.variablesSchema();
-            case "workforce-agent-tool":
-                return WorkforceAgentToolMetadata.variablesSchema();
             default:
                 throw new Error(`ToolFactory.variablesSchemaFor() unknown tool type ${config.type as string}`);
         }
@@ -84,8 +81,6 @@ export class ToolConfigFactory {
                 return CollaborationToolMetadata.defaultConfig(orgId);
             case "workflow-management-tool":
                 return WorkflowManagementToolMetadata.defaultConfig(orgId);
-            case "workforce-agent-tool":
-                return WorkforceAgentToolMetadata.defaultConfig(orgId);
             default:
                 throw new Error(`ToolFactory.defaultConfigFor() unknown tool type ${subtype as string}`);
         }

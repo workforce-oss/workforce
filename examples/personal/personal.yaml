@@ -50,13 +50,20 @@ flows:
         channel_name: workforce-development
         anonymous_access: false
   tools:
-    - name: Workforce Agent
-      description: Run a coding task on the registered machine.
-      type: workforce-agent-tool
+    - name: Coding
+      description: The task's worktree of the workforce repository on the registered machine.
+      type: coding-tool
       channel: Workforce Development
       variables:
-        build_profile: workforce-development
-        timeout_minutes: 95
+        repository: ${WORKFORCE_REPOSITORY_URL}
+        base_branch: v2
+        build_profile: workforce
+  resources:
+    - name: Development pull requests
+      description: Pull requests of the workforce repository.
+      type: git-pull-request-resource
+      variables:
+        repository: workforce
   tasks:
     - name: Coordinate development
       description: Coordinate the requested development work.
@@ -65,15 +72,17 @@ flows:
         message: Workforce Development
       triggers:
         - Workforce Development
-      outputs:
-        - Workforce Development
       defaultChannel: Workforce Development
       tools:
-        - name: Workforce Agent
+        - name: Coding
+      outputs:
+        - Workforce Development
+        - Development pull requests
       variables:
         prompt_template: "{{message}}"
         system_message_template: >-
           Help the owner develop Workforce. Answer questions in the channel.
-          For repository work call run_coding_task once with the complete brief and acceptance criteria. It waits for the agent.
-          Once it returns, use complete_task to post the result or failure in the channel.
-          Do not retry failed or interrupted work without the owner's request.
+          For repository work, make the change in the task's worktree, check it builds,
+          and push it with commit_and_push using a short branch name. Then complete the task
+          with a pull request from that branch into v2 in Development pull requests, and a
+          short summary in the channel. If the build or push fails, say why instead.

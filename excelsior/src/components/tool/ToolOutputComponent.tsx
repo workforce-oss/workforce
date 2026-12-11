@@ -5,7 +5,6 @@ import { ToolOutputHeaderComponent } from "./ToolOutputHeaderComponent";
 import type { ToolProps } from "./ToolProps";
 import { IframeToolComponent } from "./tools/IframeTool";
 
-const CodingToolComponent = lazy(() => import("./tools/CodingTool").then((module) => ({ default: module.CodingToolComponent })));
 const FormToolComponent = lazy(() => import("./tools/FormTool").then((module) => ({ default: module.FormToolComponent })));
 const WorkflowToolComponent = lazy(() => import("./tools/WorkflowTool").then((module) => ({ default: module.WorkflowToolComponent })));
 const PythonToolComponent = lazy(() => import("./tools/PythonTool").then((module) => ({ default: module.PythonToolComponent })));
@@ -15,7 +14,6 @@ const ExcalidrawToolComponent = lazy(() => import("./tools/ExcalidrawTool").then
 const toolRenderers = new Map<string, ComponentType<ToolProps>>([
     ["workforce-form", FormToolComponent],
     ["workforce-workflow", WorkflowToolComponent],
-    ["workforce-coding-run", CodingToolComponent],
     ["interpreter", PythonToolComponent],
     ["excalidraw", ExcalidrawToolComponent],
 ]);

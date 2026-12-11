@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { isUuid } from "../util/util.js";
-import { BuildReceipt, CodingAgentRepository, CodingAgentSessionEvent, CodingAgentWorkspaceEvent, CodingProvider, codingProviders } from "./model.js";
+import { CodingAgentRepository, CodingAgentSessionEvent, CodingAgentWorkspaceEvent, CodingProvider, codingProviders } from "./model.js";
 
 const MAX_REPOSITORY_URL_LENGTH = 2048;
 const MAX_REPOSITORIES = 100;
@@ -42,19 +42,6 @@ export class CodingAgentHelper {
     // A model id or alias accepted by the provider's CLI, passed as a single argument.
     static isModel(value: unknown): value is string {
         return typeof value === "string" && value.length <= 200 && /^[a-zA-Z0-9][a-zA-Z0-9._:/+[\]-]*$/.test(value);
-    }
-
-    static isReceipt(value: unknown): value is BuildReceipt {
-        if (!value || typeof value !== "object") {
-            return false;
-        }
-        const receipt = value as Partial<BuildReceipt>;
-        const isCommit = (sha: unknown) => typeof sha === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha);
-        return typeof receipt.branch === "string" && receipt.branch.length > 0 && receipt.branch.length <= 255 &&
-            typeof receipt.build === "string" && receipt.build.length > 0 && receipt.build.length <= 1024 &&
-            isCommit(receipt.base) && isCommit(receipt.commit) && receipt.base !== receipt.commit &&
-            Array.isArray(receipt.files) && receipt.files.length > 0 && receipt.files.length <= 2000 &&
-            receipt.files.every((file) => typeof file === "string" && file.length > 0);
     }
 
     /**

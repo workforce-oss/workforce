@@ -22,7 +22,7 @@ Made on 2026-12-10:
 2. **Registered machines replace the container** (remote mode, the Kubernetes operator and the extension server). The machine is the worker's `machine` setting.
 3. **`workforce-agent-tool` is folded into the coding tool** and then retired, together with coding runs (`coding_runs`) and their UI.
 4. **No pull requests.** The coding tool stops at the pushed branch. Pull requests belong to the pull request resources and the engine, including Workforce's own ([Native Git](NATIVE_GIT.md)).
-5. **Build profiles lose `branch`** when coding runs are retired. In a task worktree only `command`, `env` and `publish` matter.
+5. **Build profiles lose `branch` and `publish`** when coding runs are retired. In a task worktree only `command` and `env` matter.
 6. **A machine serves several repositories.** Registration changes to allow it (see [Repositories](#repositories)).
 
 ## Repositories
@@ -98,7 +98,7 @@ Each step is one commit, reviewed before the next.
 2. **Machine worktrees.** (Done, with pushing and checkout on the machine.) Add workspace commands and events to `coding_agent`, the `task_workspaces` table, the relay's handling and resume, and the agent's `Worktrees`. Add `taskExecutionId` to `session-open`, and have `HarnessSessions` open in the task's worktree when there is one.
 3. **Coding tool on machines.** (Done. The tool reports through its function results; a view of the workspace in Excelsior comes later.) Replace the tool's settings, schema and instance managers with the contract above (items 1–5 and 7–10). Excelsior's coding tool output shows the workspace: the branch, the last push, the collaboration links.
 4. **Coding for API workers.** `make_change` over a session with no Workforce functions.
-5. **Retire the old parts.** I'll list every removal for review before starting this step. Expected removals:
+5. **Retire the old parts.** (Done: coding runs, `workforce-agent-tool`, coding preferences ("Agent settings"), `--auto-flow` and the build profile preset, `publish-personal.mjs` and the engine reload, and their UI and docs. The Workforce Development flow moved to the coding tool on a Workforce-hosted repository.) I'll list every removal for review before starting this step. Expected removals:
    - **core:** `workforce-agent-tool`; `coding_runs` and its router, run manager and broker events; the old schema (`api_schema.ts`) and `index_template.ts`, `instance_manager.ts`, `k8s_manager.ts`, `local_manager.ts`.
    - **agent:** the run loop (`runner.ts`, `coding_task.ts`). `verified_job.ts` is folded into `Worktrees`: its build-then-commit check becomes the build step of `commit_and_push`.
    - **Excelsior:** the coding-run card, console and result components and their store; the api-client's `CodingRunAPI`; the coding-run card in `workforce-mcp`.

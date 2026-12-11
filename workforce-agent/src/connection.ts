@@ -1,5 +1,4 @@
 import WebSocket from "ws";
-import { CodingRunner } from "./runner.js";
 import { Sessions, TerminalMessage } from "./sessions.js";
 import { TurnRunner } from "./turn_runner.js";
 import { HarnessSessions } from "./harness_sessions.js";
@@ -28,7 +27,6 @@ export interface AgentConnectionOptions {
     token: string;
     workspace: string;
     sessions: Sessions;
-    runner?: CodingRunner;
     turns?: TurnRunner;
     harnessSessions?: HarnessSessions;
     worktrees?: Worktrees;
@@ -124,7 +122,7 @@ export class AgentConnection {
     }
 
     connect(): void {
-        const { server, token, workspace, sessions, runner, turns } = this.options;
+        const { server, token, workspace, sessions, turns } = this.options;
         const harnessSessions = this.options.harnessSessions;
         const socket = new WebSocket(AgentConnection.socketUrl(server), {
             handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
@@ -159,7 +157,6 @@ export class AgentConnection {
                     this.authenticated = true;
                     this.reconnectDelay = MIN_RECONNECT_DELAY_MS;
                     this.log(`Connected · ${workspace}`);
-                    runner?.connected(message.connectionId);
                     turns?.connected(message.connectionId);
                     this.reportRepositories();
                     // Events first, so Workforce knows what was answered before it resends anything.
@@ -183,10 +180,6 @@ export class AgentConnection {
                     // The server closes the socket after a failed handshake.
                     this.log(`Workforce refused the connection: ${String(message.message)}`);
                 }
-                return;
-            }
-            if (message.type === "run-available") {
-                runner?.wake();
                 return;
             }
             if (message.type === "turn-available") {
@@ -217,7 +210,6 @@ export class AgentConnection {
         socket.on("close", (code) => {
             clearInterval(watchdog);
             this.authenticated = false;
-            runner?.disconnected();
             turns?.disconnected();
             sessions.detach();
             if (this.stopping) {

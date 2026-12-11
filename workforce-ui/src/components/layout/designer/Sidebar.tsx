@@ -114,12 +114,6 @@ const itemCategories: ItemCategoryType[] = [
 			},
 			{
 				type: "tool",
-				subtype: "workforce-agent-tool",
-				name: "Workforce Agent",
-				color: CustomColors.tool,
-			},
-			{
-				type: "tool",
 				subtype: "workforce-collaboration-tool",
 				name: "Workforce Collaboration",
 				color: CustomColors.tool,

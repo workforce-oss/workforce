@@ -50,50 +50,29 @@ A repository hosted by this Workforce server (its clone URL is on the Repositori
 
 Pass the same `--config` as `register` and `start`.
 
-When a task uses a flow's coding tool, Workforce asks the machine for a worktree of that repository: a detached checkout of the base branch in `worktrees/<workspace id>` next to the registration file. The task's harness session works there, pushes go to a branch Workforce names, and the worktree is removed when the task ends. Work that never reached origin is kept on a local branch, `workforce/<workspace id>`, in the checkout. Commits use this machine's Git `user.name` and `user.email`. A running agent picks up changes without a restart and reports the list to Workforce, names and build profile names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
+A running agent picks up changes without a restart and reports the list to Workforce, names and build profile names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
 
-### Automatic coding tasks
+### Coding tasks
 
-An agent can also accept work without an open browser. Choose the workflow and provider when starting the paired machine:
+When a task uses a flow's coding tool, Workforce asks the machine for a worktree of that repository: a detached checkout of the base branch in `worktrees/<workspace id>` next to the registration file. The task's harness session works there, pushes go to a branch Workforce names, and the worktree is removed when the task ends. Work that never reached origin is kept on a local branch, `workforce/<workspace id>`, in the checkout. Commits use this machine's Git `user.name` and `user.email`.
 
-```sh
-workforce-agent start --auto-flow <workflow-UUID> --provider codex
-```
+### Build profiles
 
-Use `--provider claude` for Claude Code. In the personal installation, the workflow UUID is in `~/.workforce/personal/development-flow-id`. Add `--config ~/.workforce/personal/agent.json` to use that installation's registration. The workflow coordinator calls `run_coding_task` through its Workforce Agent tool. The registered machine claims one task at a time for that workflow and owner, runs it in the paired checkout, and submits the provider's final message or failure. The originating tool waits for this result. Excelsior shows the status and result under **Tasks**.
-
-The agent does not poll. It claims a task when it connects, when the server announces a new one, and after finishing each task. Keep the agent running while work is in progress. A network disconnect can delay result delivery. An interrupted run is reported as failed when the agent restarts. Review any partial edits before retrying. Interactive terminal sessions are still available under **Coding sessions**.
-
-Open **Agent settings** in Excelsior to save a default machine and provider for your account in the selected organization. Automatic tasks wait for that machine to run with the matching `--auto-flow`. An explicit provider preference takes effect on the next claim with an updated agent. The arrow on the workspace’s right edge reopens the selected task. Its read-only run console shows recent command activity, output and file changes from the provider; the owning user can reopen it after completion. Use **Coding sessions** for an interactive terminal.
-
-### Model selection
-
-In Excelsior **Agent settings**, save a model ID or alias for Codex and Claude Code independently. A blank field uses the runner's preference. The machine can supply an automatic default with `workforce-agent start --auto-flow <workflow-UUID> --provider codex --model <model-id>`. If neither specifies a model, the provider CLI chooses its own default.
-
-For a single development task, name the provider and model in chat (for example, “Use Claude Code with sonnet for this task”). The coordinator can pass optional `provider` and `model` arguments to `run_coding_task`. The claimed model appears on the task card. Interactive sessions also accept a model before launch. Model availability depends on the provider login on the selected machine.
-
-### Verified local builds
-
-Set `variables.build_profile` on a Workforce Agent tool to select a named profile of the checkout at the registered directory. Only agents advertising the requested profile can claim that job. For the built-in Workforce Development workflow, start the registered agent with `--auto-flow <workflow-UUID> --build-profile workforce-development`. This preset targets the registered checkout's `v2` branch, runs the root npm build and publishes the personal Excelsior UI. Keep the shared checkout clean before submitting a task.
-
-Build profiles belong to a repository in the registration file:
+A coding tool can name a build profile that must pass before each push. Profiles belong to a repository in the registration file, as a command without a shell and optional environment variables:
 
 ```json
-{"repositories":[{"path":"/Users/me/git/app","buildProfiles":{"project":{"branch":"main","command":["npm","run","build"]}}}]}
+{"repositories":[{"path":"/Users/me/git/app","buildProfiles":{"build":{"command":["npm","run","build"],"env":{"CI":"true"}}}}]}
 ```
 
-Automatic coding tasks use the profiles of the checkout at the registered directory. A registration written before repositories, with a top-level `buildProfiles`, is read as that checkout with those profiles.
-
-The runner records the base commit and gives the provider a temporary linked worktree in the same repository. It applies the candidate to the registered checkout only if the checkout is still clean and on the recorded revision. Build output is streamed to the task console. Failed builds leave the candidate staged for repair. If IDE changes prevent applying it, the failure includes the worktree path. Successful builds record a local commit with a `Workforce-Task` trailer. A pending receipt next to the registration file lets the same machine report that SHA after reconnecting.
+The command runs in the task's worktree, which starts without installed dependencies: a profile for a Node.js project usually installs them first, for example `["sh", "-c", "yarn install --frozen-lockfile --prefer-offline && npm run build"]`. A failed build stops the push and reports the end of its output; it may run for up to 30 minutes. A registration written before repositories, with a top-level `buildProfiles`, is read as its workspace's checkout with those profiles; their old `branch` and `publish` fields are ignored.
 
 ## Protocol
 
 The agent talks to the server through `CodingAgentDeviceAPI` (`workforce-api-client`) and one WebSocket:
 
 - `POST /coding-agent/register` with the pairing code as the bearer token returns `{ id, token }`. The other calls use the device token.
-- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves) or `{ type: "run-available" }`, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last.
-- `POST /coding-agent/runs/claim` with `{ connectionId, attemptId, provider, workspace, flowId, defaultModel?, buildProfiles }` returns a run or 204. The agent generates `attemptId` per attempt and repeats it until a claim returns a run, so a claim whose response was lost resumes the same run.
-- `POST /coding-agent/runs/:id/progress` with `{ attemptId, sequence, output, stage? }` while a run is active, and `POST /coding-agent/runs/:id/finish` with `{ attemptId, failed, result, receipt?, output? }`. A 404 or 409 on finish means the run is no longer assigned to the attempt.
+- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves), turn notices, and harness session and worktree commands, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last.
+- `POST /coding-agent/turns/claim` with `{ connectionId, providers }` returns the next turn a subscription worker sent the machine, or 204, and `POST /coding-agent/turns/:id/finish` with `{ connectionId, failed, output }` answers it.
 
 ## Development
 

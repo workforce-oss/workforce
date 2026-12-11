@@ -49,8 +49,8 @@ describe("Worktrees", function () {
         checkout.git("push", "-q", "origin", "v2");
         checkout.git("config", "user.name", "Local test");
         checkouts = [{ path: checkout.workspace, repository, buildProfiles: {
-            pass: { branch: "v2", command: ["node", "-e", "process.exit(0)"] },
-            fail: { branch: "v2", command: ["node", "-e", "console.log('tests failed'); process.exit(3)"] },
+            pass: { command: ["node", "-e", "process.exit(0)"] },
+            fail: { command: ["node", "-e", "console.log('tests failed'); process.exit(3)"] },
         } }];
         events = [];
         worktrees = new Worktrees({ root: join(dir, "worktrees"), checkouts: () => checkouts, send: (event) => events.push(event), log: () => undefined });

@@ -1,7 +1,7 @@
 import { RequestHandler } from "express";
 import { ParamsDictionary } from "express-serve-static-core";
 import { ParsedQs } from "qs";
-import { BrokerManager, ChannelDb, ChannelMessageDb, CodingAgentDb, CodingAgentRepositoryDb, TaskWorkspaceDb, CodingPreferenceDb, CodingRunDb, CodingTurnDb, FormDb, SecretReferenceDb, InboxMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, Logger, ObjectManager, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkRequestDb, WorkerSessionDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
+import { BrokerManager, ChannelDb, ChannelMessageDb, CodingAgentDb, CodingAgentRepositoryDb, TaskWorkspaceDb, CodingTurnDb, FormDb, SecretReferenceDb, InboxMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, Logger, ObjectManager, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkRequestDb, WorkerSessionDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
 import { BaseComponent } from "../base.js";
 import { ModelCtor, Sequelize } from "sequelize-typescript";
 import expressWs from "express-ws";
@@ -87,8 +87,6 @@ export class EngineComponent extends BaseComponent {
             CodingAgentDb,
             CodingAgentRepositoryDb,
             TaskWorkspaceDb,
-            CodingPreferenceDb,
-            CodingRunDb,
             CodingTurnDb,
             ToolStateDb,
             TrackerDb,

@@ -59,7 +59,6 @@ export const toolTypes = [
     "message-channel-tool",
     "workforce-collaboration-tool",
     "workflow-management-tool",
-    "workforce-agent-tool",
 ] as const;
 
 export interface ToolConfig extends BaseConfig {

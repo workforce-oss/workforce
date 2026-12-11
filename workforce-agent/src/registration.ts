@@ -3,7 +3,7 @@ import { link, lstat, mkdir, open, readFile, rename, stat, unlink } from "fs/pro
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { Repositories, RepositoryCheckout } from "./repositories.js";
-import { BuildProfile } from "./verified_job.js";
+import { BuildProfile } from "./build.js";
 
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 

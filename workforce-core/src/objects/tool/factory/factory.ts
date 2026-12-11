@@ -13,7 +13,6 @@ import { TrelloTicketTool } from "../impl/trello_ticket/trello_ticket_tool.js";
 import { WebServiceTool } from "../impl/webservice/web_service_tool.js";
 import { CollaborationTool } from "../impl/collaboration/collaboration_tool.js";
 import { WorkflowManagementTool } from "../impl/workflow_management/workflow_management_tool.js";
-import { WorkforceAgentTool } from "../impl/workforce_agent/workforce_agent_tool.js";
 import { ToolConfig } from "../model.js";
 
 export class ToolFactory {
@@ -47,8 +46,6 @@ export class ToolFactory {
         return new CollaborationTool(config, onFailure);
       case "workflow-management-tool":
         return new WorkflowManagementTool(config, onFailure);
-      case "workforce-agent-tool":
-        return new WorkforceAgentTool(config, onFailure);
       default:
         throw new Error(
           `ToolFactory.create() unknown tool type ${config.type as string}`

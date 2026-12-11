@@ -7,9 +7,8 @@ import { reviver } from "../util/json.js";
 import { boundedText, isUuid } from "../util/util.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
-import { CodingPreferenceDb } from "./db.coding_preference.js";
 import { CodingAgentHelper } from "./helper.js";
-import { CodingAgentPairing, CodingPreferences } from "./model.js";
+import { CodingAgentPairing } from "./model.js";
 
 const MAX_NAME_LENGTH = 80;
 
@@ -129,86 +128,7 @@ export const CodingAgentRouter: Router = CrudRouter({
             }
         },
     ],
-}, [
-    (router: Router) => {
-        router.get("/preferences", [
-            AuthorizationHelper.withOrgRole(CodingAgentHelper.roles),
-            async (req: Request, res: Response) => {
-                try {
-                    const db = await CodingPreferenceDb.findOne({
-                        where: {
-                            orgId: req.params.orgId,
-                            userId: req.auth!.payload.sub!,
-                        },
-                    });
-                    const preferences: CodingPreferences = db?.toModel() ?? { models: {} };
-                    res.send(preferences);
-                } catch (e) {
-                    Logger.getInstance("coding-agent-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
-                    res.status(500).send([{ message: "Unknown Error reading coding preferences" }]);
-                }
-            },
-        ]);
-        router.put("/preferences", [
-            bodyParser.json({
-                reviver: reviver,
-            }),
-            AuthorizationHelper.withOrgRole(CodingAgentHelper.roles),
-            async (req: Request, res: Response) => {
-                try {
-                    const orgId = req.params.orgId;
-                    const userId = req.auth!.payload.sub!;
-                    const body = (req.body ?? {}) as Partial<CodingPreferences>;
-                    if (body.provider !== undefined && !CodingAgentHelper.isProvider(body.provider)) {
-                        res.status(400).send([{ message: "Choose codex or claude" }]);
-                        return;
-                    }
-                    const models = body.models ?? {};
-                    if (typeof models !== "object" || Array.isArray(models) ||
-                        !Object.entries(models).every(([provider, model]) => CodingAgentHelper.isProvider(provider) && (model === undefined || CodingAgentHelper.isModel(model)))) {
-                        res.status(400).send([{ message: "Enter a model ID or alias for each provider" }]);
-                        return;
-                    }
-                    if (body.agentId !== undefined) {
-                        const agent = isUuid(body.agentId) ? await CodingAgentDb.findOne({
-                            where: {
-                                id: body.agentId,
-                                orgId,
-                                userId,
-                                pairingExpiresAt: null,
-                            },
-                        }) : null;
-                        if (!agent) {
-                            res.status(404).send([{ message: "Machine not found" }]);
-                            return;
-                        }
-                    }
-                    const preferences: CodingPreferences = {
-                        agentId: body.agentId,
-                        provider: body.provider,
-                        models,
-                    };
-                    const [db] = await CodingPreferenceDb.findOrCreate({
-                        where: {
-                            orgId,
-                            userId,
-                        },
-                        defaults: {
-                            orgId,
-                            userId,
-                        },
-                    });
-                    db.loadModel(preferences);
-                    await db.save();
-                    res.send(db.toModel());
-                } catch (e) {
-                    Logger.getInstance("coding-agent-api").error(`${req.originalUrl} ${(e as Error).message}`, e);
-                    res.status(500).send([{ message: "Unknown Error updating coding preferences" }]);
-                }
-            },
-        ]);
-    },
-]);
+});
 
 async function findOwnAgent(req: Request): Promise<CodingAgentDb | null> {
     if (!isUuid(req.params.id)) {

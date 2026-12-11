@@ -63,7 +63,7 @@ describe("Repositories", () => {
             checkout.git("remote", "add", "origin", "https://github.com/acme/app");
             const warnings: string[] = [];
             const identified = await Repositories.identifyAll([
-                { path: checkout.workspace, buildProfiles: { test: { branch: "v2", command: ["npm", "test"] } } },
+                { path: checkout.workspace, buildProfiles: { test: { command: ["npm", "test"] } } },
                 { path: join(checkout.workspace, "missing") },
                 { path: checkout.workspace },
             ], (message) => warnings.push(message));
@@ -101,7 +101,7 @@ describe("Repositories", () => {
         };
 
         it("reads a registration from before repositories as its workspace's checkout", async () => {
-            const profiles = { test: { branch: "v2", command: ["npm", "test"] } };
+            const profiles = { test: { command: ["npm", "test"] } };
             await writeRegistration({ workspace: checkout.workspace, buildProfiles: profiles });
             const registration = await RegistrationFile.read(config);
             expect(registration.repositories).to.deep.equal([{ path: checkout.workspace, buildProfiles: profiles }]);

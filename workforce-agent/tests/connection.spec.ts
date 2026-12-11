@@ -4,7 +4,6 @@ import { AddressInfo } from "net";
 import { setTimeout as delay } from "timers/promises";
 import WebSocket, { WebSocketServer } from "ws";
 import { AgentConnection } from "../src/connection.js";
-import { CodingRunner } from "../src/runner.js";
 import { Sessions } from "../src/sessions.js";
 import { TurnRunner } from "../src/turn_runner.js";
 import { HarnessSessions } from "../src/harness_sessions.js";
@@ -85,8 +84,8 @@ describe("AgentConnection", () => {
             token: "device-token",
             workspace: "/work",
             sessions,
-            runner: runner as unknown as CodingRunner,
-            turns: turns as unknown as TurnRunner | undefined,
+            // A stub with the turn runner's connection hooks.
+            turns: (turns ?? runner) as unknown as TurnRunner,
             harnessSessions: harnessSessions as unknown as HarnessSessions | undefined,
             onRejected,
             log: () => undefined,
@@ -95,7 +94,7 @@ describe("AgentConnection", () => {
         return connection;
     }
 
-    it("authenticates with the device token, then relays terminal traffic and run notices", async () => {
+    it("authenticates with the device token, then relays terminal traffic", async () => {
         const connectionId = randomUUID();
         let token = "";
         accept = (ws, value) => {
@@ -121,8 +120,6 @@ describe("AgentConnection", () => {
             },
         });
 
-        sockets[0].send(JSON.stringify({ type: "run-available" }));
-        await until(() => runner.wakes === 1);
     });
 
     it("passes turn notices to the turn runner", async () => {

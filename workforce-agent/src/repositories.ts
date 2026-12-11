@@ -2,7 +2,7 @@ import { execFile } from "child_process";
 import { realpath } from "fs/promises";
 import { promisify } from "util";
 import { CodingAgentRepository } from "workforce-core/model";
-import { BuildProfile } from "./verified_job.js";
+import { BuildProfile } from "./build.js";
 
 const execute = promisify(execFile);
 const MAX_URL_LENGTH = 2048;

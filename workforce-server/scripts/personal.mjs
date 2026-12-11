@@ -1,10 +1,12 @@
 // Runs a single-user Workforce engine on this machine at http://127.0.0.1:8085,
 // with Excelsior, a SQLite database and generated keys under ~/.workforce/personal.
 //
-// On first start it seeds the owner's worker and the flows in
-// examples/personal/personal.yaml. Later starts keep any edits made in Excelsior.
+// On first start it seeds the owner's worker, a "workforce" Git repository from
+// this checkout, and the flows in examples/personal/personal.yaml. Later starts
+// keep any edits made in Excelsior.
+import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { access, chmod, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +16,7 @@ const origin = "http://127.0.0.1:8085";
 const directory = join(homedir(), ".workforce", "personal");
 const excelsiorBuild = fileURLToPath(new URL("../../excelsior/build/", import.meta.url));
 const flowsFile = fileURLToPath(new URL("../../examples/personal/personal.yaml", import.meta.url));
-const reloadMarker = join(directory, "pending-engine-reload");
+const checkout = fileURLToPath(new URL("../../", import.meta.url));
 
 process.umask(0o077);
 await access(join(excelsiorBuild, "index.html"));
@@ -74,7 +76,7 @@ Object.assign(process.env, {
 });
 
 const { ServerContext } = await import("../dist/context.js");
-const { CodingAgentBroker, CodingAgentDb, CodingRunDb, FlowDb, OrgUserRelationDb, SubjectFactory, UserDb, WorkerDb, WorkRequestDb } = await import("workforce-core");
+const { CodingAgentDb, FlowDb, GitRepositoryDb, GitStorage, OrgUserRelationDb, UserDb, WorkerDb } = await import("workforce-core");
 
 await new ServerContext(["all"]).init();
 
@@ -114,7 +116,21 @@ if (!machine) {
     }
 }
 
-const { flows } = YAML.parse(await readFile(flowsFile, "utf8"));
+// The Workforce Development flow works on a repository the engine hosts, seeded from this checkout's current
+// commit as v2. Tasks push branches there; merged work reaches this checkout by pulling from it.
+let repository = await GitRepositoryDb.findOne({ where: { orgId, name: "workforce" } });
+if (!repository) {
+    repository = await GitRepositoryDb.create({ orgId, name: "workforce", description: "Workforce, developed from the personal engine", defaultBranch: "v2" });
+    await GitStorage.create(repository);
+    try {
+        execFileSync("git", ["-C", checkout, "push", "--quiet", GitStorage.path(repository), "HEAD:refs/heads/v2"]);
+    } catch (error) {
+        console.error(`Couldn't seed the workforce repository from ${checkout}: ${error.message}`);
+    }
+}
+const repositoryUrl = repository.toModel().cloneUrl;
+
+const { flows } = YAML.parse((await readFile(flowsFile, "utf8")).replaceAll("${WORKFORCE_REPOSITORY_URL}", repositoryUrl));
 for (const config of flows) {
     if (await FlowDb.findOne({ where: { orgId, name: config.name } })) {
         continue;
@@ -140,42 +156,7 @@ if (!machine) {
     console.log("Register this machine under Coding sessions in Excelsior, then restart the engine to run the Development coordinator on it.");
 }
 if (development) {
-    // Pass this to workforce-agent start --auto-flow.
     console.log(`Workforce Development flow: ${development.id}`);
 }
-
-// When supervised, reload after a verified coding run changed the engine itself
-// (scripts/publish-personal.mjs leaves a marker) and the engine is idle.
-if (process.send) {
-    let reloading = false;
-    const maybeReload = async () => {
-        if (reloading) {
-            return;
-        }
-        let marker;
-        try {
-            marker = JSON.parse(await readFile(reloadMarker, "utf8"));
-        } catch (error) {
-            if (error.code !== "ENOENT") {
-                console.error("Unable to read the reload marker:", error.message);
-            }
-            return;
-        }
-        const run = await CodingRunDb.findByPk(marker.id);
-        if (run?.status !== "completed" || run.toModel().receipt?.commit !== marker.commit) {
-            return;
-        }
-        if (await WorkRequestDb.count({ where: { status: ["queued", "in-progress"] } })) {
-            return;
-        }
-        reloading = true;
-        await unlink(reloadMarker);
-        process.send("verified-update-ready");
-    };
-    const check = () => {
-        maybeReload().catch((error) => console.error("Unable to check for a pending reload:", error.message));
-    };
-    (await CodingAgentBroker.runEvents()).subscribe(check);
-    (await SubjectFactory.createSubject({ channel: SubjectFactory.TASK_EXECUTION_RESPONSE, mode: "in-memory" })).subscribe(check);
-    check();
-}
+console.log(`Workforce repository: ${repositoryUrl}`);
+console.log(`Add it on your machine for coding tasks: workforce-agent repo add ${repositoryUrl}`);

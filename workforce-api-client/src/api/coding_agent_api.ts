@@ -1,4 +1,4 @@
-import { CodingAgent, CodingAgentPairing, CodingPreferences } from "workforce-core/model";
+import { CodingAgent, CodingAgentPairing } from "workforce-core/model";
 import { RestApiInstanceOptions } from "./base/rest_api.js";
 import { OrgSubResourceAPI, OrgSubResourceCallOptions } from "./org_api.subresource.js";
 
@@ -33,27 +33,6 @@ export class CodingAgentAPI extends OrgSubResourceAPI<CodingAgent, string> {
             body: {
                 name,
             },
-            options: {
-                rootResources: this.rootResources(options),
-            },
-        });
-    }
-
-    public async getPreferences(options: OrgSubResourceCallOptions): Promise<CodingPreferences> {
-        return await this.call<CodingPreferences>({
-            method: "GET",
-            subpath: "/preferences",
-            options: {
-                rootResources: this.rootResources(options),
-            },
-        });
-    }
-
-    public async setPreferences(preferences: CodingPreferences, options: OrgSubResourceCallOptions): Promise<CodingPreferences> {
-        return await this.call<CodingPreferences>({
-            method: "PUT",
-            subpath: "/preferences",
-            body: preferences,
             options: {
                 rootResources: this.rootResources(options),
             },

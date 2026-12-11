@@ -121,7 +121,6 @@ export class CustomIcons {
         ['simple-task', AddTask],
         ['web-service-tool', Code],
         ['coding-tool', Code],
-        ['workforce-agent-tool', SmartToy],
         ['workforce-collaboration-tool', Groups],
         ['workflow-management-tool', AccountTree],
         ['template-tool', Note],

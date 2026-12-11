@@ -56,10 +56,6 @@ cli
 .command("start")
 .description("Connect the registered machine, serve terminal sessions and answer subscription workers")
 .option("-c, --config <file>", configOption)
-.option("--auto-flow <workflow-uuid>", "Also run this workflow's automatic coding runs")
-.option("--provider <provider>", "Provider for automatic runs: codex or claude", "codex")
-.option("--model <model-id>", "Default model for automatic runs")
-.option("--build-profile <profile>", "Add a built-in build profile: workforce-development")
 .action(start);
 
 const service = cli

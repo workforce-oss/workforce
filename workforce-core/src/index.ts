@@ -173,7 +173,6 @@ export { SkillRouter } from "./objects/worker/api.skill.js";
 export { SkillDb } from "./objects/worker/db.skill.js";
 
 export { CodingAgentRouter } from "./coding_agent/api.js";
-export { CodingRunRouter } from "./coding_agent/api.coding_run.js";
 export { CodingAgentDeviceRouter } from "./coding_agent/api.device.js";
 export { CodingAgentRelay } from "./coding_agent/relay.js";
 export { CodingAgentBroker } from "./coding_agent/broker.js";
@@ -182,6 +181,7 @@ export { CodingAgentRepositoryDb } from "./coding_agent/db.coding_agent_reposito
 export { TaskWorkspaceDb } from "./coding_agent/db.task_workspace.js";
 export { WorkspaceManager } from "./coding_agent/workspace_manager.js";
 export { GitRepositoryDb } from "./git/db.git_repository.js";
+export { GitStorage } from "./git/storage.js";
 export { GitPullRequestDb } from "./git/db.git_pull_request.js";
 export { GitPullRequestCommentDb } from "./git/db.git_pull_request_comment.js";
 export { GitPullRequestReviewDb } from "./git/db.git_pull_request_review.js";
@@ -193,7 +193,5 @@ export { GitHttpRouter } from "./git/http.js";
 export { GitBroker } from "./git/broker.js";
 export { UserAccessTokenDb } from "./identity/db.user_access_token.js";
 export { UserAccessTokenRouter } from "./identity/api.user_access_token.js";
-export { CodingPreferenceDb } from "./coding_agent/db.coding_preference.js";
-export { CodingRunDb } from "./coding_agent/db.coding_run.js";
 export { CodingTurnDb } from "./coding_agent/db.coding_turn.js";
 export { CodingAgentHelper } from "./coding_agent/helper.js";

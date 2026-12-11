@@ -16,11 +16,10 @@ export function workforceLink(directUrl?: string): URL | undefined {
  * Builds the human state a Workforce tool would return for an Excelsior view,
  * so deep links and channel defaults open the same tool panel.
  */
-export function workforceOutput(type: "workforce-form" | "workforce-workflow" | "workforce-coding-run", params: Record<string, string | undefined>): HumanState {
+export function workforceOutput(type: "workforce-form" | "workforce-workflow", params: Record<string, string | undefined>): HumanState {
     const names = {
         "workforce-form": "Data entry",
         "workforce-workflow": "Workflow",
-        "workforce-coding-run": "Coding task",
     };
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {

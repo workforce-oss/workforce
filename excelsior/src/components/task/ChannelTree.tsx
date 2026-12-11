@@ -1,36 +1,29 @@
 import { useEffect, useState } from "react";
 import { WorkforceAPIClient } from "workforce-api-client";
-import type { CodingRun, InboxThread } from "workforce-core/model";
+import type { InboxThread } from "workforce-core/model";
 import { taskExecutionDataStore } from "workforce-ui-core";
-import { codingStore } from "../../state/store.coding";
 import { WorkspaceChannel, workspaceStore } from "../../state/store.workspace";
 import { HiChevronRight, HiPlus } from "react-icons/hi2";
 import { alertClass, mutedClass, sidebarClass, sidebarTitleClass } from "../_layout/classes";
 import { TaskExecutionNodeComponent } from "./TaskExecutionNodeComponent";
 
-const noRuns: CodingRun[] = [];
-
 type ChannelTreeProps = {
     orgId: string,
     selectedChannel: string,
     sessionId: string,
-    onDiscoverCoding: (runId: string) => void,
-    onOpenCoding: (runId: string) => void,
 };
 
 const ChannelBranchComponent = (props: ChannelTreeProps & { channel: WorkspaceChannel }) => {
-    const { channel, orgId, selectedChannel, sessionId, onDiscoverCoding, onOpenCoding } = props;
+    const { channel, orgId, selectedChannel, sessionId } = props;
     const current = channel.id === selectedChannel;
     const [expanded, setExpanded] = useState(current);
     const [threads, setThreads] = useState<InboxThread[]>();
     const [error, setError] = useState("");
-    const runs = codingStore((state) => state.runs[channel.id] ?? noRuns);
-    const loadRuns = codingStore((state) => state.loadRuns);
     const roots = taskExecutionDataStore((state) => state.taskExecutionTree);
     const taskExecutions = taskExecutionDataStore((state) => state.taskExecutions);
     const selectedTask = taskExecutionDataStore((state) => state.selectedTaskExecutionId);
 
-    const url = (threadId?: string, runId?: string): string => {
+    const url = (threadId?: string): string => {
         const query = new URLSearchParams({
             orgId,
             flowId: channel.flowId,
@@ -39,13 +32,10 @@ const ChannelBranchComponent = (props: ChannelTreeProps & { channel: WorkspaceCh
         if (threadId) {
             query.set("threadId", threadId);
         }
-        if (runId) {
-            query.set("runId", runId);
-        }
         return "?" + query.toString();
     };
 
-    // Threads and coding runs change as task executions progress, so re-read them on each update.
+    // Threads change as task executions progress, so re-read them on each update.
     useEffect(() => {
         if (!expanded) {
             return;
@@ -56,10 +46,7 @@ const ChannelBranchComponent = (props: ChannelTreeProps & { channel: WorkspaceCh
             flowId: channel.flowId,
             channelId: channel.id,
         };
-        Promise.all([
-            WorkforceAPIClient.InboxAPI.threads(options),
-            loadRuns(orgId, channel.id),
-        ]).then(([loadedThreads]) => {
+        WorkforceAPIClient.InboxAPI.threads(options).then((loadedThreads) => {
             if (!cancelled) {
                 setThreads(loadedThreads);
                 setError("");
@@ -72,21 +59,7 @@ const ChannelBranchComponent = (props: ChannelTreeProps & { channel: WorkspaceCh
         return () => {
             cancelled = true;
         };
-    }, [expanded, orgId, channel.flowId, channel.id, loadRuns, taskExecutions]);
-
-    // Open the panel for this thread's coding run, or for any active run on a fresh page.
-    useEffect(() => {
-        if (!current) {
-            return;
-        }
-        const inThread = runs.find((run) => run.threadId === sessionId);
-        const freshPage = !new URLSearchParams(window.location.search).has("threadId");
-        const active = freshPage ? runs.find((run) => run.status === "running" || run.status === "queued") : undefined;
-        const discovered = inThread ?? active;
-        if (discovered) {
-            onDiscoverCoding(discovered.id);
-        }
-    }, [current, runs, sessionId, onDiscoverCoding]);
+    }, [expanded, orgId, channel.flowId, channel.id, taskExecutions]);
 
     let threadStatus = "";
     if (!error && !threads) {
@@ -150,14 +123,6 @@ const ChannelBranchComponent = (props: ChannelTreeProps & { channel: WorkspaceCh
                                                     key={node.data.id}
                                                     taskExecutionTreeNode={node}
                                                     selectedTaskExecutionId={selectedTask ?? undefined}
-                                                    runs={runs}
-                                                    onOpenCoding={(runId) => {
-                                                        if (current) {
-                                                            onOpenCoding(runId);
-                                                        } else {
-                                                            window.location.assign(url(thread.id, runId));
-                                                        }
-                                                    }}
                                                 />
                                             ))}
                                             {!thread.taskExecutionIds.length && <p className={"px-2 " + mutedClass}>No tasks in this thread</p>}

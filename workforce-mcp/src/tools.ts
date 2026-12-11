@@ -213,7 +213,7 @@ export function registerTools(server: McpServer, config: McpConfiguration, autho
     }));
 
     server.registerTool("read_card", {
-        description: "Read a card in a channel's timeline: the workflow it shows, the form's answers (private answers are {{secret:<id>}} references), or the coding run.",
+        description: "Read a card in a channel's timeline: the workflow it shows, or the form's answers (private answers are {{secret:<id>}} references).",
         inputSchema: {
             flowId: id,
             channelId: id,
@@ -231,11 +231,6 @@ export function registerTools(server: McpServer, config: McpConfiguration, autho
                 return {
                     message,
                     form: await WorkforceAPIClient.FormAPI.get(message.card.formId, { orgId }),
-                };
-            case "coding-run":
-                return {
-                    message,
-                    codingRun: await WorkforceAPIClient.CodingRunAPI.get(message.card.runId, { orgId }),
                 };
             case "workflow":
                 return {

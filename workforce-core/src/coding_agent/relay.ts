@@ -17,7 +17,7 @@ import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { WorkerSessionDb } from "../objects/worker/db.worker_session.js";
 import { WorkerSessionManager } from "../objects/worker/session_manager.js";
-import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentWorkspaceCommand, CodingRunEvent, CodingTurnEvent } from "./model.js";
+import { CodingAgentRelayEnvelope, CodingAgentSessionCommand, CodingAgentWorkspaceCommand, CodingTurnEvent } from "./model.js";
 
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 10_000;
@@ -175,12 +175,6 @@ export class CodingAgentRelay {
             }
         }));
         if (side === "agent") {
-            const runEvents = await CodingAgentBroker.runEvents();
-            subscriptions.push(runEvents.subscribe((event: CodingRunEvent) => {
-                if (event.type === "available" && event.orgId === agent.orgId && event.userId === agent.userId) {
-                    this.send(ws, { type: "run-available" });
-                }
-            }));
             const turnEvents = await CodingAgentBroker.turnEvents();
             subscriptions.push(turnEvents.subscribe((event: CodingTurnEvent) => {
                 if (event.type === "available" && event.agentId === agent.id) {

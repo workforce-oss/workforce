@@ -4,7 +4,6 @@ import { AccessTokenAPI } from "./api/access_token_api.js";
 import { CodingAgentAPI } from "./api/coding_agent_api.js";
 import { GitRepositoryAPI } from "./api/git_repository_api.js";
 import { CodingAgentTerminalSocketAPI } from "./api/coding_agent_terminal_socket_api.js";
-import { CodingRunAPI } from "./api/coding_run_api.js";
 import { CredentialAPI } from "./api/credential_api.js";
 import { DocumentRepositoryAPI } from "./api/document_repository_api.js";
 import { DocumentationAPI } from "./api/documentation_api.js";
@@ -78,8 +77,6 @@ interface WorkforceAPITypes {
     "forms": FormAPI;
     "coding-agent": CodingAgentAPI;
     "coding-agents": CodingAgentAPI;
-    "coding-run": CodingRunAPI;
-    "coding-runs": CodingRunAPI;
     "access-token": AccessTokenAPI;
     "access-tokens": AccessTokenAPI;
     "git-repository": GitRepositoryAPI;
@@ -91,7 +88,6 @@ export type WorkforceAPI =
     AccessTokenAPI |
     ChannelAPI |
     CodingAgentAPI |
-    CodingRunAPI |
     ChannelSessionAPI |
     ChannelMessageAPI |
     CredentialAPI |
@@ -221,15 +217,6 @@ export class WorkforceAPIClient {
 
     static get GitRepositoryAPI(): GitRepositoryAPI {
         return GitRepositoryAPI.getInstance({
-            accessToken: WorkforceAPIClient.accessToken,
-            baseUrl: WorkforceAPIClient.baseUrl,
-            basePath: WorkforceAPIClient.basePath,
-            unAuthorizedCallBack: WorkforceAPIClient.unauthorizedCallBack
-        });
-    }
-
-    static get CodingRunAPI(): CodingRunAPI {
-        return CodingRunAPI.getInstance({
             accessToken: WorkforceAPIClient.accessToken,
             baseUrl: WorkforceAPIClient.baseUrl,
             basePath: WorkforceAPIClient.basePath,

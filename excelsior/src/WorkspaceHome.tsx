@@ -35,7 +35,7 @@ const workspaceSelector = (state: WorkspaceState) => {
 };
 
 /**
- * Opens the tool panel a tool's directUrl points at (formId, workflowId or runId).
+ * Opens the tool panel a tool's directUrl points at (formId or workflowId).
  */
 const deepLinkOutput = (query: URLSearchParams, orgId: string, channelId: string): HumanState | undefined => {
     const params = {
@@ -47,10 +47,6 @@ const deepLinkOutput = (query: URLSearchParams, orgId: string, channelId: string
     const formId = query.get("formId");
     if (formId) {
         return workforceOutput("workforce-form", { ...params, formId });
-    }
-    const runId = query.get("runId");
-    if (runId) {
-        return workforceOutput("workforce-coding-run", { ...params, runId });
     }
     const workflowId = query.get("workflowId");
     if (workflowId) {

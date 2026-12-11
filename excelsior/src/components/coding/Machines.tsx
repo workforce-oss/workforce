@@ -7,16 +7,13 @@ import { CodingState, codingStore } from "../../state/store.coding";
 import { HiArrowPath, HiChevronLeft, HiPlus } from "react-icons/hi2";
 import { alertClass, buttonClass, iconButtonClass, inputClass, mutedClass, navLinkClass, panelClass, panelTitleClass, primaryButtonClass, sidebarClass, sidebarItemClass, sidebarTitleClass } from "../_layout/classes";
 import { CopyableComponent } from "../_layout/Copyable";
-import { CodingPreferencesComponent } from "./Preferences";
 import { TerminalPanelComponent } from "./TerminalPanel";
 
 const codingSelector = (state: CodingState) => {
     return {
         agents: state.agents,
         agentsLoaded: state.agentsLoaded,
-        preferences: state.preferences,
         loadAgents: state.loadAgents,
-        loadPreferences: state.loadPreferences,
         pairAgent: state.pairAgent,
         revokeAgent: state.revokeAgent,
     };
@@ -168,15 +165,13 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
  */
 export const MachinesComponent = (props: { orgId: string }) => {
     const { orgId } = props;
-    const { agents, agentsLoaded, preferences, loadAgents, loadPreferences, pairAgent, revokeAgent } = codingStore(codingSelector, shallow);
+    const { agents, agentsLoaded, loadAgents, pairAgent, revokeAgent } = codingStore(codingSelector, shallow);
     const query = new URLSearchParams(window.location.search);
-    const runId = query.get("orgId") === orgId ? query.get("runId") : null;
     const channelId = query.get("orgId") === orgId ? query.get("channelId") : null;
     const flowId = query.get("flowId") ?? undefined;
     const [selectedId, setSelectedId] = useState("");
     const [pairing, setPairing] = useState<CodingAgentPairing>();
     const [showPair, setShowPair] = useState(false);
-    const [prompt, setPrompt] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState("");
 
@@ -186,27 +181,14 @@ export const MachinesComponent = (props: { orgId: string }) => {
 
     useEffect(() => {
         refreshAgents();
-        loadPreferences(orgId).catch((e: Error) => setError(e.message));
         // Machines pair and connect elsewhere; re-read them when the user comes back.
         window.addEventListener("focus", refreshAgents);
         return () => {
             window.removeEventListener("focus", refreshAgents);
         };
-    }, [orgId, refreshAgents, loadPreferences]);
+    }, [orgId, refreshAgents]);
 
-    useEffect(() => {
-        if (!runId) {
-            return;
-        }
-        WorkforceAPIClient.CodingRunAPI.get(runId, { orgId }).then((run) => {
-            if (run.mode !== "manual" || run.status !== "open") {
-                throw new Error("This coding task is unavailable or completed.");
-            }
-            setPrompt(run.prompt);
-        }).catch((e: Error) => setError(e.message));
-    }, [orgId, runId]);
-
-    // Select the preferred machine once, then keep the selection while it exists.
+    // Select a machine once, then keep the selection while it exists.
     useEffect(() => {
         if (!agentsLoaded) {
             return;
@@ -215,11 +197,10 @@ export const MachinesComponent = (props: { orgId: string }) => {
             if (agents.some((agent) => agent.id === current)) {
                 return current;
             }
-            const preferred = agents.find((agent) => agent.id === preferences?.agentId);
             const online = agents.find((agent) => agent.status === "online");
-            return (preferred ?? online ?? agents[0])?.id ?? "";
+            return (online ?? agents[0])?.id ?? "";
         });
-    }, [agents, agentsLoaded, preferences?.agentId]);
+    }, [agents, agentsLoaded]);
 
     useEffect(() => {
         if (pairing && agents.some((agent) => agent.id === pairing.id && agent.status !== "pairing")) {
@@ -267,19 +248,17 @@ export const MachinesComponent = (props: { orgId: string }) => {
     if (channelId) {
         backQuery.set("channelId", channelId);
     }
-    if (runId) {
-        backQuery.set("runId", runId);
-    } else if (query.get("threadId")) {
+    if (query.get("threadId")) {
         backQuery.set("threadId", query.get("threadId")!);
     }
-    const showTerminal = agent?.status === "online" && (!runId || !!prompt);
+    const showTerminal = agent?.status === "online";
 
     return (
         <>
             <aside className={sidebarClass + " border-b px-3 py-4 md:border-b-0 md:border-r"}>
                 <a className={navLinkClass + " -ml-1 inline-flex items-center gap-1 text-sm"} href={"?" + backQuery.toString()}>
                     <HiChevronLeft aria-hidden="true" size={14} />
-                    {runId ? "Back to coding task" : "Back to workspace"}
+                    Back to workspace
                 </a>
                 <div className="mb-1 mt-5 flex items-center justify-between">
                     <h2 className={sidebarTitleClass + " mb-0"}>Machines</h2>
@@ -313,21 +292,6 @@ export const MachinesComponent = (props: { orgId: string }) => {
             </aside>
             <main className="min-w-0 space-y-4 p-[clamp(15px,3vw,32px)]">
                 {error && <p role="alert" className={alertClass}>{error}</p>}
-                <CodingPreferencesComponent
-                    orgId={orgId}
-                    flowId={flowId}
-                    onSaved={(saved) => {
-                        if (saved.agentId) {
-                            setSelectedId(saved.agentId);
-                        }
-                    }}
-                />
-                {runId && (
-                    <section className={panelClass}>
-                        <h2 className="text-sm font-semibold text-text-300">Coding task</h2>
-                        <p className="mt-1 whitespace-pre-wrap">{prompt || "Loading task…"}</p>
-                    </section>
-                )}
                 {(showPair || (agentsLoaded && !agents.length)) && <PairMachineComponent busy={busy} onPair={pair} />}
                 {agent && !showPair && (
                     <>
@@ -337,9 +301,6 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 orgId={orgId}
                                 agentId={agent.id}
                                 name={agent.name}
-                                prompt={prompt || undefined}
-                                defaultProvider={preferences?.provider}
-                                defaultModels={preferences?.models}
                             />
                         ) : <MachineSetupComponent agent={agent} pairing={pairing} onRefresh={refreshAgents} />}
                         {(agent.status === "online" || agent.status === "offline") && <MachineRepositoriesComponent agent={agent} />}

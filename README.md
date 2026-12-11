@@ -96,7 +96,7 @@ Excelsior also shows each channel's [inbox](docs/mkdocs/docs/flows/channels/inbo
 
 ## Workforce Agent
 
-The [Workforce Agent](workforce-agent/README.md) runs Claude Code or Codex on your own machine. Pair a machine from Excelsior to open terminals on it, or let workflows send it coding tasks through the [workforce agent tool](docs/mkdocs/docs/flows/tools/workforce-agent-tool.md).
+The [Workforce Agent](workforce-agent/README.md) runs Claude Code or Codex on your own machine. Pair a machine from Excelsior to open terminals on it, or let a flow's coding tool give each task a worktree there, where the task's worker codes and pushes a branch ([Coding Tool](docs/CODING_TOOL.md)).
 
 ## Personal Engine
 

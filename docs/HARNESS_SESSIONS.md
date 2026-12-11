@@ -44,7 +44,7 @@ npm install --global opencode-ai                             # opencode, with it
 
 ## Known limits
 
-- Long-running functions (subtasks, coding runs) hold the MCP request open, for up to two hours. Codex's default MCP tool timeout is 60 seconds; the machine raises it to two hours (checked with a 75-second call). Claude Code gets `MCP_TOOL_TIMEOUT`.
+- Long-running functions (subtasks, builds before a push) hold the MCP request open, for up to two hours. Codex's default MCP tool timeout is 60 seconds; the machine raises it to two hours (checked with a 75-second call). Claude Code gets `MCP_TOOL_TIMEOUT`.
 - A machine holds at most 2000 session events while disconnected, and none across a restart of `workforce-agent`: a message whose turn ended just before a restart is answered again in the resumed session.
 - A machine that never comes back leaves the turn waiting until its limit (30 minutes to open, three hours for a turn).
 - Text after the last function call appears when the turn ends, not word by word: until then Workforce cannot tell whether the harness will complete the task.

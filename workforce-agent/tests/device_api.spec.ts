@@ -44,35 +44,29 @@ describe("DeviceAPI", () => {
         });
     });
 
-    it("returns no claim when the server has no run", async () => {
+    it("returns no claim when the server has no turn", async () => {
         respond = (_, res) => {
             res.writeHead(204);
             res.end();
         };
-        const request = {
-            connectionId: randomUUID(),
-            attemptId: randomUUID(),
-            provider: "codex" as const,
-            workspace: "/work",
-            buildProfiles: [],
-        };
-        expect(await DeviceAPI.forServer(url, "device-token").claim(request)).to.equal(undefined);
-        expect(requests[0].url).to.equal("/workforce-api/coding-agent/runs/claim");
+        const request = { connectionId: randomUUID(), providers: ["openai" as const] };
+        expect(await DeviceAPI.forServer(url, "device-token").claimTurn(request)).to.equal(undefined);
+        expect(requests[0].url).to.equal("/workforce-api/coding-agent/turns/claim");
         expect(JSON.parse(requests[0].body)).to.deep.equal(request);
     });
 
     it("raises the status and the server's message", async () => {
         respond = (_, res) => {
             res.writeHead(409, { "Content-Type": "application/json" });
-            res.end(JSON.stringify([{ message: "This run has already finished" }]));
+            res.end(JSON.stringify([{ message: "This turn has already finished" }]));
         };
-        const runId = randomUUID();
+        const turnId = randomUUID();
         const error = await DeviceAPI.forServer(url, "device-token")
-            .finish(runId, { attemptId: randomUUID(), failed: false, result: "done" })
+            .finishTurn(turnId, { connectionId: randomUUID(), failed: false, output: "done" })
             .then(() => undefined, (e: Error) => e);
         expect(error).to.be.instanceOf(DeviceAPIError);
         expect((error as DeviceAPIError).status).to.equal(409);
-        expect(error?.message).to.equal("This run has already finished");
-        expect(requests[0].url).to.equal(`/workforce-api/coding-agent/runs/${runId}/finish`);
+        expect(error?.message).to.equal("This turn has already finished");
+        expect(requests[0].url).to.equal(`/workforce-api/coding-agent/turns/${turnId}/finish`);
     });
 });

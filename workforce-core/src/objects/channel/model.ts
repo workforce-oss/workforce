@@ -78,8 +78,7 @@ export type InboxMessageStatus = "queued" | "sending" | "sent" | "unconfirmed" |
 
 export type InboxCard =
     | { type: "form"; formId: string }
-    | { type: "workflow"; flowId: string }
-    | { type: "coding-run"; runId: string };
+    | { type: "workflow"; flowId: string };
 
 /*
  * A durable entry in a channel's timeline. Human sends, incoming provider

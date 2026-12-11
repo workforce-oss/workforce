@@ -1,5 +1,5 @@
 import { CodingAgentDeviceAPI } from "workforce-api-client/dist/api/coding_agent_device_api.js";
-import { CodingAgentRegistration, CodingRun, CodingRunClaim, CodingRunClaimRequest, CodingRunFinish, CodingRunProgress, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnFinish } from "workforce-core/model";
+import { CodingAgentRegistration, CodingTurnClaim, CodingTurnClaimRequest, CodingTurnFinish } from "workforce-core/model";
 import { TurnClient } from "./turn_runner.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -14,19 +14,10 @@ export class DeviceAPIError extends Error {
 }
 
 /**
- * The calls a coding runner makes; tests substitute their own.
- */
-export interface DeviceClient {
-    claim(request: CodingRunClaimRequest): Promise<CodingRunClaim | undefined>;
-    progress(runId: string, progress: CodingRunProgress): Promise<void>;
-    finish(runId: string, finish: CodingRunFinish): Promise<CodingRun>;
-}
-
-/**
  * CodingAgentDeviceAPI for a registered server URL, with errors that carry
  * the response status and the server's [{ message }].
  */
-export class DeviceAPI extends CodingAgentDeviceAPI implements DeviceClient, TurnClient {
+export class DeviceAPI extends CodingAgentDeviceAPI implements TurnClient {
     /**
      * @param server the API URL, for example https://workforce.example/workforce-api
      * @param accessToken the device token, or a pairing code to register
@@ -47,18 +38,6 @@ export class DeviceAPI extends CodingAgentDeviceAPI implements DeviceClient, Tur
         return this.timed(super.register());
     }
 
-    async claim(request: CodingRunClaimRequest): Promise<CodingRunClaim | undefined> {
-        return this.timed(super.claim(request));
-    }
-
-    async progress(runId: string, progress: CodingRunProgress): Promise<void> {
-        return this.timed(super.progress(runId, progress));
-    }
-
-    async finish(runId: string, finish: CodingRunFinish): Promise<CodingRun> {
-        return this.timed(super.finish(runId, finish));
-    }
-
     async claimTurn(request: CodingTurnClaimRequest): Promise<CodingTurnClaim | undefined> {
         return this.timed(super.claimTurn(request));
     }
@@ -75,8 +54,8 @@ export class DeviceAPI extends CodingAgentDeviceAPI implements DeviceClient, Tur
         throw new DeviceAPIError(response.status, message);
     }
 
-    // RestApi takes no abort signal. A late response is harmless: run claims are idempotent per attempt,
-    // and a turn claimed by a lost response is queued again when the connection changes.
+    // RestApi takes no abort signal. A late response is harmless: a turn claimed by a lost response is
+    // queued again when the connection changes.
     private async timed<T>(request: Promise<T>): Promise<T> {
         let timer: NodeJS.Timeout | undefined;
         const timeout = new Promise<never>((_, reject) => {
