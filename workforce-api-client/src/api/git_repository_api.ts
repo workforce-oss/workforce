@@ -1,11 +1,11 @@
-import { GitBranch, GitDiff, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitRepository, GitReviewState } from "workforce-core/model";
+import { GitBranch, GitCheckRun, GitDiff, GitPullRequest, GitPullRequestComment, GitPullRequestDetail, GitPullRequestRequest, GitPullRequestReview, GitPullRequestStatus, GitRepository, GitReviewState } from "workforce-core/model";
 import { RestApiInstanceOptions } from "./base/rest_api.js";
 import { OrgSubResourceAPI, OrgSubResourceCallOptions } from "./org_api.subresource.js";
 
 /**
  * The organization's Git repositories: /orgs/:orgId/git-repositories
  * Members read them; admins create, change and delete them. Pull requests
- * are addressed by repository and number.
+ * are addressed by repository and number; check runs by repository and id.
  */
 export class GitRepositoryAPI extends OrgSubResourceAPI<GitRepository, string> {
     static instance: GitRepositoryAPI | undefined;
@@ -55,6 +55,39 @@ export class GitRepositoryAPI extends OrgSubResourceAPI<GitRepository, string> {
     // merge, close or reopen.
     public async changePullRequest(repositoryId: string, number: number, change: "merge" | "close" | "reopen", options: OrgSubResourceCallOptions): Promise<GitPullRequestDetail> {
         return this.send<GitPullRequestDetail>(`/${repositoryId}/pull-requests/${number}/${change}`, {}, options);
+    }
+
+    // The newest check runs, of a commit, a branch or a pull request (by number) when asked.
+    public async listCheckRuns(repositoryId: string, query: { commit?: string, branch?: string, pullRequest?: number, limit?: number }, options: OrgSubResourceCallOptions): Promise<GitCheckRun[]> {
+        const params = new URLSearchParams();
+        if (query.commit) {
+            params.set("commit", query.commit);
+        }
+        if (query.branch) {
+            params.set("branch", query.branch);
+        }
+        if (query.pullRequest) {
+            params.set("pullRequest", `${query.pullRequest}`);
+        }
+        if (query.limit) {
+            params.set("limit", `${query.limit}`);
+        }
+        const search = params.toString();
+        return this.read<GitCheckRun[]>(`/${repositoryId}/check-runs${search ? `?${search}` : ""}`, options);
+    }
+
+    // One run, with the end of its output.
+    public async getCheckRun(repositoryId: string, id: string, options: OrgSubResourceCallOptions): Promise<GitCheckRun> {
+        return this.read<GitCheckRun>(`/${repositoryId}/check-runs/${id}`, options);
+    }
+
+    // Runs a finished job again, as a new run.
+    public async rerunCheckRun(repositoryId: string, id: string, options: OrgSubResourceCallOptions): Promise<GitCheckRun> {
+        return this.send<GitCheckRun>(`/${repositoryId}/check-runs/${id}/rerun`, {}, options);
+    }
+
+    public async cancelCheckRun(repositoryId: string, id: string, options: OrgSubResourceCallOptions): Promise<GitCheckRun> {
+        return this.send<GitCheckRun>(`/${repositoryId}/check-runs/${id}/cancel`, {}, options);
     }
 
     private async read<T>(subpath: string, options: OrgSubResourceCallOptions): Promise<T> {

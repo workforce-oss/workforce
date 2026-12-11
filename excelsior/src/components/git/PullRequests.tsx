@@ -4,6 +4,7 @@ import type { GitDiffFile, GitPullRequestComment, GitPullRequestDetail, GitRepos
 import { shallow } from "zustand/shallow";
 import { PullRequestFilter, PullRequestsState, pullRequestsStore, reason } from "../../state/store.pull_requests";
 import { alertClass, buttonClass, inputClass, linkClass, mutedClass, panelClass, panelTitleClass, primaryButtonClass } from "../_layout/classes";
+import { ChecksComponent } from "./Checks";
 
 const fieldClass = "grid gap-1 text-sm font-medium";
 const badgeClass = "rounded-full px-2 py-0.5 text-xs font-medium capitalize";
@@ -243,6 +244,16 @@ const PullRequestComponent = (props: { orgId: string, repository: GitRepository,
                     </div>
                 )}
             </section>
+
+            <ChecksComponent
+                orgId={orgId}
+                repository={repository}
+                title="Checks"
+                query={{ pullRequest: number }}
+                commit={current.sourceCommit}
+                canWrite={canWrite}
+                empty="No checks on this version. The repository's .workforce/ci.yaml names the jobs pull requests run."
+            />
 
             <section className={panelClass + " space-y-3"}>
                 <h3 className="font-semibold">Reviews</h3>

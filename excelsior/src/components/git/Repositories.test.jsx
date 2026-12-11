@@ -7,7 +7,7 @@ import { RepositoriesComponent } from "./Repositories";
 jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
     init: jest.fn(),
     UserAPI: { get: jest.fn() },
-    GitRepositoryAPI: { list: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), listPullRequests: jest.fn() },
+    GitRepositoryAPI: { list: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), listPullRequests: jest.fn(), listCheckRuns: jest.fn(), getCheckRun: jest.fn() },
     AccessTokenAPI: { list: jest.fn(), createToken: jest.fn(), delete: jest.fn() },
 } }));
 jest.mock("react-markdown", () => ({ children }) => children);
@@ -33,6 +33,7 @@ beforeEach(() => {
     });
     api.AccessTokenAPI.list.mockResolvedValue([]);
     api.GitRepositoryAPI.listPullRequests.mockResolvedValue([]);
+    api.GitRepositoryAPI.listCheckRuns.mockResolvedValue([]);
     api.AccessTokenAPI.createToken.mockImplementation(async (request) => ({ id: "t1", orgId: "org", userId: "owner", name: request.name, expiresAt: Date.now() + 86_400_000, token: "wfpat_secret" }));
     host = document.createElement("div");
     root = createRoot(host);

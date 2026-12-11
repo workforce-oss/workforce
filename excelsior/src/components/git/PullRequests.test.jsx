@@ -14,6 +14,10 @@ jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
         commentOnPullRequest: jest.fn(),
         reviewPullRequest: jest.fn(),
         changePullRequest: jest.fn(),
+        listCheckRuns: jest.fn(),
+        getCheckRun: jest.fn(),
+        rerunCheckRun: jest.fn(),
+        cancelCheckRun: jest.fn(),
     },
 } }));
 jest.mock("react-markdown", () => ({ children }) => children);
@@ -34,6 +38,7 @@ beforeEach(() => {
         status: "open", comments: [], reviews: [], mergeability: { mergeable: true },
     };
     api.listPullRequests.mockResolvedValue([pullRequest]);
+    api.listCheckRuns.mockResolvedValue([]);
     api.branches.mockResolvedValue([{ name: "feature", commit: "abc" }, { name: "main", commit: "def" }]);
     api.getPullRequest.mockImplementation(async () => pullRequest);
     api.pullRequestDiff.mockResolvedValue({ base: "def", head: "abc", truncated: false, files: [
@@ -105,4 +110,15 @@ test("the author can't review, and conflicts block merging", async () => {
     expect(host.textContent).not.toContain("Submit review");
     expect(host.textContent).toContain("Conflicts in README.md");
     expect(button("Merge pull request").disabled).toBe(true);
+});
+
+test("shows the checks of the pull request's current version", async () => {
+    api.listCheckRuns.mockResolvedValue([
+        { id: "c1", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "passed", timeoutMinutes: 30, exitCode: 0 },
+        { id: "c0", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "older", pullRequestNumber: 1, status: "failed", timeoutMinutes: 30, exitCode: 1 },
+    ]);
+    await render({ number: 1 });
+    expect(api.listCheckRuns).toHaveBeenCalledWith("r1", { pullRequest: 1 }, { orgId: "org" });
+    expect(host.textContent).toContain("Passedbuild");
+    expect(host.textContent).not.toContain("Failedbuild");
 });

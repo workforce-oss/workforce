@@ -9,6 +9,7 @@ import { alertClass, buttonClass, inputClass, linkClass, mutedClass, navLinkClas
 import { CopyableComponent } from "../_layout/Copyable";
 import { PageStatusComponent, TopBarComponent } from "../_layout/TopBar";
 import { PullRequestsComponent } from "./PullRequests";
+import { ChecksComponent } from "./Checks";
 
 const fieldClass = "grid gap-1 text-sm font-medium";
 
@@ -366,6 +367,17 @@ export const RepositoriesComponent = () => {
                         {error && <p role="alert" className={alertClass}>{error}</p>}
                         {shown === "new" && admin && <NewRepositoryComponent orgId={orgId} onCreated={(created) => select(created.id)} />}
                         {repository && pullRequest === undefined && <RepositoryComponent key={repository.id} orgId={orgId} repository={repository} admin={admin} onDeleted={() => select("")} />}
+                        {repository && pullRequest === undefined && (
+                            <ChecksComponent
+                                key={`checks-${repository.id}`}
+                                orgId={orgId}
+                                repository={repository}
+                                title="Recent checks"
+                                query={{ limit: 20 }}
+                                canWrite={canWrite}
+                                empty="No checks yet. Jobs in the repository's .workforce/ci.yaml run on pushes and pull requests."
+                            />
+                        )}
                         {repository && (
                             <PullRequestsComponent
                                 key={repository.id}
