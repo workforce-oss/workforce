@@ -26,6 +26,16 @@ npm run start:personal -w workforce-server
 
 Open [Excelsior](http://127.0.0.1:8085/excelsior/) and sign in as `developer`.
 
+## Run it in the background
+
+The engine can run as a background service of your user (a launchd agent on macOS, a systemd user unit on Linux) from a release: a build of one commit in `~/.workforce/personal/releases`, apart from your checkout. Stop an engine you started by hand, then deploy your checkout's commit once with `--install`:
+
+```sh
+node workforce-server/scripts/deploy-personal.mjs --install
+```
+
+It builds the commit into `releases/<commit>`, points `releases/current` at it and starts the service, which writes to `~/.workforce/personal/engine.log`. `node workforce-server/scripts/personal-service.mjs status` shows what runs; `restart` and `uninstall` do what they say. Building the next release with `--build-only` before stopping the hand-started engine keeps the switch short.
+
 ## Register your machine
 
 The coordinator's Codex sessions run on a machine you register, in a worktree of the `workforce` repository. Install Codex, its ACP program and the agent, and sign in to Codex:
@@ -62,7 +72,17 @@ git remote add personal <workforce repository clone URL>
 git pull personal v2
 ```
 
-Git asks for a password: create a personal access token on the **Repositories** page and use it. Then rebuild and restart the engine to run the merged work.
+Git asks for a password: create a personal access token on the **Repositories** page and use it.
+
+## Deploy merged work
+
+The repository's `.workforce/ci.yaml` builds each pull request into `v2` with the `workforce` profile, and deploys `v2` to the engine with the `deploy-personal` profile whenever it changes ([native CI](https://github.com/workforce-oss/workforce/blob/v2/docs/NATIVE_CI.md)). The engine must run as a service. Add the profile to the `workforce` checkout in `~/.workforce-agent/config.json`:
+
+```json
+"deploy-personal": { "command": ["node", "workforce-server/scripts/deploy-personal.mjs"] }
+```
+
+A merge then builds the new `v2` into a release on your machine, backs up the database to `~/.workforce/personal/backups`, switches the engine to the release and restarts it. If the engine isn't healthy within 90 seconds, the deploy switches back to the previous release and fails. The pull request page shows each check with its output, and the repository page shows the latest deploys. The three newest releases are kept. A release that changes existing database tables still needs a migration by hand: the engine only adds tables.
 
 ## Use an existing engine
 

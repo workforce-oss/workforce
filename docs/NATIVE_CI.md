@@ -1,6 +1,6 @@
 # Native CI
 
-**Status: in progress.** Steps 1 and 2 are built.
+**Status: in progress.** Steps 1–3 are built.
 
 Workforce runs checks and deployments for its own [Git repositories](NATIVE_GIT.md). A push or a pull request starts the jobs a repository's `.workforce/ci.yaml` names. A registered machine runs them in a fresh worktree with one of its [build profiles](CODING_TOOL.md), and the results show on the pull request. A deployment is a job that runs when a branch changes. For the personal engine, that job builds the merged commit into a release, switches to it and restarts the engine, and goes back to the previous release if the new one isn't healthy.
 
@@ -61,10 +61,10 @@ Made on 2026-12-10:
 5. **Pull requests.** A pull request shows the runs of its current source commit. A repository can name required jobs: then a merge is refused until each of them has passed on that commit.
 6. **Flows.** The `git-pull-request-resource` treats a failed required check as activity on the pull request, so a flow can give the failure back to the task that opened it.
 7. **Personal engine deployment.**
-   - The engine runs `~/.workforce/personal/releases/current`, a link to one release folder, as the launchd agent `dev.workforce.engine`. Its data (database, keys, repositories) stays in `~/.workforce/personal`.
+   - The engine runs `~/.workforce/personal/releases/current`, a link to one release folder, as the launchd agent `dev.workforce.engine` (a systemd user unit, `workforce-engine.service`, on Linux). Its data (database, keys, repositories) stays in `~/.workforce/personal`. The first deploy, `deploy-personal.mjs --install`, sets up the service.
    - The repository's `deploy` job runs on pushes to `v2`, with a profile the owner adds to their machine: `{"deploy-personal": {"command": ["node", "workforce-server/scripts/deploy-personal.mjs"]}}`.
-   - The script exports the commit into `releases/<commit>`, installs dependencies and builds it there, and copies the database to `backups/<time>.sqlite`. It then points `current` at the new release and restarts the service.
-   - If the engine doesn't answer `/health` within a minute, it points `current` back, restarts the service and fails the run.
+   - The script exports the commit into `releases/<commit>`, installs dependencies and builds what the engine runs there, and backs the database up to `backups/<time>.sqlite` with SQLite's online backup. It then points `current` at the new release and restarts the service.
+   - If a new engine process doesn't answer `/health` within 90 seconds, it points `current` back, restarts the service and fails the run.
    - The three newest releases are kept.
    - The owner's checkout isn't touched. Merged work reaches it with `git pull personal v2`, as before.
 
@@ -74,7 +74,7 @@ Each step is one commit, reviewed before the next.
 
 1. **Check runs.** (Done.) `ci.yaml`, `git_check_runs`, the check manager and events, the machine protocol and the agent's check worktrees, and the check API. The agent is updated.
 2. **Excelsior.** (Done.) Checks on the pull request page, with output, rerun and cancel, and recent runs on the repository page.
-3. **Personal deployment.** The engine service and the deployment script, and this repository's own `.workforce/ci.yaml` with `build` and `deploy` jobs. The running engine moves to the service, with a first release built from `v2`.
+3. **Personal deployment.** (Done.) The engine service and the deployment script, and this repository's own `.workforce/ci.yaml` with `build` and `deploy` jobs. The running engine moves to the service, with a first release built from `v2`.
 4. **Required checks and flows.** Required jobs on merges, and failed checks as pull request activity.
 
 ## Known limits
