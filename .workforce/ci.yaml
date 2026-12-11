@@ -1,0 +1,8 @@
+# Jobs Workforce runs for this repository on machines that have its build
+# profiles. See docs/NATIVE_CI.md.
+jobs:
+  build:
+    on:
+      pull_request: [v2]
+      push: [v2]
+    profile: workforce
