@@ -1,0 +1,85 @@
+# Native CI
+
+**Status: proposal.** Nothing here is built yet.
+
+Workforce runs checks and deployments for its own [Git repositories](NATIVE_GIT.md). A push or a pull request starts the jobs a repository's `.workforce/ci.yaml` names. A registered machine runs them in a fresh worktree with one of its [build profiles](CODING_TOOL.md), and the results show on the pull request. A deployment is a job that runs when a branch changes. For the personal engine, that job builds the merged commit into a release, switches to it and restarts the engine, and goes back to the previous release if the new one isn't healthy.
+
+## Decisions
+
+Made on 2026-12-10:
+
+1. A repository's jobs are defined in the repository, in `.workforce/ci.yaml`, so a change to them is reviewed in a pull request like any other change. A job names a build profile, never a command.
+2. Jobs run on machines, not in the engine. Any connected machine of the organization that has the repository and the job's profile can run it. Commands come only from a machine's registration file, as for the coding tool: the server can ask a machine to run profile `workforce` on a commit, never to run a command it chose.
+3. The personal engine runs as a background service from release folders under `~/.workforce/personal/releases`, apart from the owner's checkout, so a deployment never touches work in progress.
+
+## Pieces
+
+| Piece | Where | Role |
+|---|---|---|
+| Job definitions | `.workforce/ci.yaml` in the repository | Jobs: when each runs (`pull_request`, `push` to some branches), its profile and its timeout. Read at the commit being checked. |
+| Check run records | `git_check_runs` (core) | One run of one job on one commit: repository, job, profile, event, branch, commit, pull request, machine, status (`queued`, `running`, `passed`, `failed`, `cancelled`, `error`), exit code, the end of its output, and when it was queued, started and finished. |
+| Check manager | `CheckManager` (core, `git/`), in the Git component | Starts runs from `git.push` and `git.pull_request` events, gives each to a machine, cancels runs a newer commit replaces, and records results. |
+| Check events | `git.check_run` subject | A run was queued, started or finished. |
+| Machine protocol | the existing machine WebSocket | `check-run` and `check-cancel` to the machine; `check-started`, `check-finished` back. |
+| Agent | `workforce-agent` `Checks` | Fetches the commit, checks it out into `checks/<run id>` next to the registration file, runs the profile with `Build.run`, removes the worktree, and reports. |
+| Check API | `/orgs/:orgId/git-repositories/:id/check-runs` (core router, on the Git component) | Runs of a commit, a branch or a pull request; one run with its output; rerun and cancel. |
+| Excelsior | pull request page, repository page | A pull request's checks with their output, rerun and cancel; each branch's recent runs, deployments included. |
+| Personal engine service | `workforce-server/scripts/personal-service.mjs` | Installs the personal engine as a launchd agent, `dev.workforce.engine`, running `releases/current`. |
+| Personal deployment | `workforce-server/scripts/deploy-personal.mjs` | The deploy job's script: builds a release, switches to it, restarts the engine, and rolls back if it isn't healthy. |
+
+## Contract
+
+1. **Job definitions.** `.workforce/ci.yaml`:
+
+   ```yaml
+   jobs:
+     build:
+       on: [pull_request]
+       profile: workforce
+     deploy:
+       on:
+         push: [v2]
+       profile: deploy-personal
+       timeout_minutes: 45
+   ```
+
+   - `on` is `pull_request` (pull requests into any branch, or `pull_request: [branches]` for some target branches), `push: [branches]`, or both. A branch is a name or a pattern with `*`.
+   - `timeout_minutes` is 30 by default, at most 120.
+   - The file is read at the commit being checked: for a pull request, its source commit. A file that doesn't parse gives one failed run, named `ci.yaml`, with the error. A repository without the file has no checks.
+2. **Starting runs.**
+   - A push starts the `push` jobs matching each updated branch, at its new commit. Deleting a branch starts nothing.
+   - A pull request opened, updated or reopened starts the `pull_request` jobs matching its target branch, at its source commit. A merge is a push to the target branch, so it starts that branch's `push` jobs.
+   - A job runs once per commit and event: pushing a branch that already ran a job at that commit doesn't run it again.
+   - A newer commit replaces older ones. When a branch or a pull request moves on, its queued and running runs for older commits are cancelled.
+3. **Machines.**
+   - A run goes to a connected machine of the organization whose owner can push to the repository and which reported the repository with the job's profile. The machine running the fewest jobs gets it, and a machine runs one job at a time.
+   - Without such a machine the run stays queued. It's given out when one connects or reports its repositories, never by polling.
+   - The machine fetches the commit with its own Git credentials, as its owner.
+   - The job's command runs with `WORKFORCE_CHECK_RUN`, `WORKFORCE_COMMIT`, `WORKFORCE_BRANCH` and `WORKFORCE_EVENT` set, on top of the profile's own variables.
+   - A machine that disconnects keeps running its job and reports the result when it reconnects. That's what lets a deployment restart the engine it reports to. A machine that's gone for longer than the job's timeout has its run marked `error`.
+4. **Results.** The run keeps the last 64 KiB of its output. `passed` and `failed` follow the exit code. `error` means the job didn't run to the end: the profile was missing, the fetch failed, the run timed out or the machine was lost. Each change is published on `git.check_run`.
+5. **Pull requests.** A pull request shows the runs of its current source commit. A repository can name required jobs: then a merge is refused until each of them has passed on that commit.
+6. **Flows.** The `git-pull-request-resource` treats a failed required check as activity on the pull request, so a flow can give the failure back to the task that opened it.
+7. **Personal engine deployment.**
+   - The engine runs `~/.workforce/personal/releases/current`, a link to one release folder, as the launchd agent `dev.workforce.engine`. Its data (database, keys, repositories) stays in `~/.workforce/personal`.
+   - The repository's `deploy` job runs on pushes to `v2`, with a profile the owner adds to their machine: `{"deploy-personal": {"command": ["node", "workforce-server/scripts/deploy-personal.mjs"]}}`.
+   - The script exports the commit into `releases/<commit>`, installs dependencies and builds it there, and copies the database to `backups/<time>.sqlite`. It then points `current` at the new release and restarts the service.
+   - If the engine doesn't answer `/health` within a minute, it points `current` back, restarts the service and fails the run.
+   - The three newest releases are kept.
+   - The owner's checkout isn't touched. Merged work reaches it with `git pull personal v2`, as before.
+
+## Steps
+
+Each step is one commit, reviewed before the next.
+
+1. **Check runs.** `ci.yaml`, `git_check_runs`, the check manager and events, the machine protocol and the agent's check worktrees, and the check API. The agent is updated.
+2. **Excelsior.** Checks on the pull request page, with output, rerun and cancel, and recent runs on the repository page.
+3. **Personal deployment.** The engine service and the deployment script, and this repository's own `.workforce/ci.yaml` with `build` and `deploy` jobs. The running engine moves to the service, with a first release built from `v2`.
+4. **Required checks and flows.** Required jobs on merges, and failed checks as pull request activity.
+
+## Known limits
+
+- A deployment without registered machines has no CI. Runners hosted by Workforce could come later.
+- Pull request checks run on the source commit, not on the result of merging it into the target.
+- The database only gains tables on start (`sequelize.sync`), so a release that changes existing tables still needs a manual migration. The backup taken before each deployment makes that recoverable.
+- Only the end of a run's output is kept, and it shows once the run finishes. Live output can come later.
