@@ -81,7 +81,7 @@ export class HarnessSessionService implements AIService {
             if (!session.harnessSessionId) {
                 await this.open(session, controller.signal);
             }
-            // The functions the harness calls, and the text before each, show in the channel as the turn runs.
+            // The Workforce functions the harness calls show in the channel as the turn runs.
             const stream = new StreamedReply(intermediateMessageCallback ? (delta) => {
                 intermediateMessageCallback({
                     id: randomUUID(),
@@ -138,6 +138,7 @@ export class HarnessSessionService implements AIService {
             "You are doing a task in Workforce. Workforce's functions are the tools of the MCP server named \"workforce\".",
             `When the task is done, call its ${TASK_COMPLETE_FUNCTION_NAME} tool with the required arguments. Your replies are posted in the task's channel, where the task's owner can answer.`,
             `When you finish, call ${TASK_COMPLETE_FUNCTION_NAME} without writing a reply first: its completion message is posted in the channel, so a reply before it repeats the same news.`,
+            "Only the text after your last tool call in a turn is posted. Text before a tool call is not shown, so put questions and answers at the end.",
             ...(worktree ? [
                 `You're working in this task's own worktree of ${worktree.repository}, checked out from ${worktree.baseBranch}. Commit and push only with the commit_and_push function; don't run git push, and don't switch branches except with check_out_branch.`,
             ] : []),
@@ -170,29 +171,30 @@ export class HarnessSessionService implements AIService {
 
     private async turn(session: WorkerSessionDb, text: string, signal: AbortSignal, stream: StreamedReply): Promise<string> {
         const promptId = randomUUID();
-        // Text is held until the harness calls a Workforce function or ends the turn. Text written before
-        // completing the task only repeats the completion message, so it is dropped when the session closes.
-        let kept = "";
+        // The reply is the text after the turn's last tool call. Text before a call, Workforce's or the
+        // harness's own, narrates the work, so the call drops it. Text written before completing the task
+        // is dropped too: the session closes before the turn ends.
+        let reply = "";
         let held = "";
         let failure: string | undefined;
         await this.waitFor(session, signal, TURN_TIMEOUT_MS, "did not finish the turn in time.", (event, done) => {
             if (event.type === "session-text" && event.promptId === promptId) {
                 held += event.text;
-            } else if (event.type === "session-tool" && event.promptId === promptId && this.isWorkforceCall(event.title) && !this.isCompletion(event.title) && (event.status === "pending" || event.status === "in_progress")) {
-                stream.add(`${held}\n\n_${event.title}…_\n\n`);
-                kept += held;
+            } else if (event.type === "session-tool" && event.promptId === promptId) {
                 held = "";
+                if (this.isWorkforceCall(event.title) && !this.isCompletion(event.title) && (event.status === "pending" || event.status === "in_progress")) {
+                    stream.add(`_${event.title}…_\n\n`);
+                }
             } else if (event.type === "session-failed") {
                 failure = event.message;
             } else if (event.type === "session-turn-ended" && event.promptId === promptId) {
-                kept += held;
-                held = "";
+                reply = held;
                 done(event.stopReason === "error" ? new Error(failure ?? "The harness failed.") : undefined);
             }
         }, async () => {
             await WorkerSessionManager.prompt(session, text, promptId);
         });
-        return kept;
+        return reply;
     }
 
     /*
