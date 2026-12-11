@@ -70,8 +70,8 @@ describe("Workforce repository resources", function () {
         resources.push(resource);
         return resource;
     };
-    const pullRequestResource = () => {
-        const resource = new GitPullRequestResource({ id: randomUUID(), orgId, name: "Reviews", description: "", type: "git-pull-request-resource", variables: { repository: repository.name } }, () => undefined);
+    const pullRequestResource = (variables: Record<string, unknown> = {}) => {
+        const resource = new GitPullRequestResource({ id: randomUUID(), orgId, name: "Reviews", description: "", type: "git-pull-request-resource", variables: { repository: repository.name, ...variables } }, () => undefined);
         resources.push(resource);
         return resource;
     };
@@ -213,8 +213,26 @@ describe("Workforce repository resources", function () {
 
         const object = await resource.fetchObject(versions[1]);
         expect(object.content).to.contain("It can't merge yet: Required checks haven't passed: build failed.");
+        expect(object.content).to.contain("What happened: A required check failed on its latest commit.");
         expect(object.content).to.contain("Required checks: build failed");
         expect(object.content).to.contain(`Check build failed on ${source.slice(0, 10)} with exit code 2`).and.contain("error TS2322");
+    });
+
+    it("makes versions only for feedback when asked to", async () => {
+        const resource = pullRequestResource({ activity: "feedback" });
+        const versions = versionsOf(resource);
+        await git("checkout", "-q", "-b", "feature");
+        await commit("feature.txt", "feature\n", "feature");
+        await git("push", "-q", GitStorage.path(repository), "feature");
+        const opened = await PullRequestManager.open(repository, { title: "Add feature", sourceBranch: "feature", targetBranch: "main" }, { userId });
+        await commit("feature.txt", "more\n", "more");
+        await git("push", "-q", GitStorage.path(repository), "feature");
+        await PullRequestManager.handlePush({ orgId, repositoryId: repository.id, userId, updates: [{ ref: "refs/heads/feature" }], timestamp: Date.now() });
+        await PullRequestManager.comment(opened, { userId }, { body: "Rename it." });
+        await until(() => versions.length === 1);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(versions.map((version) => version.metadata.event)).to.deep.equal(["commented"]);
+        expect((await resource.fetchObject(versions[0])).content).to.contain("What happened: Someone commented on it.").and.contain("Rename it.");
     });
 
     it("opens a pull request as the task's worker", async () => {

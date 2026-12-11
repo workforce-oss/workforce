@@ -9,7 +9,7 @@ On first start it creates:
 - a Git repository, `workforce`, hosted by the engine and seeded from your checkout's current commit as `v2`;
 - the flows in `examples/personal/personal.yaml`:
     - **Workflow Management**, which uses the [workflow management tool](flows/tools/workflow-management-tool.md);
-    - **Workforce Development**, whose coordinator codes in a worktree of the `workforce` repository on your machine, pushes a branch and opens a pull request.
+    - **Workforce Development**, whose coordinator codes in a worktree of the `workforce` repository on your machine, pushes a branch and opens a pull request. It follows up on its pull requests: a comment, a review or a failed build sends it back to the branch to fix it.
 
 Their chat channels only accept the owner. Later starts keep the edits you make in Excelsior.
 

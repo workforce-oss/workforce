@@ -14,6 +14,17 @@ import { GitPullRequestResourceMetadata } from "./git_pull_request_resource_meta
 
 // The pull request activity that is news for a task: something to review, answer or fix.
 const newsTypes: GitPullRequestEventType[] = ["opened", "reopened", "updated", "commented", "reviewed", "check_failed"];
+// With activity: feedback, only what asks the pull request's author for a change.
+const feedbackTypes: GitPullRequestEventType[] = ["commented", "reviewed", "check_failed"];
+// What a version says happened.
+const happenings: Partial<Record<GitPullRequestEventType, string>> = {
+    opened: "It was opened.",
+    reopened: "It was reopened.",
+    updated: "New commits were pushed to it.",
+    commented: "Someone commented on it.",
+    reviewed: "Someone reviewed it.",
+    check_failed: "A required check failed on its latest commit.",
+};
 // A pull request shown to a worker is cut to this length.
 const MAX_CONTENT_LENGTH = 60_000;
 // And the end of each failed check's output it shows to this.
@@ -56,8 +67,12 @@ export class GitPullRequestResource extends Resource {
         return this.config.variables?.repository as string;
     }
 
+    private get newsTypes(): GitPullRequestEventType[] {
+        return this.config.variables?.activity === "feedback" ? feedbackTypes : newsTypes;
+    }
+
     async handleEvent(event: GitPullRequestEvent): Promise<void> {
-        if (event.orgId !== this.config.orgId || event.resourceId === this.config.id || !newsTypes.includes(event.type)) {
+        if (event.orgId !== this.config.orgId || event.resourceId === this.config.id || !this.newsTypes.includes(event.type)) {
             return;
         }
         const repository = await GitRepositoryDb.findOne({
@@ -96,15 +111,17 @@ export class GitPullRequestResource extends Resource {
         });
         return {
             name: `${number}`,
-            content: this.describe(pullRequest),
+            content: this.describe(pullRequest, resourceVersion.metadata?.event as GitPullRequestEventType | undefined),
             metadata: resourceVersion.metadata,
         };
     }
 
     // The pull request as a worker reads it: what it is, its checks, the conversation, then the changes.
-    private describe(pullRequest: PullRequestRead): string {
+    private describe(pullRequest: PullRequestRead, event?: GitPullRequestEventType): string {
+        const happened = event ? happenings[event] : undefined;
         const lines = [
             `Pull request #${pullRequest.number} in ${this.repositoryName}: ${pullRequest.title}`,
+            ...(happened ? [`What happened: ${happened}`] : []),
             `Status: ${pullRequest.status}`,
             `Author: ${pullRequest.authorName ?? "unknown"}`,
             `Merges ${pullRequest.sourceBranch} into ${pullRequest.targetBranch}`,

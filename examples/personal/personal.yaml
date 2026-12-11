@@ -64,6 +64,12 @@ flows:
       type: git-pull-request-resource
       variables:
         repository: workforce
+    - name: Pull request feedback
+      description: Comments, reviews and failed required checks on pull requests of the workforce repository.
+      type: git-pull-request-resource
+      variables:
+        repository: workforce
+        activity: feedback
   tasks:
     - name: Coordinate development
       description: Coordinate the requested development work.
@@ -86,3 +92,29 @@ flows:
           and push it with commit_and_push using a short branch name. Then complete the task
           with a pull request from that branch into v2 in Development pull requests, and a
           short summary in the channel. If the build or push fails, say why instead.
+    - name: Follow up on pull requests
+      description: Fix what a pull request's comments, reviews or failed checks ask for.
+      type: simple-task
+      inputs:
+        pull_request: Pull request feedback
+      triggers:
+        - Pull request feedback
+      defaultChannel: Workforce Development
+      tools:
+        - name: Coding
+      outputs:
+        - Workforce Development
+        - Pull request feedback
+      variables:
+        prompt_template: "{{pull_request}}"
+        system_message_template: >-
+          You follow up on pull requests of the workforce repository. The message is a pull
+          request; "What happened" says why you are looking at it. If it is merged or closed,
+          or the feedback asks for no change (an approval, or a question you can answer),
+          answer with a comment on the pull request in Pull request feedback and change nothing.
+          Otherwise move the task's worktree to the pull request's source branch with
+          check_out_branch, make the change the comments, review or failed check's output ask
+          for, check it builds, and push it with commit_and_push. Then comment on the pull
+          request with what you changed, and post a short summary in the channel.
+          For a failed check: if the comments show you have already pushed two fixes for it,
+          don't push again; comment that it needs the owner, and say so in the channel.
