@@ -88,7 +88,13 @@ describe("Check runs", function () {
     });
 
     after(async () => {
-        process.env.BASE_URL = baseUrl;
+        // Assigning undefined would leave the string "undefined" for later specs.
+        if (baseUrl === undefined) {
+            delete process.env.BASE_URL;
+        } else {
+            process.env.BASE_URL = baseUrl;
+        }
+        delete process.env.GIT_REPOSITORIES_PATH;
         await sequelize.close();
     });
 
@@ -235,5 +241,20 @@ describe("Check runs", function () {
         expect(await CodingAgentRelay.handleCheckEvent(machine, { type: "checks-held", checkRunIds: ["x"] })).to.equal(false);
         expect(await CodingAgentRelay.handleCheckEvent(machine, { type: "check-exploded", checkRunId })).to.equal(false);
         expect(published).to.have.length(2);
+    });
+    it("records a result a reconnecting machine sends before the runs it holds, in that order", async () => {
+        await CheckManager.listen();
+        await push("main", await commitFile("main", ".workforce/ci.yaml", ci));
+        const [run] = await runs();
+        await report({ type: "check-started", checkRunId: run.id });
+        const events = await CodingAgentBroker.checkEvents("in-memory");
+        events.next({ type: "check-finished", checkRunId: run.id, exitCode: 0, output: "deployed", agentId: machine.id });
+        events.next({ type: "checks-held", checkRunIds: [], agentId: machine.id });
+        for (let i = 0; i < 100 && (await run.reload()).status === "running"; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect((await run.reload()).toModel()).to.deep.include({ status: "passed", exitCode: 0 });
+        expect(run.error ?? undefined).to.equal(undefined);
     });
 });

@@ -37,6 +37,8 @@ export class CheckManager {
     private static logger = Logger.getInstance("CheckManager");
     private static subscriptions: Subscription[] = [];
     private static deadlines = new Map<string, NodeJS.Timeout>();
+    // Each machine's reports, handled one at a time in the order it sent them.
+    private static reports = new Map<string, Promise<void>>();
 
     static async listen(): Promise<void> {
         if (this.subscriptions.length) {
@@ -56,9 +58,18 @@ export class CheckManager {
         }));
         const checkEvents = await CodingAgentBroker.checkEvents();
         this.subscriptions.push(checkEvents.subscribe((event) => {
-            this.handleCheckEvent(event).catch((err: Error) => {
+            // A machine that reconnects reports a run's result, then the runs it still holds: the
+            // result must be recorded before the list would count the run as lost.
+            const previous = this.reports.get(event.agentId) ?? Promise.resolve();
+            const next = previous.then(() => this.handleCheckEvent(event)).catch((err: Error) => {
                 this.logger.error(`listen() agentId=${event.agentId} check event error=${err.message}`);
             });
+            this.reports.set(event.agentId, next);
+            next.finally(() => {
+                if (this.reports.get(event.agentId) === next) {
+                    this.reports.delete(event.agentId);
+                }
+            }).catch(() => undefined);
         }));
         await this.resumeDeadlines();
     }
@@ -68,6 +79,7 @@ export class CheckManager {
         this.subscriptions = [];
         this.deadlines.forEach((timer) => clearTimeout(timer));
         this.deadlines.clear();
+        this.reports.clear();
     }
 
     // A push starts the push jobs of each updated branch, at its new commit.
@@ -380,6 +392,7 @@ export class CheckManager {
         if (event.error === undefined && typeof event.exitCode === "number") {
             run.status = event.exitCode === 0 ? "passed" : "failed";
             run.exitCode = event.exitCode;
+            run.error = null;
         } else {
             run.status = "error";
             run.error = (event.error ?? "The machine didn't say why the run stopped.").slice(0, MAX_ERROR_LENGTH);
