@@ -121,37 +121,56 @@ describe("Coding agent API", () => {
         it("lists the repositories a machine reports, each report replacing the last", async () => {
             const registration = await register();
             const agent = (await CodingAgentDb.findByPk(registration.id))!;
+            // An older machine also sends build profile names, which are ignored.
             const first = [
-                { repository: "github.com/acme/web", buildProfiles: [] },
+                { repository: "github.com/acme/web" },
                 { repository: "github.com/acme/api", buildProfiles: ["test"] },
             ];
             expect(await CodingAgentRelay.updateRepositories(agent, first)).to.equal(true);
             const listed = await request(app).get(`/orgs/${orgId}/coding-agents`).set("Authorization", `Bearer ${jwt}`).expect(200);
-            expect((listed.body as CodingAgent[])[0].repositories).to.deep.equal([first[1], first[0]]);
+            expect((listed.body as CodingAgent[])[0].repositories).to.deep.equal([{ repository: "github.com/acme/api" }, { repository: "github.com/acme/web" }]);
 
-            expect(await CodingAgentRelay.updateRepositories(agent, [{ repository: "gitlab.com/acme/app", buildProfiles: [] }])).to.equal(true);
+            expect(await CodingAgentRelay.updateRepositories(agent, [{ repository: "gitlab.com/acme/app" }])).to.equal(true);
             const read = await request(app).get(`/orgs/${orgId}/coding-agents/${registration.id}`).set("Authorization", `Bearer ${jwt}`).expect(200);
-            expect((read.body as CodingAgent).repositories).to.deep.equal([{ repository: "gitlab.com/acme/app", buildProfiles: [] }]);
+            expect((read.body as CodingAgent).repositories).to.deep.equal([{ repository: "gitlab.com/acme/app" }]);
         });
 
         it("rejects a malformed repository report and keeps the last one", async () => {
             const registration = await register();
             const agent = (await CodingAgentDb.findByPk(registration.id))!;
-            const kept = [{ repository: "github.com/acme/app", buildProfiles: [] }];
+            const kept = [{ repository: "github.com/acme/app" }];
             await CodingAgentRelay.updateRepositories(agent, kept);
             const malformed: unknown[] = [
                 "github.com/acme/app",
-                [{ repository: "https://github.com/acme/app.git", buildProfiles: [] }],
-                [{ repository: "/Users/me/git/app", buildProfiles: [] }],
+                [{ repository: "https://github.com/acme/app.git" }],
+                [{ repository: "/Users/me/git/app" }],
                 [kept[0], kept[0]],
-                [{ repository: "github.com/acme/app", buildProfiles: [""] }],
-                [{ repository: "github.com/acme/app" }],
+                [{}],
             ];
             for (const report of malformed) {
                 expect(await CodingAgentRelay.updateRepositories(agent, report)).to.equal(false);
             }
             const read = await request(app).get(`/orgs/${orgId}/coding-agents/${registration.id}`).set("Authorization", `Bearer ${jwt}`).expect(200);
             expect((read.body as CodingAgent).repositories).to.deep.equal(kept);
+        });
+
+        it("lets its owner rename and tag a machine, and no one else", async () => {
+            const registration = await register();
+            const url = `/orgs/${orgId}/coding-agents/${registration.id}`;
+            const tagged = await request(app).put(url).set("Authorization", `Bearer ${jwt}`).send({ tags: ["release", "macos", "release"] }).expect(200);
+            expect((tagged.body as CodingAgent).tags).to.deep.equal(["macos", "release"]);
+            const renamed = await request(app).put(url).set("Authorization", `Bearer ${jwt}`).send({ name: "Studio" }).expect(200);
+            expect(renamed.body as CodingAgent).to.deep.include({ name: "Studio", tags: ["macos", "release"] });
+            await request(app).put(url).set("Authorization", `Bearer ${jwt}`).send({ tags: ["no spaces"] }).expect(400);
+            await request(app).put(url).set("Authorization", `Bearer ${jwt}`).send({ tags: "release" }).expect(400);
+            const cleared = await request(app).put(url).set("Authorization", `Bearer ${jwt}`).send({ tags: [] }).expect(200);
+            expect((cleared.body as CodingAgent).tags).to.equal(undefined);
+
+            const otherId = randomUUID();
+            await UserDb.create({ id: otherId, username: "other", email: "other@example.com", firstName: "o", lastName: "u" });
+            await OrgUserRelationDb.create({ orgId, userId: otherId, role: "admin" });
+            const other = await createJwt({ subject: otherId });
+            await request(app).put(url).set("Authorization", `Bearer ${other}`).send({ tags: ["mine"] }).expect(404);
         });
 
         it("revokes a machine", async () => {

@@ -3,7 +3,6 @@ import { link, lstat, mkdir, open, readFile, rename, stat, unlink } from "fs/pro
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
 import { Repositories, RepositoryCheckout } from "./repositories.js";
-import { BuildProfile } from "./build.js";
 
 const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 
@@ -39,7 +38,7 @@ export class RegistrationFile {
     }
 
     static async read(path: string): Promise<Registration> {
-        const registration = JSON.parse(await readFile(path, "utf8")) as Partial<Registration> & { buildProfiles?: Record<string, BuildProfile> };
+        const registration = JSON.parse(await readFile(path, "utf8")) as Partial<Registration>;
         const { server, workspace, id, token } = registration;
         if (typeof server !== "string" || typeof workspace !== "string" || typeof id !== "string" || typeof token !== "string" || !token) {
             throw new Error("Invalid registration. Pair again in Excelsior.");
@@ -58,25 +57,25 @@ export class RegistrationFile {
 
     /*
      * A registration from before machines served several repositories names
-     * one workspace, with its build profiles. A Git checkout there becomes
-     * the machine's one repository.
+     * one workspace. A Git checkout there becomes the machine's one
+     * repository. Build profiles that older registrations carry are no longer
+     * used: jobs come from each repository's .workforce/ci.yaml.
      */
-    private static async repositories(registration: { workspace?: string, repositories?: unknown, buildProfiles?: Record<string, BuildProfile> }): Promise<RepositoryCheckout[]> {
+    private static async repositories(registration: { workspace?: string, repositories?: unknown }): Promise<RepositoryCheckout[]> {
         if (registration.repositories === undefined) {
             const { workspace } = registration;
             const checkout = workspace ? await Repositories.identify(workspace).then(() => true, () => false) : false;
-            return checkout ? [{ path: workspace!, buildProfiles: registration.buildProfiles ?? {} }] : [];
+            return checkout ? [{ path: workspace! }] : [];
         }
         if (!Array.isArray(registration.repositories)) {
             throw new Error("Invalid registration repositories.");
         }
         return registration.repositories.map((checkout: Partial<RepositoryCheckout>) => {
-            if (!checkout || typeof checkout.path !== "string" || (checkout.buildProfiles !== undefined && (typeof checkout.buildProfiles !== "object" || checkout.buildProfiles === null))) {
+            if (!checkout || typeof checkout.path !== "string") {
                 throw new Error("Invalid registration repositories.");
             }
             return {
                 path: checkout.path,
-                buildProfiles: checkout.buildProfiles ?? {},
             };
         });
     }

@@ -63,13 +63,13 @@ describe("Repositories", () => {
             checkout.git("remote", "add", "origin", "https://github.com/acme/app");
             const warnings: string[] = [];
             const identified = await Repositories.identifyAll([
-                { path: checkout.workspace, buildProfiles: { test: { command: ["npm", "test"] } } },
+                { path: checkout.workspace },
                 { path: join(checkout.workspace, "missing") },
                 { path: checkout.workspace },
             ], (message) => warnings.push(message));
             expect(identified.map((item) => item.repository)).to.deep.equal(["github.com/acme/app"]);
             expect(warnings).to.have.length(2);
-            expect(Repositories.report(identified)).to.deep.equal([{ repository: "github.com/acme/app", buildProfiles: ["test"] }]);
+            expect(Repositories.report(identified)).to.deep.equal([{ repository: "github.com/acme/app" }]);
         });
     });
 
@@ -101,10 +101,16 @@ describe("Repositories", () => {
         };
 
         it("reads a registration from before repositories as its workspace's checkout", async () => {
-            const profiles = { test: { command: ["npm", "test"] } };
-            await writeRegistration({ workspace: checkout.workspace, buildProfiles: profiles });
+            await writeRegistration({ workspace: checkout.workspace, buildProfiles: { test: { command: ["npm", "test"] } } });
             const registration = await RegistrationFile.read(config);
-            expect(registration.repositories).to.deep.equal([{ path: checkout.workspace, buildProfiles: profiles }]);
+            expect(registration.repositories).to.deep.equal([{ path: checkout.workspace }]);
+        });
+
+        it("ignores the build profiles of older registrations, and drops them when it next writes", async () => {
+            await writeRegistration({ repositories: [{ path: checkout.workspace, buildProfiles: { test: { command: ["npm", "test"] } } }] });
+            expect((await RegistrationFile.read(config)).repositories).to.deep.equal([{ path: checkout.workspace }]);
+            await RegistrationFile.updateRepositories(config, (repositories) => repositories);
+            expect(JSON.parse(await readFile(config, "utf8")).repositories).to.deep.equal([{ path: checkout.workspace }]);
         });
 
         it("adds, lists and removes checkouts, keeping the credential private", async () => {
@@ -112,7 +118,7 @@ describe("Repositories", () => {
             await addRepository(checkout.workspace, { config });
             const path = await realpath(checkout.workspace);
             let registration = await RegistrationFile.read(config);
-            expect(registration.repositories).to.deep.equal([{ path, buildProfiles: {} }]);
+            expect(registration.repositories).to.deep.equal([{ path }]);
             expect(registration.token).to.equal("device-token");
             expect((await stat(config)).mode & 0o777).to.equal(0o600);
             expect(JSON.parse(await readFile(config, "utf8"))).to.not.have.property("buildProfiles");
@@ -135,7 +141,7 @@ describe("Repositories", () => {
             await addRepository("https://example.invalid/acme/app.git", { config });
             const registration = await RegistrationFile.read(config);
             const path = join(await realpath(dir), "repositories", "example.invalid", "acme", "app");
-            expect(registration.repositories).to.deep.equal([{ path, buildProfiles: {} }]);
+            expect(registration.repositories).to.deep.equal([{ path }]);
             expect(await Repositories.identify(path)).to.equal("example.invalid/acme/app");
         });
     });

@@ -20,7 +20,7 @@ export async function register(options: RegisterOptions): Promise<void> {
         throw new Error("Choose an existing workspace directory.");
     }
     // A workspace that is a checkout is also the machine's first repository.
-    const repositories: RepositoryCheckout[] = await Repositories.identify(workspace).then(() => [{ path: workspace, buildProfiles: {} }], () => []);
+    const repositories: RepositoryCheckout[] = await Repositories.identify(workspace).then(() => [{ path: workspace }], () => []);
     const config = RegistrationFile.path(options.config);
     await RegistrationFile.create(config, async () => {
         const code = await prompt("Pairing code: ");

@@ -50,34 +50,28 @@ A repository hosted by this Workforce server (its clone URL is on the Repositori
 
 Pass the same `--config` as `register` and `start`.
 
-A running agent picks up changes without a restart and reports the list to Workforce, names and build profile names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
+A running agent picks up changes without a restart and reports the list to Workforce, names only, never paths; Excelsior shows it on the machine's page. Only one checkout of a repository can be registered. Checkouts can only be added on the machine itself.
 
 ### Coding tasks
 
 When a task uses a flow's coding tool, Workforce asks the machine for a worktree of that repository: a detached checkout of the base branch in `worktrees/<workspace id>` next to the registration file. The task's harness session works there, pushes go to a branch Workforce names, and the worktree is removed when the task ends. Work that never reached origin is kept on a local branch, `workforce/<workspace id>`, in the checkout. Commits use this machine's Git `user.name` and `user.email`.
 
-### Build profiles
+### Builds before a push
 
-A coding tool can name a build profile that must pass before each push. Profiles belong to a repository in the registration file, as a command without a shell and optional environment variables:
-
-```json
-{"repositories":[{"path":"/Users/me/git/app","buildProfiles":{"build":{"command":["npm","run","build"],"env":{"CI":"true"}}}}]}
-```
-
-The command runs in the task's worktree, which starts without installed dependencies: a profile for a Node.js project usually installs them first, for example `["sh", "-c", "yarn install --frozen-lockfile --prefer-offline && npm run build"]`. A failed build stops the push and reports the end of its output; it may run for up to 30 minutes. A registration written before repositories, with a top-level `buildProfiles`, is read as its workspace's checkout with those profiles; their old `branch` and `publish` fields are ignored.
+A coding tool can name a job of the repository's `.workforce/ci.yaml` that must pass before each push (`build_job`). The agent reads the job from the task's worktree and runs its script there with `sh -e`, with the job's `env`. The worktree starts without installed dependencies, so a job for a Node.js project usually installs them first. A failed build stops the push and reports the end of its output; it may run for the job's `timeout_minutes`. Registrations from before jobs moved into repositories may still carry build profiles: they're ignored, and dropped when the agent next writes the file.
 
 See also [Coding Tool](../docs/CODING_TOOL.md).
 
 ### Check runs
 
-A Workforce repository's `.workforce/ci.yaml` names jobs that run on pushes and pull requests, each with a build profile ([Native CI](../docs/NATIVE_CI.md)). Workforce gives a job to a connected machine of the organization that has the repository and the profile, one at a time. The agent fetches the commit, checks it out into `checks/<run id>` next to the registration file, runs the profile there with `WORKFORCE_CHECK_RUN`, `WORKFORCE_COMMIT`, `WORKFORCE_BRANCH` and `WORKFORCE_EVENT` (`push` or `pull_request`) set, removes the worktree and reports the exit code with the last 64 KiB of output. A run keeps going while the agent is disconnected and reports when it reconnects. Worktrees left by an agent that stopped mid-run are removed when the next one starts.
+A Workforce repository's `.workforce/ci.yaml` names jobs that run on pushes and pull requests, each with its script and optional tags ([Native CI](../docs/NATIVE_CI.md)). Workforce gives a job to a connected machine of the organization that has the repository and all of the job's tags, one at a time; a machine's owner sets its tags on Excelsior's Machines page. The agent fetches the commit, checks it out into `checks/<run id>` next to the registration file, reads the job from that commit's ci.yaml and runs its script there with `sh -e`, the job's `env`, and `WORKFORCE_CHECK_RUN`, `WORKFORCE_COMMIT`, `WORKFORCE_BRANCH` and `WORKFORCE_EVENT` (`push` or `pull_request`) set, removes the worktree and reports the exit code with the last 64 KiB of output. A run keeps going while the agent is disconnected and reports when it reconnects. Worktrees left by an agent that stopped mid-run are removed when the next one starts.
 
 ## Protocol
 
 The agent talks to the server through `CodingAgentDeviceAPI` (`workforce-api-client`) and one WebSocket:
 
 - `POST /coding-agent/register` with the pairing code as the bearer token returns `{ id, token }`. The other calls use the device token.
-- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves), turn notices, and harness session, worktree and check run commands, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository, buildProfiles }] }`; each report replaces the last. After it, and after the results it held while disconnected, comes `{ type: "checks-held", checkRunIds }`, the check runs it still has. The server sends `check-run` and `check-cancel`; the agent answers `check-started` and `check-finished` (`exitCode`, or `error` when the job didn't run to the end, and `output`).
+- `WS /coding-agent/connect`: the agent sends `{ token }`; the server answers `{ success: true, message, connectionId }`. Close code 1008 means the registration was revoked or is invalid (the agent exits); 1013 means the server still sees a previous connection (the agent reconnects with backoff). Afterwards the server sends `{ peerId, payload }` (terminal traffic from a browser; `{ type: "detach" }` when that browser leaves), turn notices, and harness session, worktree and check run commands, and the agent sends `{ peerId, payload }` (`"*"` addresses every browser). On each connection, and when its list changes, the agent sends `{ type: "repositories", repositories: [{ repository }] }`; each report replaces the last. After it, and after the results it held while disconnected, comes `{ type: "checks-held", checkRunIds }`, the check runs it still has. The server sends `check-run` (with the job's name, never its script) and `check-cancel`; the agent answers `check-started` and `check-finished` (`exitCode`, or `error` when the job didn't run to the end, and `output`).
 - `POST /coding-agent/turns/claim` with `{ connectionId, providers }` returns the next turn a subscription worker sent the machine, or 204, and `POST /coding-agent/turns/:id/finish` with `{ connectionId, failed, output }` answers it.
 
 ## Development

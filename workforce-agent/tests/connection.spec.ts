@@ -193,7 +193,7 @@ describe("AgentConnection", () => {
         accept = (ws) => {
             ws.send(JSON.stringify({ success: true, message: "Auth successful", connectionId: randomUUID() }));
         };
-        let repositories = [{ repository: "github.com/acme/app", buildProfiles: ["test"] }];
+        let repositories = [{ repository: "github.com/acme/app" }];
         const sessions = new Sessions("/work", () => undefined, () => {
             throw new Error("unexpected process");
         });
@@ -280,7 +280,7 @@ describe("AgentConnection", () => {
         connection.reportRepositories();
         await until(() => received.length === 2);
         expect(received[1]).to.deep.equal({ type: "checks-held", checkRunIds: ["c2"] });
-        sockets[0].send(JSON.stringify({ type: "check-run", checkRunId: "c3", repository: "github.com/acme/app", branch: "main", commit: "a".repeat(40), trigger: "push", profile: "test", timeoutMs: 1000 }));
+        sockets[0].send(JSON.stringify({ type: "check-run", checkRunId: "c3", repository: "github.com/acme/app", branch: "main", commit: "a".repeat(40), trigger: "push", job: "build", timeoutMs: 1000 }));
         sockets[0].send(JSON.stringify({ type: "check-cancel", checkRunId: "c3" }));
         await until(() => handled.length === 2);
         expect(handled[0]).to.include({ type: "check-run", checkRunId: "c3" });

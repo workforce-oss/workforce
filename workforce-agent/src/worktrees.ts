@@ -5,7 +5,7 @@ import { dirname, join } from "path";
 import { promisify } from "util";
 import { CodingAgentWorkspaceCommand, CodingAgentWorkspaceEvent } from "workforce-core/model";
 import { IdentifiedCheckout } from "./repositories.js";
-import { Build } from "./build.js";
+import { Build, BuildError } from "./build.js";
 
 const execute = promisify(execFile);
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -119,30 +119,28 @@ export class Worktrees {
     }
 
     /*
-     * Runs the build profile, commits everything and pushes to the branch.
-     * A new branch that already exists on origin gets a timestamp suffix.
+     * Runs the build job of the worktree's .workforce/ci.yaml, commits
+     * everything and pushes to the branch. A new branch that already exists
+     * on origin gets a timestamp suffix.
      */
     private async push(workspaceId: string, command: Extract<WorkspaceCommand, { type: "workspace-push" }>): Promise<{ branch: string, commit: string, build?: string }> {
         const path = await this.require(workspaceId);
         await git(path, "check-ref-format", "--branch", command.branch);
         let build: string | undefined;
-        if (command.buildProfile) {
-            const checkout = await this.checkoutOf(path);
-            const profile = checkout?.buildProfiles?.[command.buildProfile];
-            if (!profile) {
-                throw new Error(`This machine's checkout has no build profile named ${command.buildProfile}.`);
-            }
-            build = profile.command.join(" ");
+        if (command.buildJob) {
+            const job = await Build.job(path, command.buildJob);
+            build = `job ${job.name}`;
             const output: string[] = [];
             try {
-                await Build.run(profile.command, path, profile.env, undefined, (line) => {
+                await Build.run(Build.script(job), path, job.env, undefined, (line) => {
                     output.push(line);
                     if (output.length > 40) {
                         output.shift();
                     }
-                });
+                }, job.timeoutMinutes * 60_000);
             } catch (error) {
-                throw new Error(`The build failed (${build}): ${(error as Error).message}\n${output.join("\n")}`);
+                const reason = error instanceof BuildError && error.exitCode !== undefined ? `exit code ${error.exitCode}` : (error as Error).message;
+                throw new Error(`The build failed (${build}, ${reason}):\n${output.join("\n")}`);
             }
         }
         await git(path, "add", "--all");
@@ -220,18 +218,6 @@ export class Worktrees {
             throw new Error("This machine doesn't have the task's worktree.");
         }
         return path;
-    }
-
-    // The registered checkout a worktree was made from.
-    private async checkoutOf(path: string): Promise<IdentifiedCheckout | undefined> {
-        const common = await git(path, "rev-parse", "--path-format=absolute", "--git-common-dir");
-        for (const checkout of this.options.checkouts()) {
-            const own = await git(checkout.path, "rev-parse", "--path-format=absolute", "--git-common-dir").catch(() => "");
-            if (own === common) {
-                return checkout;
-            }
-        }
-        return undefined;
     }
 }
 

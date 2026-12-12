@@ -19,7 +19,7 @@ const commit = "a".repeat(40);
 let host, root, runs;
 
 const run = (fields) => ({
-    id: "c1", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature",
+    id: "c1", orgId: "org", repositoryId: "r1", job: "build", tags: ["linux"], trigger: "pull_request", branch: "feature",
     commit, pullRequestId: "p1", pullRequestNumber: 1, status: "passed", timeoutMinutes: 30, exitCode: 0,
     queuedAt: 1_000, startedAt: 2_000, finishedAt: 193_000, ...fields,
 });
@@ -70,7 +70,7 @@ test("opens a run with its output and runs it again", async () => {
     expect(host.textContent).toContain("exit code 1");
     await click(button("Run again"));
     expect(api.rerunCheckRun).toHaveBeenCalledWith("r1", "c2", { orgId: "org" });
-    expect(host.textContent).toContain("Waiting for a machine that has this repository and the app build profile.");
+    expect(host.textContent).toContain("Waiting for a machine that has this repository and the tags linux.");
     expect(button("Cancel run")).toBeTruthy();
 });
 

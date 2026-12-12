@@ -31,9 +31,9 @@ export class CodingToolMetadata {
             description: "The branch each task starts from.",
             default: "main",
         });
-        schema.set("build_profile", {
+        schema.set("build_job", {
             type: "string",
-            description: "A build profile of the machine's checkout that must pass before each push.",
+            description: "A job of the repository's .workforce/ci.yaml that must pass in the task's worktree before each push, such as build.",
             required: false,
         });
         schema.set("read_only", {

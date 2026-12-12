@@ -110,11 +110,11 @@ export class CodingTool extends Tool<ToolConfig> {
         if (!workspace.branch && (typeof branch_name !== "string" || !branch_name.trim())) {
             return this.failure(request, "Pass a short branch name describing the change.");
         }
-        const buildProfile = this.config.variables?.build_profile;
+        const buildJob = this.config.variables?.build_job;
         const pushed = await WorkspaceManager.push(workspace, {
             branch: typeof branch_name === "string" ? branch_name : "",
             message: message.trim(),
-            buildProfile: typeof buildProfile === "string" && buildProfile ? buildProfile : undefined,
+            buildJob: typeof buildJob === "string" && buildJob ? buildJob : undefined,
         });
         const link = this.branchUrl(pushed.repository, pushed.branch!);
         return this.success(request, [
@@ -156,7 +156,7 @@ export class CodingTool extends Tool<ToolConfig> {
             functions.push({
                 name: "commit_and_push",
                 description: "Commit everything in the task's worktree and push it. The first push creates the task's branch, named from branch_name; later pushes add to it. Use this instead of git push." +
-                    (this.config.variables?.build_profile ? " The configured build runs first, and nothing is pushed if it fails." : ""),
+                    (this.config.variables?.build_job ? " The configured build runs first, and nothing is pushed if it fails." : ""),
                 parameters: {
                     type: "object",
                     required: ["message"],

@@ -5,9 +5,14 @@ const MAX_JOBS = 50;
 const MAX_BRANCHES = 50;
 const DEFAULT_TIMEOUT_MINUTES = 30;
 const MAX_TIMEOUT_MINUTES = 120;
+const MAX_RUN_LENGTH = 64 * 1024;
+const MAX_ENV = 50;
+const MAX_ENV_VALUE_LENGTH = 4096;
+const MAX_TAGS = 20;
 const jobName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-// As build profiles are named on machines.
-const profileName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const envName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+// As machines are tagged.
+const tagPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const branchPattern = /^[A-Za-z0-9*][A-Za-z0-9._/*-]{0,199}$/;
 
 /**
@@ -16,13 +21,22 @@ const branchPattern = /^[A-Za-z0-9*][A-Za-z0-9._/*-]{0,199}$/;
  *   jobs:
  *     build:
  *       on: [pull_request]
- *       profile: workforce
+ *       run: |
+ *         npm ci
+ *         npm test
  *       required: true
  *     deploy:
  *       on:
- *         push: [v2]
- *       profile: deploy-personal
+ *         push: [main]
+ *       tags: [production]
+ *       env:
+ *         TARGET: production
+ *       run: ./scripts/deploy.sh
  *       timeout_minutes: 45
+ *
+ * A job runs on a machine that has the repository and all of its tags. The
+ * machine reads run and env from the commit it checks out, never from
+ * Workforce.
  */
 export class GitCiConfig {
     static readonly path = ".workforce/ci.yaml";
@@ -44,6 +58,11 @@ export class GitCiConfig {
             throw new GitCiConfigError(`${this.path} has more than ${MAX_JOBS} jobs`);
         }
         return entries.map(([name, job]) => this.job(name, job));
+    }
+
+    // Whether a value can tag a machine or a job.
+    static isTag(value: unknown): value is string {
+        return typeof value === "string" && tagPattern.test(value);
     }
 
     // Whether a branch matches a pattern, where * matches anything.
@@ -73,11 +92,11 @@ export class GitCiConfig {
             throw new GitCiConfigError(`Job ${name}: name it with letters, digits, '.', '_' and '-'`);
         }
         if (!value || typeof value !== "object" || Array.isArray(value)) {
-            throw new GitCiConfigError(`Job ${name} needs on and profile`);
+            throw new GitCiConfigError(`Job ${name} needs on and run`);
         }
-        const job = value as { on?: unknown, profile?: unknown, timeout_minutes?: unknown, required?: unknown };
-        if (typeof job.profile !== "string" || !profileName.test(job.profile)) {
-            throw new GitCiConfigError(`Job ${name} needs the name of a build profile`);
+        const job = value as { on?: unknown, run?: unknown, env?: unknown, tags?: unknown, timeout_minutes?: unknown, required?: unknown };
+        if (typeof job.run !== "string" || !job.run.trim() || job.run.length > MAX_RUN_LENGTH) {
+            throw new GitCiConfigError(`Job ${name} needs run: the script to run, of up to ${MAX_RUN_LENGTH} characters`);
         }
         const timeout = job.timeout_minutes ?? DEFAULT_TIMEOUT_MINUTES;
         if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > MAX_TIMEOUT_MINUTES) {
@@ -85,9 +104,15 @@ export class GitCiConfig {
         }
         const parsed: GitCiJob = {
             name,
-            profile: job.profile,
+            run: job.run,
             timeoutMinutes: timeout,
         };
+        if (job.env !== undefined) {
+            parsed.env = this.env(name, job.env);
+        }
+        if (job.tags !== undefined) {
+            parsed.tags = this.tags(name, job.tags);
+        }
         const triggers = this.triggers(name, job.on);
         if (triggers.pullRequest) {
             parsed.pullRequest = triggers.pullRequest;
@@ -141,6 +166,35 @@ export class GitCiConfig {
             throw new GitCiConfigError(`Job ${name} needs on: pull_request, push or both`);
         }
         return triggers;
+    }
+
+    private static env(name: string, value: unknown): Record<string, string> {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            throw new GitCiConfigError(`Job ${name}: env maps variable names to values`);
+        }
+        const entries = Object.entries(value as Record<string, unknown>);
+        if (entries.length > MAX_ENV) {
+            throw new GitCiConfigError(`Job ${name}: env has more than ${MAX_ENV} variables`);
+        }
+        const env: Record<string, string> = {};
+        for (const [key, entry] of entries) {
+            if (!envName.test(key)) {
+                throw new GitCiConfigError(`Job ${name}: env variable ${key} needs a name of letters, digits and '_'`);
+            }
+            if ((typeof entry !== "string" && typeof entry !== "number" && typeof entry !== "boolean") || String(entry).length > MAX_ENV_VALUE_LENGTH) {
+                throw new GitCiConfigError(`Job ${name}: env variable ${key} needs a value of up to ${MAX_ENV_VALUE_LENGTH} characters`);
+            }
+            env[key] = String(entry);
+        }
+        return env;
+    }
+
+    private static tags(name: string, value: unknown): string[] {
+        const list = typeof value === "string" ? [value] : value;
+        if (!Array.isArray(list) || list.length > MAX_TAGS || !list.every((tag) => this.isTag(tag))) {
+            throw new GitCiConfigError(`Job ${name}: tags takes a list of up to ${MAX_TAGS} tags of letters, digits, '.', '_' and '-'`);
+        }
+        return [...new Set(list)];
     }
 
     private static branches(name: string, trigger: string, value: unknown): string[] {

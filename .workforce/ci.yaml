@@ -1,16 +1,21 @@
-# Jobs Workforce runs for this repository on machines that have its build
-# profiles. See docs/NATIVE_CI.md.
+# Jobs Workforce runs for this repository on machines with a checkout of it.
+# A job runs only on a machine that has all of its tags. See docs/NATIVE_CI.md.
 jobs:
-  # Pull requests into v2 must build before they merge.
+  # Pull requests into v2 must build before they merge. The coding tool runs
+  # this job before each push too.
   build:
     on:
       pull_request: [v2]
-    profile: workforce
     required: true
+    run: |
+      yarn install --frozen-lockfile --prefer-offline
+      npm run build
   # What reaches v2 runs on the owner's personal engine. The deploy builds it,
-  # and rolls back if the engine doesn't come up.
+  # and rolls back if the engine doesn't come up. Only the machine running
+  # that engine has the personal-engine tag.
   deploy:
     on:
       push: [v2]
-    profile: deploy-personal
+    tags: [personal-engine]
+    run: node workforce-server/scripts/deploy-personal.mjs
     timeout_minutes: 45

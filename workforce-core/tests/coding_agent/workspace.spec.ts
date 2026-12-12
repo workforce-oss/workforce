@@ -102,8 +102,8 @@ describe("Task workspaces on machines", () => {
 
     it("pushes to a safe new branch first, then to the same branch", async () => {
         const workspace = await open();
-        await WorkspaceManager.push(workspace, { branch: "Fix the login page!", message: "Fix login", buildProfile: "test" });
-        expect(commands[1]).to.deep.include({ type: "workspace-push", branch: "Fix-the-login-page", existing: false, message: "Fix login", buildProfile: "test" });
+        await WorkspaceManager.push(workspace, { branch: "Fix the login page!", message: "Fix login", buildJob: "build" });
+        expect(commands[1]).to.deep.include({ type: "workspace-push", branch: "Fix-the-login-page", existing: false, message: "Fix login", buildJob: "build" });
         expect(workspace.toModel()).to.deep.include({ branch: "Fix-the-login-page", commit: pushed });
         await WorkspaceManager.push(workspace, { branch: "something else", message: "More" });
         expect(commands[2]).to.deep.include({ branch: "Fix-the-login-page", existing: true });

@@ -29,9 +29,10 @@ export interface ChecksOptions {
 }
 
 /**
- * Repositories' check runs. Each runs one of a checkout's build profiles on
- * a commit, in a detached worktree of its own that's removed afterwards.
- * Runs go one at a time, in the order they arrive.
+ * Repositories' check runs. Each runs a job of the repository's
+ * .workforce/ci.yaml on a commit, in a detached worktree of its own that's
+ * removed afterwards, reading the job from that commit. Runs go one at a
+ * time, in the order they arrive.
  */
 export class Checks {
     private readonly log: (message: string) => void;
@@ -113,10 +114,6 @@ export class Checks {
         if (!checkout) {
             return { error: `This machine has no checkout of ${command.repository}.` };
         }
-        const profile = checkout.buildProfiles?.[command.profile];
-        if (!profile) {
-            return { error: `This machine's checkout of ${command.repository} has no build profile named ${command.profile}.` };
-        }
         if (!commitPattern.test(command.commit)) {
             return { error: "Invalid commit." };
         }
@@ -128,10 +125,11 @@ export class Checks {
         }
         await mkdir(this.options.root, { recursive: true, mode: 0o700 });
         await git(checkout.path, "worktree", "add", "--quiet", "--detach", path, command.commit);
-        this.log(`Check ${command.checkRunId}: ${profile.command.join(" ")} on ${command.repository} at ${command.commit.slice(0, 12)}`);
+        const job = await Build.job(path, command.job);
+        this.log(`Check ${command.checkRunId}: job ${job.name} on ${command.repository} at ${command.commit.slice(0, 12)}`);
         try {
-            await Build.run(profile.command, path, {
-                ...profile.env,
+            await Build.run(Build.script(job), path, {
+                ...job.env,
                 WORKFORCE_CHECK_RUN: command.checkRunId,
                 WORKFORCE_COMMIT: command.commit,
                 WORKFORCE_BRANCH: command.branch,

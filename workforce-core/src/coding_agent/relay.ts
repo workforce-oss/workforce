@@ -6,7 +6,7 @@ import { Subscription } from "rxjs";
 import { Op } from "sequelize";
 import { WebSocket } from "ws";
 import { Logger } from "../logging/logger.js";
-import { jsonParse, jsonStringify } from "../util/json.js";
+import { jsonParse } from "../util/json.js";
 import { isUuid } from "../util/util.js";
 import { CodingAgentAuthorizationHelper } from "./authorization_helper.js";
 import { CodingAgentBroker } from "./broker.js";
@@ -458,7 +458,6 @@ export class CodingAgentRelay {
             await CodingAgentRepositoryDb.bulkCreate(repositories.map((repository) => ({
                 agentId: agent.id,
                 repository: repository.repository,
-                buildProfiles: jsonStringify(repository.buildProfiles),
             })), { transaction });
         });
         return true;

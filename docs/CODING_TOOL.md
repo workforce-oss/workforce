@@ -22,29 +22,29 @@ Made on 2026-12-10:
 2. **Registered machines replace the container** (remote mode, the Kubernetes operator and the extension server). The machine is the worker's `machine` setting.
 3. **`workforce-agent-tool` is folded into the coding tool** and then retired, together with coding runs (`coding_runs`) and their UI.
 4. **No pull requests.** The coding tool stops at the pushed branch. Pull requests belong to the pull request resources and the engine, including Workforce's own ([Native Git](NATIVE_GIT.md)).
-5. **Build profiles lose `branch` and `publish`** when coding runs are retired. In a task worktree only `command` and `env` matter.
+5. **The build comes from the repository.** Before a push the tool can run a job of the repository's `.workforce/ci.yaml` ([Native CI](NATIVE_CI.md)) in the task's worktree. Machines had build profiles for this until check jobs moved into repositories (2026-12-12); a machine now has only its checkouts and its tags.
 6. **A machine serves several repositories.** Registration changes to allow it (see [Repositories](#repositories)).
 
 ## Repositories
 
 Today a machine registers one directory (`--workspace`), and coding runs and terminals start there. A machine now registers any number of **checkouts**, and keeps one **home** directory for work that isn't about a repository.
 
-- **Registration file.** `workspace` stays as the home directory: terminals and harness sessions of tasks without a coding tool start there. A new `repositories` list holds checkouts, each with its path and its own build profiles:
+- **Registration file.** `workspace` stays as the home directory: terminals and harness sessions of tasks without a coding tool start there. A new `repositories` list holds checkouts, each with its path:
 
   ```json
   {
     "workspace": "/Users/me",
     "repositories": [
-      { "path": "/Users/me/git/app", "buildProfiles": { "test": { "command": ["npm", "test"] } } },
+      { "path": "/Users/me/git/app" },
       { "path": "/Users/me/git/api" }
     ]
   }
   ```
 
-  The top-level `buildProfiles` goes away. A registration written before this change, whose workspace is a git checkout, is read as that checkout plus the same directory as home, with its build profiles moved to it.
+  A registration written before this change, whose workspace is a git checkout, is read as that checkout plus the same directory as home. Build profiles that older registrations carry are ignored, and dropped when the agent next writes the file.
 - **Identity comes from git.** A checkout is known by its `origin` URL, normalized to `host/owner/repo`: no scheme, user or `.git`, and `git@host:owner/repo` read the same as `https://host/owner/repo`. The tool's `repository` setting is normalized the same way. Nobody types a repository name for a path, so a checkout can't claim to be a repository it isn't. Two checkouts with the same origin are refused.
 - **Managing checkouts.** `workforce-agent repo add <directory>` adds an existing checkout. `workforce-agent repo add <url>` clones into the agent's data directory first, with the owner's git credentials. `repo list` and `repo remove <directory or repository>` complete it. A running agent rereads the list when it changes and reports it again. Checkouts are only added on the machine; the server can't add one, because it could then make the machine clone or open any path.
-- **Reported to Workforce.** On connect, and when the list changes, the machine reports each repository's normalized name and build profile names, not its paths. They are stored per machine in a new `coding_agent_repositories` table. A new table needs no change to `coding_agents`, which the server's `sync` wouldn't alter. Excelsior's Machines page lists each machine's repositories, and the coding tool can say early that a task's machine lacks the flow's repository.
+- **Reported to Workforce.** On connect, and when the list changes, the machine reports each repository's normalized name, not its path. They are stored per machine in a new `coding_agent_repositories` table. A new table needs no change to `coding_agents`, which the server's `sync` wouldn't alter. Excelsior's Machines page lists each machine's repositories, and the coding tool can say early that a task's machine lacks the flow's repository.
 
 ## Pieces
 
@@ -53,8 +53,8 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
 | Task workspace record | `task_workspaces` (core), `WorkspaceManager` | One per task execution that uses a coding tool: the tool, the machine, the repository, the base branch, the worktree's path on the machine, the pushed branch and commit, and the status (`opening`, `open`, `closing`, `closed`, `failed`). `closing` is a close the machine hasn't confirmed, resent when it reconnects. |
 | Workspace commands | `coding-agent.workspace.command` subject → relay → machine | `workspace-open`, `workspace-push`, `workspace-checkout`, `workspace-close`. Each carries a request id. |
 | Workspace events | machine → relay → `coding-agent.workspace.event` subject | `workspace-opened` (the path and commit), `workspace-pushed` (branch, commit, build), `workspace-checked-out`, `workspace-closed` (any kept branch), `workspace-failed` (the request it answers, and why). The relay records each on the workspace. |
-| Machine repositories | registration file (`repositories`), `coding_agent_repositories` (core) | The checkouts a machine serves, known by their normalized `origin`, each with its build profiles. The machine reports names, not paths. |
-| Worktree manager | `workforce-agent` (`Worktrees`) | Makes, lists and removes task worktrees in the checkout of the task's repository. Runs the build profile and pushes with the owner's own git credentials. |
+| Machine repositories | registration file (`repositories`), `coding_agent_repositories` (core) | The checkouts a machine serves, known by their normalized `origin`. The machine reports names, not paths. |
+| Worktree manager | `workforce-agent` (`Worktrees`) | Makes, lists and removes task worktrees in the checkout of the task's repository. Runs the build job and pushes with the owner's own git credentials. |
 | Coding tool | `objects/tool/impl/coding` | `initSession` opens the workspace; its functions push and share it; `workCompleteCallback` closes it. |
 
 ## Contract
@@ -62,7 +62,7 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
 1. **Settings.** The tool has:
    - `repository`: the repository the flow works on, such as `github.com/acme/app`;
    - `base_branch`: the branch each task starts from, `main` by default;
-   - `build_profile` (optional): the name of a build profile of that repository's checkout on the machine, which must pass before a push;
+   - `build_job` (optional): a job of the repository's `.workforce/ci.yaml`, such as `build`, which must pass in the task's worktree before a push. The machine reads the job from the worktree, so the script comes from the repository, never from Workforce; the job's triggers and tags don't apply here;
    - `harness` (optional): the harness that codes for workers that don't run in one (item 6).
 
    There are no credentials. The machine pushes as its owner, with the git credentials it already has.
@@ -77,7 +77,7 @@ Today a machine registers one directory (`--workspace`), and coding runs and ter
 4. **Harness sessions work there.** `session-open` carries the task's workspace id (its first open workspace on that machine). When the machine holds that worktree, the harness session's working directory is the worktree; otherwise it is the machine's home directory. The machine picks the directory from its own worktrees, so the server never sends a path to run in. The first prompt tells the harness that it is in the task's worktree and must push only through `commit_and_push`, not with `git push`.
 5. **Functions.** The tool serves these through the task's functions, so harness sessions get them on the task's MCP server:
    - `commit_and_push(branch_name, message)`:
-     1. runs the build profile in the worktree, if there is one, and stops if it fails;
+     1. runs the build job in the worktree, if there is one, and stops if it fails;
      2. commits everything in the worktree;
      3. pushes to `origin` as a new branch.
 

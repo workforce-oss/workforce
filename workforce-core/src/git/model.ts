@@ -186,15 +186,20 @@ export interface GitPullRequestEvent {
 }
 
 /*
- * A job in a repository's .workforce/ci.yaml. It names a build profile that
- * machines define, never a command. pullRequest lists target branches
+ * A job in a repository's .workforce/ci.yaml. Its script lives in the
+ * repository: a machine reads it from the commit it runs, so Workforce never
+ * sends a command. pullRequest lists target branches
  * (["*"] for any), push lists branches; a branch may use * as a wildcard.
  * A required job must pass on a pull request's source commit before it
  * merges into a branch whose ci.yaml requires it.
  */
 export interface GitCiJob {
     name: string;
-    profile: string;
+    // The script it runs, with sh -e, in a worktree of the commit.
+    run: string;
+    env?: Record<string, string>;
+    // A machine runs it only if it has all of these.
+    tags?: string[];
     pullRequest?: string[];
     push?: string[];
     timeoutMinutes: number;
@@ -209,8 +214,8 @@ export type GitCheckRunTrigger = "push" | "pull_request";
  * passed:    the job's command exited with 0
  * failed:    it exited with another code
  * cancelled: a newer commit replaced it, or someone cancelled it
- * error:     it didn't run to the end: no such profile, the fetch failed,
- *            it timed out or the machine was lost
+ * error:     it didn't run to the end: the job was missing at the commit,
+ *            the fetch failed, it timed out or the machine was lost
  */
 export type GitCheckRunStatus = "queued" | "running" | "passed" | "failed" | "cancelled" | "error";
 
@@ -220,7 +225,8 @@ export interface GitCheckRun {
     orgId: string;
     repositoryId: string;
     job: string;
-    profile?: string;
+    // The tags a machine needs to run it. A run that reports a ci.yaml Workforce couldn't use has none.
+    tags?: string[];
     trigger: GitCheckRunTrigger;
     // The pushed branch, or the pull request's source branch.
     branch: string;

@@ -2,8 +2,10 @@ import bodyParser from "body-parser";
 import { Request, Response, Router } from "express";
 import { AuthorizationHelper } from "../identity/authorization_helper.js";
 import { Logger } from "../logging/logger.js";
+import { GitCiConfig } from "../git/ci_config.js";
+import { CheckManager } from "../git/check_manager.js";
 import { CrudRouter } from "../objects/base/api.js";
-import { reviver } from "../util/json.js";
+import { jsonStringify, reviver } from "../util/json.js";
 import { boundedText, isUuid } from "../util/util.js";
 import { CodingAgentDb } from "./db.coding_agent.js";
 import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
@@ -11,9 +13,10 @@ import { CodingAgentHelper } from "./helper.js";
 import { CodingAgentPairing } from "./model.js";
 
 const MAX_NAME_LENGTH = 80;
+const MAX_TAGS = 20;
 
 /**
- * The signed-in user's registered machines and their defaults.
+ * The signed-in user's registered machines, their names and their tags.
  * Mounted at /orgs/:orgId/coding-agents
  */
 export const CodingAgentRouter: Router = CrudRouter({
@@ -96,13 +99,27 @@ export const CodingAgentRouter: Router = CrudRouter({
                     res.status(404).send([{ message: "Not Found" }]);
                     return;
                 }
-                const name = boundedText((req.body as { name?: unknown } | undefined)?.name, MAX_NAME_LENGTH);
-                if (!name) {
-                    res.status(400).send([{ message: `Enter a machine name of up to ${MAX_NAME_LENGTH} characters` }]);
-                    return;
+                const body = (req.body ?? {}) as { name?: unknown, tags?: unknown };
+                if (body.name !== undefined) {
+                    const name = boundedText(body.name, MAX_NAME_LENGTH);
+                    if (!name) {
+                        res.status(400).send([{ message: `Enter a machine name of up to ${MAX_NAME_LENGTH} characters` }]);
+                        return;
+                    }
+                    db.name = name;
                 }
-                db.name = name;
+                if (body.tags !== undefined) {
+                    if (!Array.isArray(body.tags) || body.tags.length > MAX_TAGS || !body.tags.every((tag) => GitCiConfig.isTag(tag))) {
+                        res.status(400).send([{ message: `Enter up to ${MAX_TAGS} tags of letters, digits, '.', '_' and '-'` }]);
+                        return;
+                    }
+                    db.tags = jsonStringify([...new Set(body.tags)].sort());
+                }
                 await db.save();
+                if (body.tags !== undefined) {
+                    // A check run may have been waiting for a machine with these tags.
+                    await CheckManager.dispatch(db.orgId);
+                }
                 res.send(db.toModel());
             } catch (e) {
                 Logger.getInstance("coding-agent-api").error(`${req.originalUrl} ${(e as Error).message}`, e);

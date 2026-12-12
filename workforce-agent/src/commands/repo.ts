@@ -48,7 +48,7 @@ export async function addRepository(target: string, options: RepoOptions): Promi
     if (GitCredentials.isWorkforceUrl(origin.trim(), registration.server)) {
         await GitCredentials.configure(path, registration.server, config);
     }
-    await RegistrationFile.updateRepositories(config, (repositories) => [...repositories, { path, buildProfiles: {} }]);
+    await RegistrationFile.updateRepositories(config, (repositories) => [...repositories, { path }]);
     console.log(`Added ${repository} (${path}).`);
 }
 
@@ -60,8 +60,7 @@ export async function listRepositories(options: RepoOptions): Promise<void> {
     }
     const identified = await Repositories.identifyAll(registration.repositories, (message) => console.log(message));
     for (const checkout of identified) {
-        const profiles = Object.keys(checkout.buildProfiles ?? {});
-        console.log(`${checkout.repository}  ${checkout.path}${profiles.length ? `  build profiles: ${profiles.join(", ")}` : ""}`);
+        console.log(`${checkout.repository}  ${checkout.path}`);
     }
 }
 

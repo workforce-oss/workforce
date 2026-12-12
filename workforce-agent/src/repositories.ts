@@ -2,7 +2,6 @@ import { execFile } from "child_process";
 import { realpath } from "fs/promises";
 import { promisify } from "util";
 import { CodingAgentRepository } from "workforce-core/model";
-import { BuildProfile } from "./build.js";
 
 const execute = promisify(execFile);
 const MAX_URL_LENGTH = 2048;
@@ -17,7 +16,6 @@ const schemes = ["https:", "http:", "ssh:", "git:"];
  */
 export interface RepositoryCheckout {
     path: string;
-    buildProfiles?: Record<string, BuildProfile>;
 }
 
 /**
@@ -118,11 +116,10 @@ export class Repositories {
         return identified;
     }
 
-    // What the machine tells Workforce: names and build profile names, never paths.
+    // What the machine tells Workforce: names, never paths.
     static report(checkouts: IdentifiedCheckout[]): CodingAgentRepository[] {
         return checkouts.map((checkout) => ({
             repository: checkout.repository,
-            buildProfiles: Object.keys(checkout.buildProfiles ?? {}),
         }));
     }
 }

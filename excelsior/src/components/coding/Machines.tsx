@@ -16,6 +16,7 @@ const codingSelector = (state: CodingState) => {
         loadAgents: state.loadAgents,
         pairAgent: state.pairAgent,
         revokeAgent: state.revokeAgent,
+        tagAgent: state.tagAgent,
     };
 };
 
@@ -109,12 +110,7 @@ const MachineRepositoriesComponent = (props: { agent: CodingAgent }) => {
             {repositories.length ? (
                 <ul className="grid gap-1">
                     {repositories.map((repository) => (
-                        <li key={repository.repository} className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="font-mono text-sm">{repository.repository}</span>
-                            {repository.buildProfiles.length > 0 && (
-                                <span className={mutedClass + " text-xs"}>build profiles: {repository.buildProfiles.join(", ")}</span>
-                            )}
-                        </li>
+                        <li key={repository.repository} className="font-mono text-sm">{repository.repository}</li>
                     ))}
                 </ul>
             ) : (
@@ -122,6 +118,45 @@ const MachineRepositoriesComponent = (props: { agent: CodingAgent }) => {
             )}
             <p>To add a checkout, or clone a repository, run this on the machine:</p>
             <CopyableComponent label="add repository command" text="workforce-agent repo add <directory or URL>" />
+        </section>
+    );
+};
+
+/**
+ * The machine's tags. A repository's check jobs run only on machines that have all of the job's tags.
+ */
+const MachineTagsComponent = (props: { agent: CodingAgent, onSave: (tags: string[]) => Promise<void> }) => {
+    const saved = (props.agent.tags ?? []).join(", ");
+    const [text, setText] = useState(saved);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    useEffect(() => {
+        setText(saved);
+    }, [saved]);
+    const submit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            await props.onSave(text.split(",").map((tag) => tag.trim()).filter((tag) => tag));
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <section className={panelClass + " max-w-3xl space-y-3"}>
+            <h2 className={panelTitleClass}>Tags</h2>
+            <form className="grid max-w-md justify-items-start gap-3" onSubmit={submit}>
+                <label className="grid w-full gap-1 text-sm font-medium">
+                    <span>Tags <span className="font-normal text-text-400">(comma-separated)</span></span>
+                    <input value={text} placeholder="macos, personal-engine" onChange={(e) => setText(e.target.value)} className={inputClass} />
+                    <span className={mutedClass + " font-normal"}>A job in a repository's .workforce/ci.yaml runs only on a machine that has all of the job's tags. A job without tags runs on any machine with the repository.</span>
+                </label>
+                {error && <p role="alert" className={alertClass}>{error}</p>}
+                <button className={buttonClass + " text-sm"} disabled={busy || text === saved}>Save tags</button>
+            </form>
         </section>
     );
 };
@@ -165,7 +200,7 @@ const PairMachineComponent = (props: { busy: boolean, onPair: (name: string) => 
  */
 export const MachinesComponent = (props: { orgId: string }) => {
     const { orgId } = props;
-    const { agents, agentsLoaded, loadAgents, pairAgent, revokeAgent } = codingStore(codingSelector, shallow);
+    const { agents, agentsLoaded, loadAgents, pairAgent, revokeAgent, tagAgent } = codingStore(codingSelector, shallow);
     const query = new URLSearchParams(window.location.search);
     const channelId = query.get("orgId") === orgId ? query.get("channelId") : null;
     const flowId = query.get("flowId") ?? undefined;
@@ -303,7 +338,14 @@ export const MachinesComponent = (props: { orgId: string }) => {
                                 name={agent.name}
                             />
                         ) : <MachineSetupComponent agent={agent} pairing={pairing} onRefresh={refreshAgents} />}
-                        {(agent.status === "online" || agent.status === "offline") && <MachineRepositoriesComponent agent={agent} />}
+                        {(agent.status === "online" || agent.status === "offline") && (
+                            <>
+                                <MachineRepositoriesComponent agent={agent} />
+                                <MachineTagsComponent key={agent.id} agent={agent} onSave={async (tags) => {
+                                    await tagAgent(orgId, agent.id, tags);
+                                }} />
+                            </>
+                        )}
                         <button className={buttonClass + " text-sm text-danger-100"} disabled={busy} onClick={revoke}>
                             Revoke registration
                         </button>

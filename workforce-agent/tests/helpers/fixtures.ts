@@ -1,5 +1,5 @@
 import { execFileSync } from "child_process";
-import { mkdtemp, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { delimiter, join } from "path";
 import { CodingProvider } from "workforce-core/model";
@@ -45,6 +45,43 @@ if (process.argv.includes("exec")) {
             await rm(dir, { recursive: true, force: true });
         },
     };
+}
+
+/**
+ * Jobs for .workforce/ci.yaml that tests run: pass prints the run's details,
+ * fail stops at its first failing command, loud prints a lot and slow waits.
+ */
+export const testCiYaml = `jobs:
+  pass:
+    on: [pull_request]
+    env:
+      GREETING: hi
+    run: |
+      node -e "console.log(process.env.WORKFORCE_COMMIT, process.env.WORKFORCE_BRANCH, process.env.WORKFORCE_EVENT, process.env.GREETING, require('path').basename(process.cwd()))"
+  fail:
+    on: [pull_request]
+    run: |
+      echo 'tests failed'
+      sh -c 'exit 3'
+      echo 'not reached'
+  loud:
+    on: [pull_request]
+    run: |
+      node -e "for (let i = 0; i < 20000; i++) console.log('line ' + i)"
+  slow:
+    on: [pull_request]
+    run: |
+      node -e "setTimeout(() => undefined, 30000)"
+`;
+
+/**
+ * Commits a .workforce/ci.yaml to a checkout's current branch.
+ */
+export async function commitCi(checkout: { workspace: string; git: (...args: string[]) => string }, text = testCiYaml): Promise<void> {
+    await mkdir(join(checkout.workspace, ".workforce"), { recursive: true });
+    await writeFile(join(checkout.workspace, ".workforce", "ci.yaml"), text);
+    checkout.git("add", ".workforce/ci.yaml");
+    checkout.git("commit", "-qm", "Add ci.yaml");
 }
 
 /**

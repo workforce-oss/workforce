@@ -114,8 +114,8 @@ test("the author can't review, and conflicts block merging", async () => {
 
 test("shows the checks of the pull request's current version", async () => {
     api.listCheckRuns.mockResolvedValue([
-        { id: "c1", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "passed", timeoutMinutes: 30, exitCode: 0 },
-        { id: "c0", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "older", pullRequestNumber: 1, status: "failed", timeoutMinutes: 30, exitCode: 1 },
+        { id: "c1", orgId: "org", repositoryId: "r1", job: "build", tags: [], trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "passed", timeoutMinutes: 30, exitCode: 0 },
+        { id: "c0", orgId: "org", repositoryId: "r1", job: "build", tags: [], trigger: "pull_request", branch: "feature", commit: "older", pullRequestNumber: 1, status: "failed", timeoutMinutes: 30, exitCode: 1 },
     ]);
     await render({ number: 1 });
     expect(api.listCheckRuns).toHaveBeenCalledWith("r1", { pullRequest: 1 }, { orgId: "org" });
@@ -124,7 +124,7 @@ test("shows the checks of the pull request's current version", async () => {
 });
 
 test("waits for required checks to merge, and refreshes the pull request with its checks", async () => {
-    const run = { id: "c1", orgId: "org", repositoryId: "r1", job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "running", timeoutMinutes: 30 };
+    const run = { id: "c1", orgId: "org", repositoryId: "r1", job: "build", tags: [], trigger: "pull_request", branch: "feature", commit: "abc", pullRequestNumber: 1, status: "running", timeoutMinutes: 30 };
     api.listCheckRuns.mockResolvedValue([run]);
     pullRequest = { ...pullRequest, mergeability: { mergeable: false, reason: "Required checks haven't passed: build is running", requiredChecks: [{ job: "build", status: "running", checkRunId: "c1" }] } };
     await render({ number: 1 });

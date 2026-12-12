@@ -200,13 +200,13 @@ describe("Workforce repository resources", function () {
 
     it("makes a version when a required check fails, and shows the worker why", async () => {
         const author = { name: "Test", email: "test@example.invalid" };
-        await GitStorage.commitFile(repository, { branch: "main", path: ".workforce/ci.yaml", content: "jobs:\n  build:\n    on: [pull_request]\n    profile: app\n    required: true\n", message: "ci", author });
+        await GitStorage.commitFile(repository, { branch: "main", path: ".workforce/ci.yaml", content: "jobs:\n  build:\n    on: [pull_request]\n    run: npm test\n    required: true\n", message: "ci", author });
         const { after: source } = await GitStorage.commitFile(repository, { branch: "feature", path: "feature.txt", content: "feature\n", message: "feature", author });
         const resource = pullRequestResource();
         const versions = versionsOf(resource);
         const opened = await PullRequestManager.open(repository, { title: "Add feature", sourceBranch: "feature", targetBranch: "main" }, { userId });
         await until(() => versions.length === 1);
-        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: source, pullRequestId: opened.id, status: "failed", exitCode: 2, timeoutMinutes: 30, output: `src/a.ts(1,1): error TS2322\n${"warn - later packages kept building\n".repeat(500)}`, finishedAt: new Date() });
+        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", tags: JSON.stringify([]), trigger: "pull_request", branch: "feature", commit: source, pullRequestId: opened.id, status: "failed", exitCode: 2, timeoutMinutes: 30, output: `src/a.ts(1,1): error TS2322\n${"warn - later packages kept building\n".repeat(500)}`, finishedAt: new Date() });
         (await GitBroker.pullRequests()).next({ type: "check_failed", orgId, repositoryId: repository.id, pullRequestId: opened.id, number: opened.number, checkRunId: run.id, ownerId: userId, timestamp: Date.now() });
         await until(() => versions.length === 2);
         expect(versions[1].metadata).to.deep.include({ pullRequestId: opened.number, event: "check_failed", users: [userId] });

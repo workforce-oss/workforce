@@ -128,11 +128,11 @@ describe("Coding tool", () => {
     });
 
     it("pushes the task's branch, then adds to it", async () => {
-        const coding = tool({ build_profile: "test" });
+        const coding = tool({ build_job: "build" });
         await coding.initSession(taskExecutionId, workerId);
         const first = await coding.execute(request(coding, "commit_and_push", { branch_name: "Fix login timeout", message: "Fix the login timeout" }));
         expect(first.success).to.equal(true);
-        expect(commands[1]).to.deep.include({ type: "workspace-push", branch: "Fix-login-timeout", existing: false, message: "Fix the login timeout", buildProfile: "test" });
+        expect(commands[1]).to.deep.include({ type: "workspace-push", branch: "Fix-login-timeout", existing: false, message: "Fix the login timeout", buildJob: "build" });
         expect(first.machine_message).to.contain(`Pushed commit ${commit} to branch Fix-login-timeout of github.com/Acme/app`);
         expect(first.machine_message).to.contain("https://github.com/Acme/app/tree/Fix-login-timeout");
 

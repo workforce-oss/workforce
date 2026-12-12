@@ -32,7 +32,7 @@ describe("Git check run API", () => {
         orgId,
         repositoryId: repository.id,
         job: "build",
-        profile: "app",
+        tags: JSON.stringify([]),
         trigger: "push",
         branch: "main",
         commit,

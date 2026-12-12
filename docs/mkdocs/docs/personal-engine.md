@@ -57,11 +57,7 @@ workforce-agent repo add <workforce repository clone URL>
 workforce-agent service install
 ```
 
-`repo add` clones the repository into `~/.workforce-agent/repositories`, signing in with the machine's own registration. The flow's coding tool runs the build profile `workforce` before each push. Add it to that checkout in `~/.workforce-agent/config.json`:
-
-```json
-"buildProfiles": { "workforce": { "command": ["sh", "-c", "yarn install --frozen-lockfile --prefer-offline && npm run build"] } }
-```
+`repo add` clones the repository into `~/.workforce-agent/repositories`, signing in with the machine's own registration. Before each push, the flow's coding tool runs the `build` job of the repository's `.workforce/ci.yaml` in the task's worktree. The job's script lives in the repository, so the machine needs nothing more.
 
 Restart the engine once after registering your first machine: the **Development coordinator** then runs on it. To use another machine, choose it on Excelsior's **Workers** page.
 
@@ -76,13 +72,9 @@ Git asks for a password: create a personal access token on the **Repositories** 
 
 ## Deploy merged work
 
-The repository's `.workforce/ci.yaml` builds each pull request into `v2` with the `workforce` profile, and a pull request merges only once that build has passed on its latest commit. It also deploys `v2` to the engine with the `deploy-personal` profile whenever it changes ([native CI](https://github.com/workforce-oss/workforce/blob/v2/docs/NATIVE_CI.md)). The engine must run as a service. Add the profile to the `workforce` checkout in `~/.workforce-agent/config.json`:
+The repository's `.workforce/ci.yaml` builds each pull request into `v2`, and a pull request merges only once that build has passed on its latest commit. Its `deploy` job deploys `v2` to the engine whenever it changes ([native CI](https://github.com/workforce-oss/workforce/blob/v2/docs/NATIVE_CI.md)). The engine must run as a service. The job runs only on a machine tagged `personal-engine`, so it can't run anywhere else: on Excelsior's **Machines** page, give the machine that runs the engine that tag.
 
-```json
-"deploy-personal": { "command": ["node", "workforce-server/scripts/deploy-personal.mjs"] }
-```
-
-A merge then builds the new `v2` into a release on your machine, backs up the database to `~/.workforce/personal/backups`, switches the engine to the release and restarts it. If the engine isn't healthy within 90 seconds, the deploy switches back to the previous release and fails. The pull request page shows each check with its output, and the repository page shows the latest deploys. The three newest releases are kept. A release that changes existing database tables still needs a migration by hand: the engine only adds tables.
+A merge then builds the new `v2` into a release on your machine, backs up the database to `~/.workforce/personal/backups`, switches the engine to the release and restarts it. If the engine isn't healthy within 90 seconds, the deploy switches back to the previous release and fails. The pull request page shows each check with its output, and the repository page shows the latest deploys. The three newest releases are kept. A release that changes existing database tables upgrades them when the engine starts, after the backup.
 
 ## Use an existing engine
 

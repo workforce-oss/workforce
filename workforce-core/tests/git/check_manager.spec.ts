@@ -24,15 +24,16 @@ import { createBasicWorker, createOrg, createUser, newDb } from "../helpers/db.j
 const ci = `jobs:
   build:
     on: [pull_request]
-    profile: app
+    run: npm test
   deploy:
     on:
       push: [main]
-    profile: release
+    tags: [release]
+    run: ./deploy.sh
     timeout_minutes: 10
 `;
 // The same jobs, with build required before a pull request merges.
-const requiredCi = ci.replace("    profile: app\n", "    profile: app\n    required: true\n");
+const requiredCi = ci.replace("    run: npm test\n", "    run: npm test\n    required: true\n");
 const author = { name: "Test", email: "test@example.invalid" };
 
 describe("Check runs", function () {
@@ -56,8 +57,8 @@ describe("Check runs", function () {
     };
     const push = (branch: string, after: string) => CheckManager.handlePush({ orgId, repositoryId: repository.id, updates: [{ ref: `refs/heads/${branch}`, after }], timestamp: Date.now() });
     const report = (event: CodingAgentCheckEvent, agent = machine) => CheckManager.handleCheckEvent({ ...event, agentId: agent.id });
-    const online = (name: string, profiles: string[], owner = userId) => CodingAgentDb.create({ orgId, userId: owner, name, secretDigest: randomUUID(), connectionId: randomUUID(), lastSeenAt: new Date() }).then(async (agent) => {
-        await CodingAgentRepositoryDb.create({ agentId: agent.id, repository: repositoryName, buildProfiles: JSON.stringify(profiles) });
+    const online = (name: string, tags: string[], owner = userId) => CodingAgentDb.create({ orgId, userId: owner, name, secretDigest: randomUUID(), connectionId: randomUUID(), lastSeenAt: new Date(), tags: JSON.stringify(tags) }).then(async (agent) => {
+        await CodingAgentRepositoryDb.create({ agentId: agent.id, repository: repositoryName });
         return agent;
     });
     const runs = () => GitCheckRunDb.findAll({ order: [["createdAt", "ASC"]] });
@@ -77,7 +78,7 @@ describe("Check runs", function () {
         repository = await GitRepositoryDb.create({ orgId, name: `app-${randomUUID().slice(0, 8)}`, defaultBranch: "main" });
         await GitStorage.create(repository);
         repositoryName = CodingAgentHelper.normalizeRepository(repository.toModel().cloneUrl)!;
-        machine = await online("Laptop", ["app", "release"]);
+        machine = await online("Laptop", ["release", "macos"]);
         commands = [];
         events = [];
         subscriptions.push((await CodingAgentBroker.checkCommands("in-memory")).subscribe((command) => commands.push(command)));
@@ -100,12 +101,12 @@ describe("Check runs", function () {
         await sequelize.close();
     });
 
-    it("runs a branch's push jobs on a machine with the repository and the job's profile", async () => {
+    it("runs a branch's push jobs on a machine with the repository and the job's tags", async () => {
         const commit = await commitFile("main", ".workforce/ci.yaml", ci);
         await push("main", commit);
         const [run] = await runs();
-        expect(run.toModel()).to.deep.include({ job: "deploy", profile: "release", trigger: "push", branch: "main", commit, status: "queued", agentId: machine.id, timeoutMinutes: 10 });
-        expect(commands).to.deep.equal([{ type: "check-run", agentId: machine.id, checkRunId: run.id, repository: repositoryName, branch: "main", commit, trigger: "push", profile: "release", timeoutMs: 600_000 }]);
+        expect(run.toModel()).to.deep.include({ job: "deploy", tags: ["release"], trigger: "push", branch: "main", commit, status: "queued", agentId: machine.id, timeoutMinutes: 10 });
+        expect(commands).to.deep.equal([{ type: "check-run", agentId: machine.id, checkRunId: run.id, repository: repositoryName, branch: "main", commit, trigger: "push", job: "deploy", timeoutMs: 600_000 }]);
         expect(events.map((event) => event.type)).to.deep.equal(["queued"]);
     });
 
@@ -120,7 +121,7 @@ describe("Check runs", function () {
         const twoJobs = `${ci}  smoke:
     on:
       push: [main]
-    profile: release
+    run: ./smoke.sh
 `;
         await push("main", await commitFile("main", ".workforce/ci.yaml", twoJobs));
         const [run, waiting] = await runs();
@@ -145,8 +146,8 @@ describe("Check runs", function () {
         await report({ type: "check-finished", checkRunId: run.id, exitCode: 2, output: "boom" });
         expect((await run.reload()).toModel()).to.deep.include({ status: "failed", exitCode: 2 });
         const again = await CheckManager.rerun(await run.reload());
-        await report({ type: "check-finished", checkRunId: again.id, output: "", error: "This machine has no build profile named release." });
-        expect((await again.reload()).toModel()).to.deep.include({ status: "error", error: "This machine has no build profile named release." });
+        await report({ type: "check-finished", checkRunId: again.id, output: "", error: "The worktree's .workforce/ci.yaml has no job deploy." });
+        expect((await again.reload()).toModel()).to.deep.include({ status: "error", error: "The worktree's .workforce/ci.yaml has no job deploy." });
     });
 
     it("ignores reports about another machine's run", async () => {
@@ -178,7 +179,7 @@ describe("Check runs", function () {
         const pullRequest = await PullRequestManager.open(repository, { title: "Greet", sourceBranch: "feature", targetBranch: "main" }, { userId });
         await CheckManager.handlePullRequest({ type: "opened", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
         const [run] = await runs();
-        expect(run.toModel()).to.deep.include({ job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: source, pullRequestId: pullRequest.id, agentId: machine.id });
+        expect(run.toModel()).to.deep.include({ job: "build", tags: [], trigger: "pull_request", branch: "feature", commit: source, pullRequestId: pullRequest.id, agentId: machine.id });
         await CheckManager.handlePullRequest({ type: "closed", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
         expect((await run.reload()).status).to.equal("cancelled");
         expect(await GitPullRequestDb.count()).to.equal(1);
@@ -211,7 +212,7 @@ describe("Check runs", function () {
     it("tells the pull request's flows when a required check fails on its current commit", async () => {
         const seen: GitPullRequestEvent[] = [];
         subscriptions.push((await GitBroker.pullRequests("in-memory")).subscribe((event) => seen.push(event)));
-        await commitFile("main", ".workforce/ci.yaml", `${requiredCi}  lint:\n    on: [pull_request]\n    profile: app\n`);
+        await commitFile("main", ".workforce/ci.yaml", `${requiredCi}  lint:\n    on: [pull_request]\n    run: npm run lint\n`);
         await commitFile("feature", "greeting.txt", "hi\n");
         const pullRequest = await PullRequestManager.open(repository, { title: "Greet", sourceBranch: "feature", targetBranch: "main" }, { userId });
         await CheckManager.handlePullRequest({ type: "opened", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
@@ -244,7 +245,7 @@ describe("Check runs", function () {
     });
 
     it("reports a ci.yaml it can't use as an errored run", async () => {
-        const commit = await commitFile("main", ".workforce/ci.yaml", "jobs:\n  build:\n    on: [push]\n    profile: app\n");
+        const commit = await commitFile("main", ".workforce/ci.yaml", "jobs:\n  build:\n    on: [push]\n    run: make\n");
         await push("main", commit);
         const [run] = await runs();
         expect(run.toModel()).to.deep.include({ job: "ci.yaml", status: "error", commit });
@@ -252,12 +253,15 @@ describe("Check runs", function () {
         expect(commands).to.have.length(0);
     });
 
-    it("keeps a run queued until a machine with the profile reports its repositories", async () => {
+    it("keeps a run queued until a machine with the repository and the job's tags reports", async () => {
         await machine.destroy();
         await push("main", await commitFile("main", ".workforce/ci.yaml", ci));
         const [run] = await runs();
         expect(run.agentId ?? undefined).to.equal(undefined);
         expect(commands).to.have.length(0);
+        const untagged = await online("Server", ["linux"]);
+        await report({ type: "checks-held", checkRunIds: [] }, untagged);
+        expect((await run.reload()).agentId ?? undefined).to.equal(undefined);
         const later = await online("Desktop", ["release"]);
         await report({ type: "checks-held", checkRunIds: [] }, later);
         expect((await run.reload()).agentId).to.equal(later.id);
@@ -277,14 +281,14 @@ describe("Check runs", function () {
     it("hands back runs a reconnecting machine doesn't hold, and stops those it holds that ended", async () => {
         await push("main", await commitFile("main", ".workforce/ci.yaml", ci));
         const [given] = await runs();
-        const running = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "other", profile: "release", trigger: "push", branch: "main", commit: given.commit, status: "running", timeoutMinutes: 10, agentId: machine.id, startedAt: new Date() });
+        const running = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "other", tags: JSON.stringify([]), trigger: "push", branch: "main", commit: given.commit, status: "running", timeoutMinutes: 10, agentId: machine.id, startedAt: new Date() });
         const ended = randomUUID();
         commands = [];
         await report({ type: "checks-held", checkRunIds: [ended] });
         expect((await running.reload()).toModel()).to.deep.include({ status: "error", error: "The machine stopped before the run finished." });
         expect(commands).to.deep.include({ type: "check-cancel", agentId: machine.id, checkRunId: ended });
         // The run it never started is given out again, to the same machine since it's free.
-        expect(commands).to.deep.include({ type: "check-run", agentId: machine.id, checkRunId: given.id, repository: repositoryName, branch: "main", commit: given.commit, trigger: "push", profile: "release", timeoutMs: 600_000 });
+        expect(commands).to.deep.include({ type: "check-run", agentId: machine.id, checkRunId: given.id, repository: repositoryName, branch: "main", commit: given.commit, trigger: "push", job: "deploy", timeoutMs: 600_000 });
     });
     it("has the relay publish a machine's well-formed check reports, and refuse malformed ones", async () => {
         const published: CodingAgentCheckEventEnvelope[] = [];

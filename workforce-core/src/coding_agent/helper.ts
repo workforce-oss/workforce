@@ -4,7 +4,6 @@ import { CodingAgentCheckEvent, CodingAgentRepository, CodingAgentSessionEvent, 
 
 const MAX_REPOSITORY_URL_LENGTH = 2048;
 const MAX_REPOSITORIES = 100;
-const MAX_BUILD_PROFILES = 50;
 const repositorySegment = /^[A-Za-z0-9._~-]+$/;
 const repositoryHost = /^[A-Za-z0-9.-]+$/;
 // git@host:owner/repo, without a scheme.
@@ -184,17 +183,13 @@ export class CodingAgentHelper {
             if (!item || typeof item !== "object") {
                 return undefined;
             }
-            const { repository, buildProfiles } = item;
+            // Older machines also send their build profiles' names, which are no longer used.
+            const { repository } = item;
             if (typeof repository !== "string" || this.normalizeRepository(repository) !== repository || repositories.some((other) => other.repository === repository)) {
-                return undefined;
-            }
-            if (!Array.isArray(buildProfiles) || buildProfiles.length > MAX_BUILD_PROFILES ||
-                buildProfiles.some((profile) => typeof profile !== "string" || !profile || profile.length > 128)) {
                 return undefined;
             }
             repositories.push({
                 repository,
-                buildProfiles: buildProfiles as string[],
             });
         }
         return repositories;

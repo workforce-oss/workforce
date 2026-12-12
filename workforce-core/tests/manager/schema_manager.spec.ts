@@ -34,6 +34,26 @@ describe("SchemaManager", () => {
         expect(await sequelize.getQueryInterface().showAllTables()).to.not.include("skills");
     });
 
+    it("gives machines and check runs tags in place of build profiles", async () => {
+        await sequelize.query(`CREATE TABLE "coding_agents" ("id" TEXT PRIMARY KEY, "name" TEXT)`);
+        await sequelize.query(`CREATE TABLE "coding_agent_repositories" ("id" TEXT PRIMARY KEY, "repository" TEXT, "buildProfiles" JSON NOT NULL)`);
+        await sequelize.query(`CREATE TABLE "git_check_runs" ("id" TEXT PRIMARY KEY, "job" TEXT, "profile" TEXT)`);
+        await sequelize.query(`INSERT INTO "coding_agents" VALUES ('m', 'Laptop')`);
+        await sequelize.query(`INSERT INTO "coding_agent_repositories" VALUES ('r', 'github.com/acme/app', '["test"]')`);
+        await sequelize.query(`INSERT INTO "git_check_runs" VALUES ('job', 'build', 'app'), ('broken', 'ci.yaml', NULL)`);
+
+        await SchemaManager.upgrade(sequelize);
+        await SchemaManager.upgrade(sequelize);
+
+        const [agents] = await sequelize.query(`SELECT * FROM "coding_agents"`);
+        const [repositories] = await sequelize.query(`SELECT * FROM "coding_agent_repositories"`);
+        const [runs] = await sequelize.query(`SELECT * FROM "git_check_runs" ORDER BY "id"`);
+        expect(agents).to.deep.equal([{ id: "m", name: "Laptop", tags: null }]);
+        expect(repositories).to.deep.equal([{ id: "r", repository: "github.com/acme/app" }]);
+        // A run of a job can run again; the run that reported a broken ci.yaml can't.
+        expect(runs).to.deep.equal([{ id: "broken", job: "ci.yaml", tags: null }, { id: "job", job: "build", tags: "[]" }]);
+    });
+
     it("leaves a new database alone", async () => {
         await SchemaManager.upgrade(sequelize);
         expect(await sequelize.getQueryInterface().showAllTables()).to.deep.equal([]);

@@ -8,6 +8,7 @@ import { CodingAgentHelper } from "../coding_agent/helper.js";
 import { CodingAgentCheckEventEnvelope } from "../coding_agent/model.js";
 import { Logger } from "../logging/logger.js";
 import { WorkerDb } from "../objects/worker/db.js";
+import { jsonStringify } from "../util/json.js";
 import { isUuid } from "../util/util.js";
 import { GitAuthorizationHelper } from "./authorization_helper.js";
 import { GitBroker } from "./broker.js";
@@ -31,8 +32,8 @@ const CONFIG_JOB = "ci.yaml";
 /**
  * A repository's check runs. Pushes and pull requests start the jobs its
  * .workforce/ci.yaml names; each run goes to a connected machine of the
- * organization that has the repository and the job's build profile, one
- * run per machine at a time. Machines report through the relay. Runs in the
+ * organization that has the repository and all of the job's tags, one run
+ * per machine at a time. The machine reads the job's script from the commit. Machines report through the relay. Runs in the
  * Git component, which reads ci.yaml from the repository.
  */
 export class CheckManager {
@@ -159,7 +160,7 @@ export class CheckManager {
         if (text === undefined && !problem) {
             return [];
         }
-        let jobs: { name: string, profile?: string, timeoutMinutes: number }[] = [];
+        let jobs: { name: string, tags?: string[], timeoutMinutes: number }[] = [];
         if (text !== undefined) {
             try {
                 const parsed = GitCiConfig.parse(text);
@@ -201,7 +202,7 @@ export class CheckManager {
                 orgId: repository.orgId,
                 repositoryId: repository.id,
                 job: job.name,
-                profile: job.profile ?? null,
+                tags: problem ? null : jsonStringify(job.tags ?? []),
                 trigger: args.trigger,
                 branch: args.branch,
                 commit: args.commit,
@@ -275,7 +276,7 @@ export class CheckManager {
 
     // Runs a job again on the same commit, as a new run.
     static async rerun(run: GitCheckRunDb): Promise<GitCheckRunDb> {
-        if (!run.profile) {
+        if (!run.tags) {
             throw new CheckRunError(`Fix ${GitCiConfig.path} and push it again`);
         }
         if (run.status === "queued" || run.status === "running") {
@@ -285,7 +286,7 @@ export class CheckManager {
             orgId: run.orgId,
             repositoryId: run.repositoryId,
             job: run.job,
-            profile: run.profile,
+            tags: run.tags,
             trigger: run.trigger,
             branch: run.branch,
             commit: run.commit,
@@ -322,8 +323,8 @@ export class CheckManager {
 
     /**
      * Gives an organization's waiting runs, oldest first, to its connected
-     * machines that have the repository and the profile and aren't running
-     * a job. A machine's owner must be able to push to the repository.
+     * machines that have the repository and all of the job's tags and aren't
+     * running a job. A machine's owner must be able to push to the repository.
      */
     static async dispatch(orgId: string): Promise<void> {
         const waiting = await GitCheckRunDb.findAll({
@@ -371,8 +372,11 @@ export class CheckManager {
                 if (busy.has(agent.id)) {
                     continue;
                 }
-                const checkout = agent.repositories?.find((candidate) => candidate.repository === repository);
-                if (!checkout?.toModel().buildProfiles.includes(run.profile!)) {
+                if (!agent.repositories?.some((candidate) => candidate.repository === repository)) {
+                    continue;
+                }
+                const machineTags = agent.toModel().tags ?? [];
+                if (!(run.tagList() ?? []).every((tag) => machineTags.includes(tag))) {
                     continue;
                 }
                 if (!allowed.has(agent.id)) {
@@ -400,7 +404,7 @@ export class CheckManager {
                         branch: run.branch,
                         commit: run.commit,
                         trigger: run.trigger as GitCheckRunTrigger,
-                        profile: run.profile!,
+                        job: run.job,
                         timeoutMs: run.timeoutMinutes * 60_000,
                     });
                     this.logger.debug(`dispatch() checkRunId=${run.id} agentId=${agent.id}`);

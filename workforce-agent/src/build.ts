@@ -1,18 +1,12 @@
 import { spawn } from "child_process";
 import { once } from "events";
+import { readFile } from "fs/promises";
+import { join } from "path";
 import { createInterface } from "readline";
+import { GitCiConfig } from "workforce-core/ci";
+import { GitCiJob } from "workforce-core/model";
 
 const COMMAND_TIMEOUT_MS = 30 * 60_000;
-
-/**
- * A command a checkout runs before a task's changes are pushed, such as
- * ["npm", "run", "build"], with extra environment variables. Older
- * registrations may also carry fields that are no longer used.
- */
-export interface BuildProfile {
-    command: string[];
-    env?: Record<string, string>;
-}
 
 /**
  * A command that didn't succeed. exitCode is set when it exited on its own;
@@ -25,6 +19,28 @@ export class BuildError extends Error {
 }
 
 export class Build {
+    /**
+     * A job of the worktree's .workforce/ci.yaml, as the worktree has it, so
+     * the script always comes from the commit being built, never from
+     * Workforce.
+     */
+    static async job(worktree: string, name: string): Promise<GitCiJob> {
+        const text = await readFile(join(worktree, GitCiConfig.path), "utf8").catch(() => undefined);
+        if (text === undefined) {
+            throw new Error(`The worktree has no ${GitCiConfig.path}.`);
+        }
+        const job = GitCiConfig.parse(text).find((candidate) => candidate.name === name);
+        if (!job) {
+            throw new Error(`The worktree's ${GitCiConfig.path} has no job ${name}.`);
+        }
+        return job;
+    }
+
+    // Runs a job's script with sh -e, so it stops at the first command that fails.
+    static script(job: GitCiJob): string[] {
+        return ["sh", "-e", "-c", job.run];
+    }
+
     /**
      * Runs a configured command without a shell. Cancelling or timing out
      * stops the whole process group, so an npm build also stops its compiler

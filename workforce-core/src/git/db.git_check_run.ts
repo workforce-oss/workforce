@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
-import { DATE, INTEGER, Optional, TEXT, UUID } from "sequelize";
+import { DATE, INTEGER, JSON, Optional, TEXT, UUID } from "sequelize";
 import { BelongsTo, Column, ForeignKey, Model, Table } from "sequelize-typescript";
 import { CodingAgentDb } from "../coding_agent/db.coding_agent.js";
 import { OrgDb } from "../identity/db.org.js";
+import { jsonParse, jsonStringify } from "../util/json.js";
 import { GitPullRequestDb } from "./db.git_pull_request.js";
 import { GitRepositoryDb } from "./db.git_repository.js";
 import { GitCheckRun, GitCheckRunStatus, GitCheckRunTrigger } from "./model.js";
@@ -12,7 +13,7 @@ interface GitCheckRunAttributes {
     orgId: string;
     repositoryId: string;
     job: string;
-    profile?: string | null;
+    tags?: string | null;
     trigger: string;
     branch: string;
     commit: string;
@@ -81,12 +82,12 @@ export class GitCheckRunDb extends Model<GitCheckRunAttributes, GitCheckRunCreat
     })
     declare job: string;
 
-    // Missing for the run that reports a ci.yaml Workforce couldn't read.
+    // The job's tags, as a list. Missing for the run that reports a ci.yaml Workforce couldn't read.
     @Column({
-        type: TEXT,
+        type: JSON,
         allowNull: true,
     })
-    declare profile?: string | null;
+    declare tags?: string | null;
 
     @Column({
         type: TEXT,
@@ -182,8 +183,9 @@ export class GitCheckRunDb extends Model<GitCheckRunAttributes, GitCheckRunCreat
             status: this.status as GitCheckRunStatus,
             timeoutMinutes: this.timeoutMinutes,
         };
-        if (this.profile) {
-            model.profile = this.profile;
+        const tags = this.tagList();
+        if (tags) {
+            model.tags = tags;
         }
         if (this.pullRequestId) {
             model.pullRequestId = this.pullRequestId;
@@ -215,11 +217,16 @@ export class GitCheckRunDb extends Model<GitCheckRunAttributes, GitCheckRunCreat
         return model;
     }
 
+    // The tags a machine needs to run it; undefined for a run of no job.
+    public tagList(): string[] | undefined {
+        return this.tags ? jsonParse<string[]>(this.tags) : undefined;
+    }
+
     public loadModel(model: GitCheckRun): GitCheckRunDb {
         this.orgId = model.orgId;
         this.repositoryId = model.repositoryId;
         this.job = model.job;
-        this.profile = model.profile ?? null;
+        this.tags = model.tags ? jsonStringify(model.tags) : null;
         this.trigger = model.trigger;
         this.branch = model.branch;
         this.commit = model.commit;

@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
-import { DATE, Optional, TEXT, UUID } from "sequelize";
+import { DATE, JSON, Optional, TEXT, UUID } from "sequelize";
 import { BelongsTo, Column, ForeignKey, HasMany, Model, Table } from "sequelize-typescript";
 import { OrgDb } from "../identity/db.org.js";
 import { UserDb } from "../identity/db.user.js";
+import { jsonParse } from "../util/json.js";
 import { CodingAgentRepositoryDb } from "./db.coding_agent_repository.js";
 import { CodingAgentHelper } from "./helper.js";
 import { CodingAgent, CodingAgentStatus, CodingProvider } from "./model.js";
@@ -19,6 +20,7 @@ interface CodingAgentAttributes {
     workspace?: string | null;
     provider?: string | null;
     flowId?: string | null;
+    tags?: string | null;
 }
 
 type CodingAgentCreationAttributes = Optional<CodingAgentAttributes, "id">
@@ -111,6 +113,13 @@ export class CodingAgentDb extends Model<CodingAgentAttributes, CodingAgentCreat
     })
     declare flowId?: string | null;
 
+    // Its owner's tags for it, as a list. Check jobs go to machines that have all of theirs.
+    @Column({
+        type: JSON,
+        allowNull: true,
+    })
+    declare tags?: string | null;
+
     // Loaded only when a query includes them.
     @HasMany(() => CodingAgentRepositoryDb, { foreignKey: "agentId", onDelete: "CASCADE", hooks: true })
     declare repositories?: CodingAgentRepositoryDb[];
@@ -142,6 +151,10 @@ export class CodingAgentDb extends Model<CodingAgentAttributes, CodingAgentCreat
         }
         if (this.lastSeenAt) {
             model.lastSeen = this.lastSeenAt.getTime();
+        }
+        const tags = this.tags ? jsonParse<string[]>(this.tags) : undefined;
+        if (tags?.length) {
+            model.tags = tags;
         }
         if (this.repositories) {
             model.repositories = this.repositories

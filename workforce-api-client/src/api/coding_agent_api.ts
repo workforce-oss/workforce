@@ -38,4 +38,20 @@ export class CodingAgentAPI extends OrgSubResourceAPI<CodingAgent, string> {
             },
         });
     }
+
+    /**
+     * Replaces a machine's tags. It runs only check jobs whose tags it all has.
+     */
+    public async setTags(id: string, tags: string[], options: OrgSubResourceCallOptions): Promise<CodingAgent> {
+        return await this.call<CodingAgent>({
+            method: "PUT",
+            subpath: `/${id}`,
+            body: {
+                tags,
+            },
+            options: {
+                rootResources: this.rootResources(options),
+            },
+        });
+    }
 }

@@ -9,7 +9,7 @@ import { setTimeout as delay } from "timers/promises";
 import { CodingAgentWorkspaceEvent } from "workforce-core/model";
 import { IdentifiedCheckout } from "../src/repositories.js";
 import { WorkspaceCommand, Worktrees } from "../src/worktrees.js";
-import { createCheckout } from "./helpers/fixtures.js";
+import { commitCi, createCheckout } from "./helpers/fixtures.js";
 
 const repository = "example.invalid/acme/app";
 
@@ -45,13 +45,11 @@ describe("Worktrees", function () {
         origin = join(dir, "origin.git");
         execFileSync("git", ["init", "-q", "--bare", origin]);
         checkout = await createCheckout();
+        await commitCi(checkout);
         checkout.git("remote", "add", "origin", origin);
         checkout.git("push", "-q", "origin", "v2");
         checkout.git("config", "user.name", "Local test");
-        checkouts = [{ path: checkout.workspace, repository, buildProfiles: {
-            pass: { command: ["node", "-e", "process.exit(0)"] },
-            fail: { command: ["node", "-e", "console.log('tests failed'); process.exit(3)"] },
-        } }];
+        checkouts = [{ path: checkout.workspace, repository }];
         events = [];
         worktrees = new Worktrees({ root: join(dir, "worktrees"), checkouts: () => checkouts, send: (event) => events.push(event), log: () => undefined });
     });
@@ -85,8 +83,8 @@ describe("Worktrees", function () {
         await open(id);
         const path = worktrees.path(id)!;
         await writeFile(join(path, "change.txt"), "one\n");
-        const pushed = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "First change", buildProfile: "pass" });
-        expect(pushed).to.include({ type: "workspace-pushed", branch: "fix", build: "node -e process.exit(0)" });
+        const pushed = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "First change", buildJob: "pass" });
+        expect(pushed).to.include({ type: "workspace-pushed", branch: "fix", build: "job pass" });
         expect(git(origin, "rev-parse", "fix")).to.equal((pushed as { commit: string }).commit);
         expect(git(origin, "log", "-1", "--format=%s", "fix")).to.equal("First change");
 
@@ -112,10 +110,10 @@ describe("Worktrees", function () {
         const nothing = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "Nothing" });
         expect((nothing as { message: string }).message).to.contain("nothing to push");
         await writeFile(join(worktrees.path(id)!, "change.txt"), "x\n");
-        const failed = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "Change", buildProfile: "fail" });
-        expect((failed as { message: string }).message).to.contain("The build failed").and.contain("tests failed");
-        const missing = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "Change", buildProfile: "missing" });
-        expect((missing as { message: string }).message).to.contain("no build profile named missing");
+        const failed = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "Change", buildJob: "fail" });
+        expect((failed as { message: string }).message).to.contain("The build failed (job fail, exit code 3)").and.contain("tests failed").and.not.contain("not reached");
+        const missing = await send({ type: "workspace-push", workspaceId: id, branch: "fix", existing: false, message: "Change", buildJob: "missing" });
+        expect((missing as { message: string }).message).to.contain("has no job missing");
         expect(git(origin, "branch", "--list", "fix")).to.equal("");
     });
 

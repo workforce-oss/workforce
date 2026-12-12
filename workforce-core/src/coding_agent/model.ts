@@ -25,16 +25,16 @@ export interface CodingAgent {
     flowId?: string;
     lastSeen?: number;
     repositories?: CodingAgentRepository[];
+    // Its owner's tags for it. It runs only check jobs whose tags it all has.
+    tags?: string[];
 }
 
 /*
  * A repository a machine has a checkout of, named host/owner/repo from the
- * checkout's origin, with the names of its build profiles. Machines report
- * names, never paths.
+ * checkout's origin. Machines report names, never paths.
  */
 export interface CodingAgentRepository {
     repository: string;
-    buildProfiles: string[];
 }
 
 // Returned once when a user starts pairing a machine.
@@ -157,7 +157,8 @@ export interface TaskWorkspace {
 export type CodingAgentWorkspaceCommand =
     | { type: "workspace-open"; agentId: string; workspaceId: string; requestId: string; repository: string; baseBranch: string }
     // branch: as Workforce chose it. existing: it's the workspace's own branch already, so push to it as it is.
-    | { type: "workspace-push"; agentId: string; workspaceId: string; requestId: string; branch: string; existing: boolean; message: string; buildProfile?: string }
+    // buildJob: a job of the worktree's .workforce/ci.yaml to run before pushing.
+    | { type: "workspace-push"; agentId: string; workspaceId: string; requestId: string; branch: string; existing: boolean; message: string; buildJob?: string }
     | { type: "workspace-checkout"; agentId: string; workspaceId: string; requestId: string; branch: string }
     | { type: "workspace-close"; agentId: string; workspaceId: string; requestId: string };
 
@@ -171,11 +172,12 @@ export type CodingAgentWorkspaceEvent =
 export type CodingAgentWorkspaceEventEnvelope = CodingAgentWorkspaceEvent & { agentId: string };
 
 /*
- * What Workforce asks a machine to do with a check run: run a repository's
- * job, a build profile, on a commit in a fresh worktree, or stop it.
+ * What Workforce asks a machine to do with a check run: run a job of a
+ * repository's .workforce/ci.yaml on a commit, in a fresh worktree, reading
+ * the job from that commit; or stop it.
  */
 export type CodingAgentCheckCommand =
-    | { type: "check-run"; agentId: string; checkRunId: string; repository: string; branch: string; commit: string; trigger: "push" | "pull_request"; profile: string; timeoutMs: number }
+    | { type: "check-run"; agentId: string; checkRunId: string; repository: string; branch: string; commit: string; trigger: "push" | "pull_request"; job: string; timeoutMs: number }
     | { type: "check-cancel"; agentId: string; checkRunId: string };
 
 /*

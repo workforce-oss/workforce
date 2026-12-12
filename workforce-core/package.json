@@ -24,6 +24,10 @@
         "default": "./dist/model.js"
       }
     },
+    "./ci": {
+      "types": "./dist/git/ci_config.d.ts",
+      "import": "./dist/git/ci_config.js"
+    },
     "./subscription": {
       "types": "./dist/objects/worker/impl/ai/subscription_cli.d.ts",
       "import": "./dist/objects/worker/impl/ai/subscription_cli.js"

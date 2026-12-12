@@ -19,7 +19,7 @@ export class WorkspaceManager {
     private static logger = Logger.getInstance("WorkspaceManager");
 
     // How long to wait for a machine's answer. An open is long enough to fetch and add a worktree (an offline
-    // machine gets it when it reconnects); a push may run a build profile.
+    // machine gets it when it reconnects); a push may run a build job first.
     static readonly waits = {
         open: 2 * 60_000,
         push: 35 * 60_000,
@@ -63,14 +63,14 @@ export class WorkspaceManager {
      * later pushes, or pushes after checking a branch out, go to the
      * workspace's branch.
      */
-    static async push(workspace: TaskWorkspaceDb, args: { branch: string, message: string, buildProfile?: string }): Promise<TaskWorkspaceDb> {
+    static async push(workspace: TaskWorkspaceDb, args: { branch: string, message: string, buildJob?: string }): Promise<TaskWorkspaceDb> {
         const branch = workspace.branch ?? this.branchName(args.branch, workspace.baseBranch);
         const answer = await this.requireAnswer(workspace, {
             type: "workspace-push",
             branch,
             existing: !!workspace.branch,
             message: args.message,
-            ...(args.buildProfile ? { buildProfile: args.buildProfile } : {}),
+            ...(args.buildJob ? { buildJob: args.buildJob } : {}),
         }, this.waits.push);
         if (answer.type === "workspace-failed") {
             throw new Error(answer.message);

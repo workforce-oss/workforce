@@ -8,6 +8,7 @@ export type CodingState = {
     loadAgents: (orgId: string) => Promise<CodingAgent[]>;
     pairAgent: (orgId: string, name: string) => Promise<CodingAgentPairing>;
     revokeAgent: (orgId: string, agentId: string) => Promise<void>;
+    tagAgent: (orgId: string, agentId: string, tags: string[]) => Promise<CodingAgent>;
 };
 
 export const codingStore = create<CodingState>()((set, get) => ({
@@ -29,5 +30,12 @@ export const codingStore = create<CodingState>()((set, get) => ({
     revokeAgent: async (orgId: string, agentId: string) => {
         await WorkforceAPIClient.CodingAgentAPI.delete(agentId, { orgId });
         await get().loadAgents(orgId);
+    },
+    tagAgent: async (orgId: string, agentId: string, tags: string[]) => {
+        const tagged = await WorkforceAPIClient.CodingAgentAPI.setTags(agentId, tags, { orgId });
+        set({
+            agents: get().agents.map((agent) => agent.id === tagged.id ? { ...agent, tags: tagged.tags } : agent),
+        });
+        return tagged;
     },
 }));

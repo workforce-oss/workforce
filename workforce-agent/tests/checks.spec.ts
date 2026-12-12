@@ -9,7 +9,7 @@ import { setTimeout as delay } from "timers/promises";
 import { CodingAgentCheckEvent } from "workforce-core/model";
 import { CheckCommand, Checks } from "../src/checks.js";
 import { IdentifiedCheckout } from "../src/repositories.js";
-import { createCheckout } from "./helpers/fixtures.js";
+import { commitCi, createCheckout } from "./helpers/fixtures.js";
 
 const repository = "example.invalid/acme/app";
 
@@ -27,9 +27,9 @@ describe("Checks", function () {
     let checks: Checks;
 
     const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
-    const run = (profile: string, fields: Record<string, unknown> = {}): string => {
+    const run = (job: string, fields: Record<string, unknown> = {}): string => {
         const checkRunId = randomUUID();
-        checks.handle({ type: "check-run", checkRunId, repository, branch: "v2", commit, trigger: "push", profile, timeoutMs: 60_000, ...fields } as CheckCommand);
+        checks.handle({ type: "check-run", checkRunId, repository, branch: "v2", commit, trigger: "push", job, timeoutMs: 60_000, ...fields } as CheckCommand);
         return checkRunId;
     };
     // Waits for a run's result.
@@ -49,15 +49,11 @@ describe("Checks", function () {
         origin = join(dir, "origin.git");
         execFileSync("git", ["init", "-q", "--bare", origin]);
         checkout = await createCheckout();
+        await commitCi(checkout);
         checkout.git("remote", "add", "origin", origin);
         checkout.git("push", "-q", "origin", "v2");
         commit = git(origin, "rev-parse", "v2");
-        checkouts = [{ path: checkout.workspace, repository, buildProfiles: {
-            pass: { command: ["node", "-e", "console.log(process.env.WORKFORCE_COMMIT, process.env.WORKFORCE_BRANCH, process.env.WORKFORCE_EVENT, process.env.GREETING, require('path').basename(process.cwd()))"], env: { GREETING: "hi" } },
-            fail: { command: ["node", "-e", "console.log('tests failed'); process.exit(3)"] },
-            loud: { command: ["node", "-e", "for (let i = 0; i < 20000; i++) console.log('line ' + i)"] },
-            slow: { command: ["node", "-e", "setTimeout(() => undefined, 30000)"] },
-        } }];
+        checkouts = [{ path: checkout.workspace, repository }];
         events = [];
         checks = new Checks({ root: join(dir, "checks"), checkouts: () => checkouts, send: (event) => events.push(event), log: () => undefined });
     });
@@ -67,7 +63,7 @@ describe("Checks", function () {
         await rm(dir, { recursive: true, force: true });
     });
 
-    it("runs a profile on the commit in its own worktree, with the run's details, and removes the worktree", async () => {
+    it("runs the commit's job in its own worktree, with the run's details, and removes the worktree", async () => {
         const id = run("pass");
         const result = await finished(id);
         expect(events[0]).to.deep.equal({ type: "check-started", checkRunId: id });
@@ -79,7 +75,7 @@ describe("Checks", function () {
         expect(checks.held()).to.deep.equal([]);
     });
 
-    it("reports the exit code of a command that fails", async () => {
+    it("stops a job at its first failing command and reports its exit code", async () => {
         const result = await finished(run("fail"));
         expect(result).to.deep.include({ exitCode: 3, output: "tests failed" });
     });
@@ -99,7 +95,7 @@ describe("Checks", function () {
     });
 
     it("says why a run couldn't run", async () => {
-        expect((await finished(run("missing"))).error).to.equal(`This machine's checkout of ${repository} has no build profile named missing.`);
+        expect((await finished(run("missing"))).error).to.equal("The worktree's .workforce/ci.yaml has no job missing.");
         expect((await finished(run("pass", { repository: "example.invalid/acme/other" }))).error).to.equal("This machine has no checkout of example.invalid/acme/other.");
         expect((await finished(run("pass", { commit: "f".repeat(40) }))).error).to.contain("Couldn't fetch");
         expect((await finished(run("slow", { timeoutMs: 200 }))).error).to.contain("ran longer than");
@@ -126,7 +122,7 @@ describe("Checks", function () {
 
     it("takes a run once", async () => {
         const id = run("pass");
-        checks.handle({ type: "check-run", checkRunId: id, repository, branch: "v2", commit, trigger: "push", profile: "pass", timeoutMs: 60_000 });
+        checks.handle({ type: "check-run", checkRunId: id, repository, branch: "v2", commit, trigger: "push", job: "pass", timeoutMs: 60_000 });
         await finished(id);
         await delay(100);
         expect(events.filter((event) => event.type === "check-started")).to.have.length(1);

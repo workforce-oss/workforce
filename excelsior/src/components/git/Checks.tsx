@@ -81,19 +81,19 @@ const RunComponent = (props: { run: GitCheckRun, canWrite: boolean, onRerun: () 
             <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{run.job}</span>
                 <span className={statusBadge(run.status)}>{statusLabels[run.status]}</span>
-                <span className={mutedClass + " text-xs"}>{where(run)}{run.profile ? ` · profile ${run.profile}` : ""}{typeof run.exitCode === "number" ? ` · exit code ${run.exitCode}` : ""}</span>
+                <span className={mutedClass + " text-xs"}>{where(run)}{run.tags?.length ? ` · tags ${run.tags.join(", ")}` : ""}{typeof run.exitCode === "number" ? ` · exit code ${run.exitCode}` : ""}</span>
                 <button type="button" className={linkClass + " ml-auto text-sm"} onClick={props.onClose}>Close</button>
             </div>
             {error && <p role="alert" className={alertClass}>{error}</p>}
             {run.error && <p className="text-sm">{run.error}</p>}
-            {run.status === "queued" && <p className={mutedClass + " text-sm"}>Waiting for a machine that has this repository and the {run.profile} build profile.</p>}
+            {run.status === "queued" && <p className={mutedClass + " text-sm"}>{run.tags?.length ? `Waiting for a machine that has this repository and the tags ${run.tags.join(", ")}.` : "Waiting for a machine that has this repository."}</p>}
             {run.status === "running" && <p className={mutedClass + " text-sm"}>Its output shows here when it finishes.</p>}
             {run.output && <pre aria-label={`Output of ${run.job}`} className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-md bg-bg-200 p-3 font-mono text-xs">{run.output}</pre>}
             {!active && !run.output && !run.error && <p className={mutedClass + " text-sm"}>No output.</p>}
             {canWrite && (
                 <div className="flex gap-2">
                     {active && <button className={buttonClass + " text-sm"} disabled={busy} onClick={() => act(props.onCancel)}>Cancel run</button>}
-                    {!active && run.profile && <button className={buttonClass + " text-sm"} disabled={busy} onClick={() => act(props.onRerun)}>Run again</button>}
+                    {!active && run.tags && <button className={buttonClass + " text-sm"} disabled={busy} onClick={() => act(props.onRerun)}>Run again</button>}
                 </div>
             )}
         </div>

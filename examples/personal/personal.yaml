@@ -57,7 +57,7 @@ flows:
       variables:
         repository: ${WORKFORCE_REPOSITORY_URL}
         base_branch: v2
-        build_profile: workforce
+        build_job: build
   resources:
     - name: Development pull requests
       description: Pull requests of the workforce repository.
