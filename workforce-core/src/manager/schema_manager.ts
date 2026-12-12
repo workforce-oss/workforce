@@ -23,8 +23,9 @@ export class SchemaManager {
         await this.addColumn(queryInterface, "git_check_runs", "tags");
         if (await this.hasColumn(queryInterface, "git_check_runs", "profile")) {
             // A run of a job had a profile; it needs no tags. A run without one reported a broken ci.yaml.
+            // The column holds what jsonStringify wrote, as JSON: the list as a JSON string.
             const q = (name: string) => queryInterface.quoteIdentifier(name);
-            await queryInterface.sequelize.query(`UPDATE ${q("git_check_runs")} SET ${q("tags")} = '[]' WHERE ${q("profile")} IS NOT NULL AND ${q("tags")} IS NULL`);
+            await queryInterface.sequelize.query(`UPDATE ${q("git_check_runs")} SET ${q("tags")} = '"[]"' WHERE ${q("profile")} IS NOT NULL AND ${q("tags")} IS NULL`);
             await this.dropColumn(queryInterface, "git_check_runs", "profile");
         }
     }

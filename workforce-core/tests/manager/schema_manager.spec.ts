@@ -1,6 +1,10 @@
 import { expect } from "chai";
+import { randomUUID } from "crypto";
 import { Sequelize } from "sequelize-typescript";
+import { GitCheckRunDb } from "../../src/git/db.git_check_run.js";
+import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
 import { SchemaManager } from "../../src/manager/schema_manager.js";
+import { createOrg, newDb } from "../helpers/db.js";
 
 describe("SchemaManager", () => {
     let sequelize: Sequelize;
@@ -51,7 +55,25 @@ describe("SchemaManager", () => {
         expect(agents).to.deep.equal([{ id: "m", name: "Laptop", tags: null }]);
         expect(repositories).to.deep.equal([{ id: "r", repository: "github.com/acme/app" }]);
         // A run of a job can run again; the run that reported a broken ci.yaml can't.
-        expect(runs).to.deep.equal([{ id: "broken", job: "ci.yaml", tags: null }, { id: "job", job: "build", tags: "[]" }]);
+        expect(runs).to.deep.equal([{ id: "broken", job: "ci.yaml", tags: null }, { id: "job", job: "build", tags: '"[]"' }]);
+    });
+
+    it("reads an upgraded run of a job back with no tags", async () => {
+        await sequelize.close();
+        sequelize = newDb();
+        await sequelize.sync({ force: true });
+        const orgId = randomUUID();
+        await createOrg(orgId);
+        const repository = await GitRepositoryDb.create({ orgId, name: "app", defaultBranch: "main" });
+        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", trigger: "push", branch: "main", commit: "a".repeat(40), status: "passed", timeoutMinutes: 30 });
+        await sequelize.query(`ALTER TABLE "git_check_runs" ADD COLUMN "profile" TEXT`);
+        await sequelize.query(`UPDATE "git_check_runs" SET "profile" = 'app', "tags" = NULL`);
+
+        await SchemaManager.upgrade(sequelize);
+
+        await run.reload();
+        expect(run.tagList()).to.deep.equal([]);
+        expect(run.toModel().tags).to.deep.equal([]);
     });
 
     it("leaves a new database alone", async () => {
