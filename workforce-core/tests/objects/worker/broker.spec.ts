@@ -44,7 +44,7 @@ describe("Worker Broker", () => {
 			},
 			final_message: "test-message",
 		});
-		workerDb.skills = ["test-role"];
+		workerDb.tags = ["test-role"];
 		await workerDb.save();
 
 		const workerConfig = workerDb.toModel();
@@ -102,7 +102,7 @@ describe("Worker Broker", () => {
 		const channelDb = await createBasicChannel(orgId, flow.id);
 
 		const taskDb = await createBasicTask(orgId, flow.id);
-		taskDb.requiredSkills = ["test-role"];
+		taskDb.tags = ["test-role"];
 		taskDb.defaultChannel = channelDb.id;
 		await taskDb.save();
 
@@ -122,7 +122,7 @@ describe("Worker Broker", () => {
 			},
 			final_message: "test-message",
 		});
-		workerDb.skills = ["test-role"];
+		workerDb.tags = ["test-role"];
 		workerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
 		await workerDb.save();
 

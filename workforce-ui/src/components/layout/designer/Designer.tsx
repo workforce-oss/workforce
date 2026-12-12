@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ReactFlowProvider } from "reactflow";
 import { shallow } from "zustand/shallow";
 import { MetaState, metaStore } from "../../../state/store.meta";
-import { SkillState, skillStore } from "../../../state/store.skills";
+import { TagState, tagStore } from "../../../state/store.tags";
 import { FlowArea } from "./FlowArea";
 import { FlowHeader } from "./FlowHeader";
 import { SideBar } from "./Sidebar";
@@ -41,8 +41,8 @@ const documentRepositorySelector = (state: DocumentRepositoryState) => ({
 	hydrateDocumentRepositories: state.hydrate,
 });
 
-const skillSelector = (state: SkillState) => ({
-	hydrateSkills: state.hydrate,
+const tagSelector = (state: TagState) => ({
+	hydrateTags: state.hydrate,
 });
 
 const contextSelector = (state: ContextState) => ({
@@ -62,7 +62,7 @@ export const Designer = () => {
 	} = metaStore(metaSelector, shallow);
 
 	const [building, setBuilding] = useState(false);
-	const { hydrateSkills } = skillStore(skillSelector, shallow);
+	const { hydrateTags } = tagStore(tagSelector, shallow);
 	const { currentOrg } = contextStore(contextSelector, shallow);
 	const { credentials, hydrateCredentials } = credentialStore(credentialSelector, shallow);
 	const { documentRepositories, hydrateDocumentRepositories } = documentRepositoryStore(documentRepositorySelector, shallow);
@@ -75,7 +75,7 @@ export const Designer = () => {
 	}, [alertString]);
 
 	useEffect(() => {
-		hydrateSkills(currentOrg?.id);
+		hydrateTags(currentOrg?.id);
 	}, [currentOrg, ready]);
 
 	

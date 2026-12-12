@@ -32,7 +32,7 @@ Commands:
 
 ## Architecture (workforce-core)
 
-- A **flow** is a graph of objects: channels, documentation, resources, tasks, tools, trackers. Workers (AI or human) are org-level and are matched to tasks by skills. Credentials are org-global and encrypted. The API references them by name; the DB stores ids.
+- A **flow** is a graph of objects: channels, documentation, resources, tasks, tools, trackers. Workers (AI or human) are org-level and are matched to tasks by tags. Credentials are org-global and encrypted. The API references them by name; the DB stores ids.
 - Runtime data flow:
   - API write → `BaseModel.save()` writes an **Outbox** event in the same transaction.
   - `ObjectManager` picks the event up and calls `XBroker.syncObject()`.
@@ -86,7 +86,7 @@ Domains that are not flow objects but are org- or user-scoped (`identity/`, `sec
 
 ### API routers
 
-- Use `ModelRouter(type, { additionalRoutes })` for flow objects. Use `CrudRouter({ create, read, list, update, delete })` with explicit handler arrays for other resources (`objects/worker/api.skill.ts`). Add extra endpoints through `additionalRoutes: [(router) => router.post("/:id/thing", [...handlers])]`.
+- Use `ModelRouter(type, { additionalRoutes })` for flow objects. Use `CrudRouter({ create, read, list, update, delete })` with explicit handler arrays for other resources (`objects/worker/api.tag.ts`). Add extra endpoints through `additionalRoutes: [(router) => router.post("/:id/thing", [...handlers])]`.
 - Each handler is an array: `bodyParser.json({ reviver })`, then `AuthorizationHelper.withOrgRole([...])` or `.withSpaceRole([...])`, then validators, then `async (req, res) => { try { ... } catch (e) { Logger.getInstance("x-api").error(`${req.originalUrl} ${(e as Error).message}`, e); res.status(500).send([{ message: "..." }]); } }`.
 - Always scope queries by `req.params.orgId`, and by the owning user where the resource is personal. When the caller can't see a resource, return **404**, not 403.
 - Status codes:

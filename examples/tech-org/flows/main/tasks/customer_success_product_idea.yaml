@@ -1,7 +1,7 @@
 name: create-product-idea
 description: Create a product idea
 type: simple-task
-requiredSkills:
+tags:
   - conversation
 purpose: Create a product idea from the extracted requirements.
 inputs:

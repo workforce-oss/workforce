@@ -5,7 +5,7 @@ workers:
   channelUserConfig:
     native-channel: anthropic-native-channel
     slack-channel: anthropic-slack
-  skills:
+  tags:
   - name: conversation
   - name: sales
   - name: project-management

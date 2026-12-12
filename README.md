@@ -22,9 +22,9 @@ The universality of internal representations allows for straightforward generati
 
 Workforce is a **value-centric** platform that focuses on defining the *work* that needs to be done, as opposed to an **agent-centric** platform that focuses on defining *workers*.
 
-The fundamental theory of Workforce is that there is a many-to-many relationship between the skills of workers, and the skills required by work. To optimize for this, rather than thinking of workers as *having roles*, and work being *assigned by roles*, we think of work as *requiring skills*, and workers as *having skills*. A general pool of workers can then be matched to any tasks that match their skillset, rather than creating a complex system of roles and assignments.
+The fundamental theory of Workforce is that there is a many-to-many relationship between what workers can do and what work needs. To optimize for this, rather than thinking of workers as *having roles*, and work being *assigned by roles*, we give work and workers **tags**: a task's tags say what it needs, and a worker's tags say what it offers. A general pool of workers can then be matched to any tasks whose tags they have, rather than creating a complex system of roles and assignments.
 
-The system focuses on optimizing utilization at the minimum possible cost. Task assignment is balanced based on the availability of skills within the pool, the rarity of skills amongst workers, and the current workload of the workers.
+The system focuses on optimizing utilization at the minimum possible cost. Task assignment is balanced based on the availability of tags within the pool, the rarity of tags amongst workers, and the current workload of the workers.
 
 #### *Strike a balance between autonomy and control.*
 
@@ -43,7 +43,7 @@ The key elements of a **task** are:
 - **Outputs**: The products of the task. The completion of a task is defined by the generation of these outputs, and the purpose of a task should be thought of in terms of the outputs it produces.
 - **Documentation**: Supplementary information that may be needed to complete a task.
 - **Tools**: These are the **sufficient** set of tools required to complete the task. A task should have no more and no less than the tools required to complete the task.
-- **Required Skills**:  A worker must have all of the required skills to be considered for a task.
+- **Tags**: A worker must have all of a task's tags to be considered for it.
 - **Instructions**: These are the **barely sufficient** set of instructions that inform a worker of the the nature of the task. There should be a clear definition of done and clear acceptance criteria for the task.
 
 A Task Definition should be considered a **complete** definition of the task. The worker should not need to know anything beyond the scope of the task definition, and it should need nothing more than the tools and materials provided in the task definition.
@@ -157,7 +157,7 @@ The Workforce API is composed of the following primitives:
 
     While typically this will be an LLM, an experimental UI exists that allows for a Human to act as a worker. Because Human and Machine Workers share the same internal representation, Human workers can test flows, take over for Machine Workers, or generate training data for Machine Workers.
 
-- **Skill**: Skills associate workers with tasks. A task has a set of required skills, and a worker has a set of provided skills. The system will automatically match workers to tasks based on the required skills.
+- **Tag**: Tags associate workers with tasks. A task and a worker each have a set of tags. The system will automatically give a task to a worker that has all of its tags.
 
 ## What makes Workforce tools different?
 
@@ -439,7 +439,7 @@ The UI is available at `http://localhost:8084/workforce-ui` by default.
 
 * **Integrations**: Manage credentials used to authenticate with external systems. These are shared across all flows.
 
-* **Skills**: Manage the skills that associate workers with tasks. These are shared across all flows.
+* **Tags**: Manage the tags that associate workers with tasks. These are shared across all flows.
 
 * **Workers**: Manage the workers that execute tasks. These are shared across all flows.
 

@@ -1,7 +1,7 @@
 name: create-bug-report
 description: Create a bug report
 type: simple-task
-requiredSkills:
+tags:
   - conversation
 purpose: Create a bug report from the extracted requirements.
 inputs:

@@ -3,7 +3,7 @@ type: ai-worker
 credential: anthropic
 channelUserConfig:
   native-channel: anthropic-native-channel
-skills:
+tags:
 - conversation
 - sales
 - project-management

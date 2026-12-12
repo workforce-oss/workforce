@@ -95,7 +95,7 @@ sequenceDiagram
 
         note over T: Match Worker
         T->>WB: Find Worker
-        WB->>WDB: Match Skills and Channel Access
+        WB->>WDB: Match Tags and Channel Access
         WDB-->>WB: Worker
         WB-->>T: Worker
 

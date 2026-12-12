@@ -18,7 +18,7 @@
 #     variables:
 #       api_token: <groq API Token>
 ---
-skills:
+tags:
 - name: conversation
 ---
 workers:
@@ -27,7 +27,7 @@ workers:
   credential: anthropic
   channelUserConfig:
     native-channel: native-worker
-  skills: ["conversation"]
+  tags: ["conversation"]
   wipLimit: 10
   variables:
     model: claude-3-5-sonnet-20240620
@@ -57,7 +57,7 @@ flows:
     - name: Chat
       description: A simple task.
       type: simple-task
-      requiredSkills:
+      tags:
         - conversation
       inputs:
         message: Native Channel
@@ -79,7 +79,7 @@ flows:
       description: A task that uses Excalidraw.
       purpose: Creating Diagrams with Excalidraw
       type: simple-task
-      requiredSkills:
+      tags:
         - conversation
       inputs:
         message: Chat

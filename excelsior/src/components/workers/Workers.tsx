@@ -23,7 +23,7 @@ const workersSelector = (state: WorkersState) => {
     return {
         workers: state.workers,
         credentials: state.credentials,
-        skills: state.skills,
+        tags: state.tags,
         machines: state.machines,
         loaded: state.loaded,
         loadWorkers: state.loadWorkers,
@@ -93,7 +93,7 @@ const newWorker = (orgId: string, hasMachine: boolean): WorkerConfig => {
         description: "",
         type: "ai-worker",
         wipLimit: 2,
-        skills: [],
+        tags: [],
         variables: {
             model: defaultModel(hasMachine),
         },
@@ -126,9 +126,9 @@ const uniqueName = (base: string, taken: string[]): string => {
 
 const WorkerFormComponent = (props: { orgId: string, userId: string, worker: WorkerConfig, first: boolean, onSaved: (worker: WorkerConfig) => void, onDeleted: () => void }) => {
     const { orgId, userId, first } = props;
-    const { credentials, skills, machines, saveWorker, deleteWorker, createCredential } = workersStore(workersSelector, shallow);
+    const { credentials, tags, machines, saveWorker, deleteWorker, createCredential } = workersStore(workersSelector, shallow);
     const [draft, setDraft] = useState<WorkerConfig>(props.worker);
-    const [skillText, setSkillText] = useState((props.worker.skills ?? []).join(", "));
+    const [tagText, setTagText] = useState((props.worker.tags ?? []).join(", "));
     const [keyMode, setKeyMode] = useState<"saved" | "new">(props.worker.credential ? "saved" : "new");
     const [apiKey, setApiKey] = useState("");
     const [busy, setBusy] = useState(false);
@@ -174,7 +174,7 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
                 ...draft,
                 orgId,
                 name: draft.name.trim(),
-                skills: skillText.split(",").map((skill) => skill.trim()).filter((skill) => skill),
+                tags: tagText.split(",").map((tag) => tag.trim()).filter((tag) => tag),
             };
             worker.variables = workerSettings({ ...worker, variables: { ...worker.variables, machine } });
             if (!subscription) {
@@ -343,12 +343,12 @@ const WorkerFormComponent = (props: { orgId: string, userId: string, worker: Wor
             )}
 
             <label className={fieldClass}>
-                <span>Skills <span className="font-normal text-text-400">(optional, comma-separated)</span></span>
-                <input list="worker-skills" value={skillText} placeholder="writing, research" onChange={(e) => setSkillText(e.target.value)} className={inputClass} />
-                <datalist id="worker-skills">
-                    {skills.map((skill) => <option key={skill.name} value={skill.name} />)}
+                <span>Tags <span className="font-normal text-text-400">(optional, comma-separated)</span></span>
+                <input list="worker-tags" value={tagText} placeholder="writing, research" onChange={(e) => setTagText(e.target.value)} className={inputClass} />
+                <datalist id="worker-tags">
+                    {tags.map((tag) => <option key={tag.name} value={tag.name} />)}
                 </datalist>
-                <span className={mutedClass + " font-normal"}>Tasks that require skills go to workers that have them.</span>
+                <span className={mutedClass + " font-normal"}>Tasks that require tags go to workers that have them.</span>
             </label>
             <label className={fieldClass + " max-w-[12rem]"}>
                 Tasks at a time

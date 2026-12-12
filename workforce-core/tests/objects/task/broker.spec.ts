@@ -182,7 +182,7 @@ describe("Task Broker", () => {
 			final_message: "mock-final-message",
 			messageCount: 5,
 		});
-		workerDb.skills = ["test-role"];
+		workerDb.tags = ["test-role"];
 		workerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
 		await workerDb.save();
 
@@ -201,7 +201,7 @@ describe("Task Broker", () => {
 		});
 		taskDb.outputs = [outputResourceDb.id!];
 		taskDb.trackerId = inputTrackerDb.id!;
-		taskDb.requiredSkills = ["test-role"];
+		taskDb.tags = ["test-role"];
 		taskDb.defaultChannel = channelDb.id!;
 		taskDb.variables = jsonStringify({
 			prompt_template: "{{role}}",
@@ -297,7 +297,7 @@ describe("Task Broker", () => {
 		});
 		testWorkerDb.name = "test-worker";
 		testWorkerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
-		testWorkerDb.skills = ["test-role"];
+		testWorkerDb.tags = ["test-role"];
 		await testWorkerDb.save();
 
 
@@ -315,7 +315,7 @@ describe("Task Broker", () => {
 
 		const testTaskDb = await createBasicTask(orgId, flow.id);
 		testTaskDb.name = "test-task";
-		testTaskDb.requiredSkills = ["test-role"];
+		testTaskDb.tags = ["test-role"];
 		testTaskDb.trackerId = testTrackerDb.id!;
 		testTaskDb.outputs = [testChannelDb.id!];
 		testTaskDb.defaultChannel = testChannelDb.id!;
@@ -407,13 +407,13 @@ describe("Task Broker", () => {
 
 		});
 		testWorkerDb.name = "test-worker";
-		testWorkerDb.skills = ["test-role"];
+		testWorkerDb.tags = ["test-role"];
 		testWorkerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
 		await testWorkerDb.save();
 
 		const testTaskDb = await createBasicTask(orgId, flow.id);
 		testTaskDb.name = "test-task";
-		testTaskDb.requiredSkills = ["test-role"];
+		testTaskDb.tags = ["test-role"];
 		testTaskDb.defaultChannel = testChannelDb.id!;
 		testTaskDb.triggers = [testChannelDb.id!];
 		testTaskDb.inputs = jsonStringify({
@@ -507,13 +507,13 @@ describe("Task Broker", () => {
 			messageCount: 5,
 		});
 		testWorkerDb.name = "test-worker";
-		testWorkerDb.skills = ["test-role"];
+		testWorkerDb.tags = ["test-role"];
 		testWorkerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
 		await testWorkerDb.save();
 
 		const testTaskDb = await createBasicTask(orgId, flow.id);
 		testTaskDb.name = "test-task";
-		testTaskDb.requiredSkills = ["test-role"];
+		testTaskDb.tags = ["test-role"];
 		testTaskDb.triggers = [testChannelDb.id!];
 		testTaskDb.inputs = jsonStringify({
 			message: testChannelDb.id!,
@@ -635,13 +635,13 @@ describe("Task Broker", () => {
 			messageCount: 5,
 		});
 		testWorkerDb.name = "test-worker";
-		testWorkerDb.skills = ["test-role"];
+		testWorkerDb.tags = ["test-role"];
 		testWorkerDb.channelUserConfig = jsonStringify({ "mock-channel": channelUserConfigDb.id });
 		await testWorkerDb.save();
 
 		const rootTaskDb = await createBasicTask(orgId, flow.id);
 		rootTaskDb.name = "test-task";
-		rootTaskDb.requiredSkills = ["test-role"];
+		rootTaskDb.tags = ["test-role"];
 		rootTaskDb.triggers = [testChannelDb.id!];
 		rootTaskDb.inputs = jsonStringify({
 			message: testChannelDb.id!,
@@ -656,7 +656,7 @@ describe("Task Broker", () => {
 		const subTaskDb = await createBasicTask(orgId, flow.id, undefined, "test-subtask");
 		subTaskDb.name = "test-subtask";
 		subTaskDb.description = "This is a test subtask"
-		subTaskDb.requiredSkills = ["test-role"];
+		subTaskDb.tags = ["test-role"];
 		subTaskDb.inputs = jsonStringify({
 			message: rootTaskDb.id!,
 		});

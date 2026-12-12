@@ -57,7 +57,7 @@ export interface ChatMessage {
 	cost?: number;
 }
 
-export interface Skill {
+export interface Tag {
 	id?: string;
 	orgId: string;
 	name: string;
@@ -97,9 +97,9 @@ export interface WorkerConfig extends BaseConfig {
 	channelUserConfig?: Record<ChannelType, string>;
 
 	/**
-	 * List of skills the worker has.
+	 * The worker's tags. It takes only tasks whose tags it all has; a worker without tags takes any task.
 	 */
-	skills?: string[];
+	tags?: string[];
 
 	/**
 	 * wipLimit is the number of tasks a worker can have in progress at a time.

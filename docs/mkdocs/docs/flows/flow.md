@@ -31,7 +31,7 @@ This flow can be executed in parallel for multiple conversations. Each conversat
 
 Each thread continues independently until the worker determines that the conversation is over.
 
-A **worker** must exist with the skill `finance`, and the work must also have a **channel_token** for `slack`.
+A **worker** must exist with the tag `finance`, and the work must also have a **channel_token** for `slack`.
 
 ##### Web UI
 
@@ -63,7 +63,7 @@ tasks:
 - name: answer-financial-questions
   description: Answer questions about finances
   type: simple-task
-  skills: 
+  tags:
     - finance
   tools: 
   - finance-sim

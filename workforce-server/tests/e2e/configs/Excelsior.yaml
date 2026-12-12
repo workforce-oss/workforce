@@ -40,7 +40,7 @@ tasks:
   - name: Chat
     description: A simple task.
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     inputs:
       message: Native Channel
@@ -65,7 +65,7 @@ tasks:
     description: A task that uses Excalidraw.
     purpose: Creating Diagrams with Excalidraw
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     inputs:
       message: Chat
@@ -122,7 +122,7 @@ tasks:
     description: A task that uses Google Slides.
     purpose: Creating Slides with Google Slides
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     inputs:
       message: Chat

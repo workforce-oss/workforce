@@ -3,7 +3,7 @@ description: Analyze the feature to understand the best implementation
 type: simple-task
 purpose: Analyze the bug to understand the root cause.
 costLimit: 2.00
-requiredSkills:
+tags:
   - conversation
 inputs:
   role: software-engineering-role

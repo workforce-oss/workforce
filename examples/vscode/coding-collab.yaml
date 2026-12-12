@@ -7,7 +7,7 @@ credentials:
       username: <git username>
       access_token: <git access token>
 ---
-skills:
+tags:
 - name: coding
 ---
 flows:
@@ -49,7 +49,7 @@ flows:
       message: Native Channel
     triggers:
       - Native Channel
-    requiredSkills:
+    tags:
       - coding
     tools:
       - name: Coding Tool

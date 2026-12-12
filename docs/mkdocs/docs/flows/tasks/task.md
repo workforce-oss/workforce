@@ -15,7 +15,7 @@ variables: map # The variables schema depends on the type
 credential: string, optional # A reference to a credential if the type requires one
 
 # Task Fields
-requiredSkills: []string, optional # A list of skills required to perform the task
+tags: []string, optional # Tags a worker must all have to take the task
 tracker: string, optional # A reference to a tracker to automatically create a ticket for tracking
 documentation: []string, optional # A list of references to documentation objects
 inputs: map, optional # A map of input names to resources or channels
@@ -34,9 +34,9 @@ triggers: []string, optional # A list of resource or channel names that can trig
 
 The **output** of a task can be used as the **input** of another task. This allows for complex workflows to be created.
 
-## Required Skills
+## Tags
 
-**Tasks** can be assigned a list of **skills** that are required to perform the task. Skills can be used to match workers with tasks that they are qualified to perform.
+**Tasks** can have **tags**. A task goes only to a worker that has all of its tags, or to one without tags.
 
 ## Tools
 

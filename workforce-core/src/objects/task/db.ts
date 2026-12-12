@@ -36,7 +36,7 @@ export class TaskDb extends BaseModel {
     type: JSON,
     allowNull: true,
   })
-  declare requiredSkills?: string[] | null;
+  declare tags?: string[] | null;
 
   @Column({
     type: UUID,
@@ -104,7 +104,7 @@ export class TaskDb extends BaseModel {
   public toModel(): TaskConfig & { flow?: { id: string, name: string, description: string } } {
     const base = super.toModel();
     const trackerId = this.trackerId;
-    const requiredSkills = this.requiredSkills;
+    const tags = this.tags;
     const documentation = this.documentation;
     const toolReferences = jsonParse(this.tools);
     const triggerIds = this.triggers;
@@ -127,8 +127,8 @@ export class TaskDb extends BaseModel {
       config.tracker = trackerId;
     }
 
-    if (requiredSkills) {
-      config.requiredSkills = requiredSkills;
+    if (tags) {
+      config.tags = tags;
     }
 
     if (documentation) {
@@ -185,10 +185,10 @@ export class TaskDb extends BaseModel {
       this.trackerId = null;
     }
 
-    if (model.requiredSkills) {
-      this.requiredSkills = model.requiredSkills;
+    if (model.tags) {
+      this.tags = model.tags;
     } else {
-      this.requiredSkills = null;
+      this.tags = null;
     }
 
     if (model.documentation) {

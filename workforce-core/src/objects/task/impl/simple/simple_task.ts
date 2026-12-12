@@ -24,11 +24,11 @@ export class SimpleTask extends Task {
 		onError?: (error: Error) => void
 	): void {
 		workerBroker
-			.getWorkerWithSkillsAndChannel(this.config.orgId, this.config.requiredSkills ?? [], channelType)
+			.getWorkerWithTagsAndChannel(this.config.orgId, this.config.tags ?? [], channelType)
 			.then((workerId) => {
 				if (!workerId) {
 					throw new Error(
-						`No worker found for task ${this.config.name} with skills ${JSON.stringify(this.config.requiredSkills)}`,
+						`No worker found for task ${this.config.name} with tags ${JSON.stringify(this.config.tags)}`,
 					);
 				}
 				const promptTemplate = this.config.variables?.prompt_template as string | undefined;

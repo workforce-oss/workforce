@@ -222,7 +222,7 @@ describe("Generate API Schema", () => {
         identityApiSchema.paths = { ...identityApiSchema.paths, ...createRestEndpoint("org-users", "org_user_relation") }
 
         orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("credentials", "credential") }
-        orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("skills", "skill") }
+        orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("tags", "tag") }
         orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("workers", "worker") }
         orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("document-repositories", "document_repository") }
         orgResourceApiSchema.paths = { ...orgResourceApiSchema.paths, ...createRestEndpoint("flows", "flow") }
@@ -248,7 +248,7 @@ describe("Generate API Schema", () => {
         orgResourceComponentSchemas.flow = flowSchema();
         orgResourceComponentSchemas.worker = workerSchema();
         orgResourceComponentSchemas.document_repository = documentRepositorySchema();
-        orgResourceComponentSchemas.skill = skillSchema();
+        orgResourceComponentSchemas.tag = tagSchema();
 
         flowResourceComponentSchemas.channel = channelSchema();
         flowResourceComponentSchemas.documentation = documentationSchema();
@@ -321,8 +321,8 @@ describe("Generate API Schema", () => {
         standaloneDocumentRepositorySchema.title = "DocumentRepository";
         standaloneDocumentRepositorySchema.allOf[1].properties.variables = { type: "object" };
 
-        const standaloneSkillSchema = skillSchema() as Record<string, any>;
-        standaloneSkillSchema.title = "Skill";
+        const standaloneTagSchema = tagSchema() as Record<string, any>;
+        standaloneTagSchema.title = "Tag";
 
         const standaloneUserSchema = userSchema() as Record<string, any>;
         standaloneUserSchema.title = "User";
@@ -408,7 +408,7 @@ describe("Generate API Schema", () => {
         }
         fs.writeFileSync("document-repository-json-schema.json", JSON.stringify(standaloneDocumentRepositorySchema, null, 2));
 
-        fs.writeFileSync("skill-json-schema.json", JSON.stringify(standaloneSkillSchema, null, 2));
+        fs.writeFileSync("tag-json-schema.json", JSON.stringify(standaloneTagSchema, null, 2));
 
         fs.writeFileSync("user-json-schema.json", JSON.stringify(standaloneUserSchema, null, 2));
         fs.writeFileSync("org-json-schema.json", JSON.stringify(standaloneOrgSchema, null, 2));
@@ -546,10 +546,10 @@ function flowSchema(type: "json-schema" | "openapi" = "openapi") {
     }
 }
 
-function skillSchema() {
+function tagSchema() {
     return {
-        title: "Skill",
-        description: "A skill is a capability that a worker can have and is used to match workers to tasks.",
+        title: "Tag",
+        description: "A tag describes workers and matches them to tasks: a task goes to a worker that has all of its tags.",
         type: "object",
         properties: {
             orgId: { type: "string", format: "uuid", description: "The unique identifier for the organization the object belongs to" },
@@ -662,7 +662,7 @@ function taskSchema(type: "json-schema" | "openapi" = "openapi") {
                 type: "object",
                 properties: {
                     type: { type: "string", enum: subtypes },
-                    requiredSkills: { type: "array", items: { type: "string" }, description: "The list of skills needed for this task." },
+                    tags: { type: "array", items: { type: "string" }, description: "The tags a worker must all have to take this task." },
                     defaultChannel: { type: "string", description: "The default channel to use for communication." },
                     tracker: { type: "string", description: "The Name of the tracker to use for execution." },
                     documentation: { type: "array", items: { type: "string" }, description: "The list of documentation names to use." },
@@ -684,7 +684,7 @@ function taskSchema(type: "json-schema" | "openapi" = "openapi") {
                     costLimit: { type: "number", description: "The cost limit for each execution of this task." },
                     variables: variablesRef(subtypes, type),
                 },
-                required: ["type", "requiredSkills"],
+                required: ["type", "tags"],
             },
         ]
     } as Record<string, any>;
@@ -758,11 +758,11 @@ function workerSchema(type: "json-schema" | "openapi" = "openapi") {
                             ...channelUserConfig,
                         },
                     },
-                    skills: { type: "array", items: { type: "string" }, description: "The list of skills the worker has." },
+                    tags: { type: "array", items: { type: "string" }, description: "The worker's tags." },
                     wipLimit: { type: "number", description: "The number of tasks a worker can have in progress at a time." },
                     variables: variablesRef(subtypes),
                 },
-                required: ["skills", "wipLimit"],
+                required: ["tags", "wipLimit"],
             },
         ],
     } as Record<string, any>;

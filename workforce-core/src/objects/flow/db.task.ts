@@ -378,8 +378,8 @@ export async function mapTaskIdsToNames(args: {
         if (existing.variables) {
             config.variables = existing.variables;
         }
-        if (existing.requiredSkills) {
-            config.requiredSkills = existing.requiredSkills;
+        if (existing.tags) {
+            config.tags = existing.tags;
         }
         if (existing.costLimit) {
             config.costLimit = existing.costLimit;
@@ -392,8 +392,8 @@ export async function mapTaskIdsToNames(args: {
         if (config.credential) {
             existing.credential = config.credential;
         }
-        if (config.requiredSkills) {
-            existing.requiredSkills = config.requiredSkills;
+        if (config.tags) {
+            existing.tags = config.tags;
         }
         if (config.defaultChannel) {
             existing.defaultChannel = config.defaultChannel;

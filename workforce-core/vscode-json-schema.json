@@ -195,12 +195,12 @@
                 "structured-task"
               ]
             },
-            "requiredSkills": {
+            "tags": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "The list of skills needed for this task."
+              "description": "The tags a worker must all have to take this task."
             },
             "defaultChannel": {
               "type": "string",
@@ -272,7 +272,7 @@
           },
           "required": [
             "type",
-            "requiredSkills"
+            "tags"
           ]
         }
       ]

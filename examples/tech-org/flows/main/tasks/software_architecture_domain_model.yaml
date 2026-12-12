@@ -3,7 +3,7 @@ description: Create or modify the domain model for the project.
 type: simple-task
 purpose: Create or modify the domain model for the project.
 costLimit: 2.00
-requiredSkills:
+tags:
   - conversation
 inputs:
   role: software-architecture-role

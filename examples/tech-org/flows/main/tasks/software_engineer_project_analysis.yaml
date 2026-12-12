@@ -5,7 +5,7 @@ purpose: Analyze the project to understand the best implementation.
 costLimit: 2.00
 trackers:
   - project-analysis-ticket
-requiredSkills:
+tags:
   - conversation
 inputs:
   role: software-engineering-role

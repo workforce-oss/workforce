@@ -165,11 +165,11 @@
         }
       }
     },
-    "/orgs/{orgId}/skills": {
+    "/orgs/{orgId}/tags": {
       "post": {
-        "summary": "Upsert a skill (names are unique per org)",
+        "summary": "Upsert a tag (names are unique per org)",
         "tags": [
-          "skills"
+          "tags"
         ],
         "parameters": [
           {
@@ -186,18 +186,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/skill"
+                "$ref": "#/components/schemas/tag"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "The created skill",
+            "description": "The created tag",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/skill"
+                  "$ref": "#/components/schemas/tag"
                 }
               }
             }
@@ -205,9 +205,9 @@
         }
       },
       "get": {
-        "summary": "Get all skills",
+        "summary": "Get all tags",
         "tags": [
-          "skills"
+          "tags"
         ],
         "parameters": [
           {
@@ -222,13 +222,13 @@
         ],
         "responses": {
           "200": {
-            "description": "A list of skills",
+            "description": "A list of tags",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/skill"
+                    "$ref": "#/components/schemas/tag"
                   }
                 }
               }
@@ -237,11 +237,11 @@
         }
       }
     },
-    "/orgs/{orgId}/skills/{id}": {
+    "/orgs/{orgId}/tags/{id}": {
       "get": {
-        "summary": "Get a skill by ID",
+        "summary": "Get a tag by ID",
         "tags": [
-          "skills"
+          "tags"
         ],
         "parameters": [
           {
@@ -265,11 +265,11 @@
         ],
         "responses": {
           "200": {
-            "description": "The skill",
+            "description": "The tag",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/skill"
+                  "$ref": "#/components/schemas/tag"
                 }
               }
             }
@@ -277,9 +277,9 @@
         }
       },
       "delete": {
-        "summary": "Delete a skill by ID",
+        "summary": "Delete a tag by ID",
         "tags": [
-          "skills"
+          "tags"
         ],
         "parameters": [
           {
@@ -303,11 +303,11 @@
         ],
         "responses": {
           "200": {
-            "description": "The deleted skill",
+            "description": "The deleted tag",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/skill"
+                  "$ref": "#/components/schemas/tag"
                 }
               }
             }
@@ -853,12 +853,12 @@
                   }
                 }
               },
-              "skills": {
+              "tags": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "The list of skills the worker has."
+                "description": "The worker's tags."
               },
               "wipLimit": {
                 "type": "number",
@@ -876,7 +876,7 @@
               }
             },
             "required": [
-              "skills",
+              "tags",
               "wipLimit"
             ]
           }
@@ -926,9 +926,9 @@
           }
         ]
       },
-      "skill": {
-        "title": "Skill",
-        "description": "A skill is a capability that a worker can have and is used to match workers to tasks.",
+      "tag": {
+        "title": "Tag",
+        "description": "A tag describes workers and matches them to tasks: a task goes to a worker that has all of its tags.",
         "type": "object",
         "properties": {
           "orgId": {
@@ -1091,12 +1091,12 @@
                   "structured-task"
                 ]
               },
-              "requiredSkills": {
+              "tags": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "The list of skills needed for this task."
+                "description": "The tags a worker must all have to take this task."
               },
               "defaultChannel": {
                 "type": "string",
@@ -1175,7 +1175,7 @@
             },
             "required": [
               "type",
-              "requiredSkills"
+              "tags"
             ]
           }
         ]

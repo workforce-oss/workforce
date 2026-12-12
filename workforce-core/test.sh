@@ -22,7 +22,7 @@ mv tracker-json-schema.json ../docs/mkdocs/docs/flows/trackers/tracker-json-sche
 mv credential-json-schema.json ../docs/mkdocs/docs/credentials/credential-json-schema.json
 mv worker-json-schema.json ../docs/mkdocs/docs/workers/worker-json-schema.json
 mv document-repository-json-schema.json ../docs/mkdocs/docs/document-repositories/document-repository-json-schema.json
-mv skill-json-schema.json ../docs/mkdocs/docs/skills/skill-json-schema.json
+mv tag-json-schema.json ../docs/mkdocs/docs/tags/tag-json-schema.json
 
 mv user-json-schema.json ../docs/mkdocs/docs/identity/user-json-schema.json
 mv org-json-schema.json ../docs/mkdocs/docs/identity/org-json-schema.json

@@ -19,7 +19,7 @@ import {
 	Typography,
 } from "@mui/material";
 import { AddCard, Cancel, Label, Save } from "@mui/icons-material";
-import { SkillState, skillStore } from "../../state/store.skills";
+import { TagState, tagStore } from "../../state/store.tags";
 import { ContextState, contextStore } from "../../state/store.context";
 import { isSubscriptionModel } from "../../util/util";
 
@@ -32,9 +32,9 @@ const credentialSelector = (state: CredentialState) => ({
 	hydrateCredentials: state.hydrate,
 });
 
-const skillSelector = (state: SkillState) => ({
-	skills: state.skills,
-	hydrateSkills: state.hydrate,
+const tagSelector = (state: TagState) => ({
+	tags: state.tags,
+	hydrateTags: state.hydrate,
 });
 
 const contextSelector = (state: ContextState) => ({
@@ -48,7 +48,7 @@ export const WorkerAddComponent = () => {
 
 	const { currentOrg } = contextStore(contextSelector, shallow);
 
-	const { skills, hydrateSkills } = skillStore(skillSelector, shallow);
+	const { tags, hydrateTags } = tagStore(tagSelector, shallow);
 
 	const [editting, setEditting] = useState(false);
 	const [details, setDetails] = useState<WorkerConfig>({
@@ -63,7 +63,7 @@ export const WorkerAddComponent = () => {
 	});
 	useMemo(() => {
 		hydrateCredentials(currentOrg?.id);
-		hydrateSkills(currentOrg?.id);
+		hydrateTags(currentOrg?.id);
 	}, [currentOrg]);
 
 	useEffect(() => {
@@ -230,11 +230,11 @@ export const WorkerAddComponent = () => {
 							</Grid>
 						))}
 					<Grid item xs={12}>
-						<b>Skills</b>
+						<b>Tags</b>
 					</Grid>
 					<Grid item xs={12}>
 						<TextField
-							label="Add Skill"
+							label="Add Tag"
 							select
 							style={{
 								minWidth: 235,
@@ -243,25 +243,25 @@ export const WorkerAddComponent = () => {
 							onChange={(e) => {
 								setDetails({
 									...details,
-									skills: [...new Set([...(details.skills ?? []), e.target.value as string])],
+									tags: [...new Set([...(details.tags ?? []), e.target.value as string])],
 								});
 							}}
 						>
-							{skills?.map((skill) => (
-								<MenuItem key={skill.name} value={skill.name}>
-									{skill.name}
+							{tags?.map((tag) => (
+								<MenuItem key={tag.name} value={tag.name}>
+									{tag.name}
 								</MenuItem>
 							))}
 						</TextField>
 					</Grid>
 					<Grid item xs={12}>
-						{details.skills?.map((skill) => (
+						{details.tags?.map((tag) => (
 							<Chip
-								label={skill}
+								label={tag}
 								onDelete={() => {
 									setDetails({
 										...details,
-										skills: details.skills?.filter((s) => s !== skill),
+										tags: details.tags?.filter((s) => s !== tag),
 									});
 								}}
 							/>

@@ -82,14 +82,14 @@ export async function runPersonalWorkflow(orgId: string, jwt: string, otherJwt: 
         });
         expect(borrowed.status).to.equal(404);
 
-        // Other workers in this organization must not take the tasks, so they require a skill only this worker has.
-        const skill = `personal-${randomUUID()}`;
-        await create("skills", { name: skill });
-        await create("workers", { id: workerId, name: "Personal worker", description: "Test worker", type: "ai-worker", wipLimit: 2, skills: [skill], variables: { model: "subscription-openai", machine: machineId } });
+        // Other workers in this organization must not take the tasks, so the tasks have a tag only this worker has.
+        const tag = `personal-${randomUUID()}`;
+        await create("tags", { name: tag });
+        await create("workers", { id: workerId, name: "Personal worker", description: "Test worker", type: "ai-worker", wipLimit: 2, tags: [tag], variables: { model: "subscription-openai", machine: machineId } });
         const draft = buildWorkflow({ name: "Personal chat", description: "Draft a note", steps: [{ name: "Draft", instruction: "Draft from the notes" }] });
         draft.status = "active";
         for (const task of draft.tasks!) {
-            task.requiredSkills = [skill];
+            task.tags = [tag];
         }
         draft.channels![0].variables = {
             ...draft.channels![0].variables,

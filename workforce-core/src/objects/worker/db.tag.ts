@@ -1,22 +1,22 @@
 import { randomUUID } from "crypto";
 import { Optional, TEXT, UUID } from "sequelize";
 import { BelongsTo, Column, ForeignKey, Model, Table } from "sequelize-typescript";
-import { Skill } from "./model.js";
+import { Tag } from "./model.js";
 import { OrgDb } from "../../identity/db.org.js";
 
-interface SkillAttributes {
+interface TagAttributes {
     id: string;
     orgId: string;
     name: string;
     description?: string;
 }
 
-type SkillCreationAttributes = Optional<SkillAttributes, "id">
+type TagCreationAttributes = Optional<TagAttributes, "id">
 
 @Table({
-    tableName: "skills",
+    tableName: "tags",
 })
-export class SkillDb extends Model<SkillAttributes, SkillCreationAttributes> {
+export class TagDb extends Model<TagAttributes, TagCreationAttributes> {
     @Column({
         type: UUID,
         defaultValue: randomUUID,
@@ -28,7 +28,7 @@ export class SkillDb extends Model<SkillAttributes, SkillCreationAttributes> {
     @Column({
         type: UUID,
         allowNull: false,
-        unique: "org_skill_name", 
+        unique: "org_tag_name", 
     })
     declare orgId: string;
 
@@ -38,7 +38,7 @@ export class SkillDb extends Model<SkillAttributes, SkillCreationAttributes> {
     @Column({
         type: TEXT,
         allowNull: false,
-        unique: "org_skill_name",
+        unique: "org_tag_name",
     })
     declare name: string;
 
@@ -48,8 +48,8 @@ export class SkillDb extends Model<SkillAttributes, SkillCreationAttributes> {
     })
     declare description?: string | null;
 
-    toModel(): Skill {
-        const model: Skill = {
+    toModel(): Tag {
+        const model: Tag = {
             id: this.id,
             orgId: this.orgId,
             name: this.name,
@@ -61,7 +61,7 @@ export class SkillDb extends Model<SkillAttributes, SkillCreationAttributes> {
         return model;
     }
 
-    loadModel(model: Skill): void {
+    loadModel(model: Tag): void {
         this.id = model.id ?? this.id;
         this.orgId = model.orgId;
         this.name = model.name;

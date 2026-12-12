@@ -3,7 +3,7 @@ description: Define the user journeys for the product.
 type: simple-task
 purpose: Define the user journeys for the product.
 costLimit: 2.00
-requiredSkills:
+tags:
   - conversation
 inputs:
   role: product-management-role

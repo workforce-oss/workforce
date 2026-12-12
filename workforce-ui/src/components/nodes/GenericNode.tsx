@@ -9,7 +9,7 @@ import { shallow } from "zustand/shallow";
 import { CustomNodeData } from "../../nodes/nodeData";
 import { CredentialState, credentialStore } from "../../state/store.credentials";
 import { flowStates, metaStore } from "../../state/store.meta";
-import { SkillState, skillStore } from "../../state/store.skills";
+import { TagState, tagStore } from "../../state/store.tags";
 import { CustomIcons, classNames } from "../../util/util";
 import { ConnectionComponent } from "../ConnectionComponent";
 import { NodeIconMenu } from "../NodeIconMenuComponent";
@@ -46,8 +46,8 @@ const metaSelector = (state) => ({
 	setChatActive: state.setChatActive,
 });
 
-const skillSelector = (state: SkillState) => ({
-	skills: state.skills,
+const tagSelector = (state: TagState) => ({
+	tags: state.tags,
 });
 
 const contextSelector = (state: ContextState) => ({
@@ -76,7 +76,7 @@ export const GenericNode = <T extends BaseConfig>({
 	hideVariables?: boolean;
 }) => {
 	const { selectedFlow, updateFlow } = metaStore(metaSelector, shallow);
-	const { skills } = skillStore(skillSelector, shallow);
+	const { tags } = tagStore(tagSelector, shallow);
 	const { credentials, hydrateCredentials } = credentialStore(credentialSelector, shallow);
 	const { currentOrg } = contextStore(contextSelector, shallow);
 
@@ -88,8 +88,8 @@ export const GenericNode = <T extends BaseConfig>({
 	const [configExpanded, setConfigExpanded] = useState(false);
 	const [advancedConfigExpanded, setAdvancedConfigExpanded] = useState(false);
 	const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-	const [skillsExpanded, setSkillsExpanded] = useState(false);
-	const [selectedSkill, setSelectedSkill] = useState(skills && skills.length > 0 ? skills[0].name : "");
+	const [tagsExpanded, setTagsExpanded] = useState(false);
+	const [selectedTag, setSelectedTag] = useState(tags && tags.length > 0 ? tags[0].name : "");
 	const [resizeTracker, setResizeTracker] = useState(0);
 
 	const [updatingName, setUpdatingName] = useState(false);
@@ -341,7 +341,7 @@ export const GenericNode = <T extends BaseConfig>({
 					<div
 						className="w-full dark:text-white flex items-center justify-between p-4 gap-8 bg-gray-10 dark:bg-gray-800 border dark:border-b-gray-700 "
 						onClick={(e) => {
-							setSkillsExpanded(!skillsExpanded);
+							setTagsExpanded(!tagsExpanded);
 							setTimeout(() => {
 								onResize(null);
 							}, 100);
@@ -349,29 +349,29 @@ export const GenericNode = <T extends BaseConfig>({
 						style={{ cursor: "pointer" }}
 					>
 						<div className="nodrag w-full flex items-center truncate gap-2 text-lg">
-							<div className="ml-2 truncate">Required Skills</div>
+							<div className="ml-2 truncate">Required Tags</div>
 							<div className="text-end grow pr-2">
-								{skillsExpanded ? <ArrowUpward /> : <ArrowDownward />}{" "}
+								{tagsExpanded ? <ArrowUpward /> : <ArrowDownward />}{" "}
 							</div>
 						</div>
 					</div>
 				) : null}
-				{objectType === "task" && skillsExpanded ? (
+				{objectType === "task" && tagsExpanded ? (
 					<div className="h-auto w-auto py-4">
 						<div className="w-full">
 							<div className={"flex flex-row flex-start items-center ml-8"}>
-								<div className={"text-sm truncate"}>Add Skill</div>
+								<div className={"text-sm truncate"}>Add Tag</div>
 								<select
-									defaultValue={skills && skills.length > 0 ? skills[0].name : ""}
+									defaultValue={tags && tags.length > 0 ? tags[0].name : ""}
 									onChange={(e) => {
-										setSelectedSkill(e.target.value);
+										setSelectedTag(e.target.value);
 									}}
 									className="nodrag block ml-2 form-select dark:bg-gray-900 dark:border-gray-600 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
 								>
-									{skills.map((skill) => {
+									{tags.map((tag) => {
 										return (
-											<option value={skill.name} key={skill.name}>
-												{skill.name}
+											<option value={tag.name} key={tag.name}>
+												{tag.name}
 											</option>
 										);
 									})}
@@ -379,10 +379,10 @@ export const GenericNode = <T extends BaseConfig>({
 								<button
 									onClick={() => {
 										const newData = _.cloneDeep(node.data);
-										(newData.config as TaskConfig).requiredSkills = [
+										(newData.config as TaskConfig).tags = [
 											...new Set([
-												...((node.data.config as TaskConfig).requiredSkills ?? []),
-												selectedSkill,
+												...((node.data.config as TaskConfig).tags ?? []),
+												selectedTag,
 											]),
 										];
 										updateNodeData(node.id, newData);
@@ -393,16 +393,16 @@ export const GenericNode = <T extends BaseConfig>({
 								</button>
 							</div>
 							<div className={"flex flex-row flex-start items-center ml-8 mt-3"}>
-								{(node.data.config as TaskConfig).requiredSkills?.map((skill) => (
+								{(node.data.config as TaskConfig).tags?.map((tag) => (
 									<Chip
-										key={skill}
+										key={tag}
 										style={{ margin: 2 }}
-										label={skill}
+										label={tag}
 										onDelete={() => {
 											const newData = _.cloneDeep(data);
-											(newData.config as TaskConfig).requiredSkills = (
+											(newData.config as TaskConfig).tags = (
 												node.data.config as TaskConfig
-											).requiredSkills?.filter((s) => s !== skill);
+											).tags?.filter((s) => s !== tag);
 											updateNodeData(node.id, newData);
 										}}
 									/>

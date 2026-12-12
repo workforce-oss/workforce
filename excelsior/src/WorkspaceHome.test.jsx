@@ -17,7 +17,7 @@ jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
     WorkerAPI: { list: jest.fn() },
     CodingAgentAPI: { list: jest.fn() },
     CredentialAPI: { list: jest.fn() },
-    SkillAPI: { list: jest.fn() },
+    TagAPI: { list: jest.fn() },
     InboxAPI: { list: jest.fn(async () => []), threads: jest.fn(async () => []) },
 } }));
 jest.mock("workforce-ui-core", () => ({
@@ -48,7 +48,7 @@ test("opens both views from the default management chat and sends the preserved 
     WorkforceAPIClient.InboxAPI.list.mockResolvedValue([]);
     WorkforceAPIClient.InboxAPI.threads.mockResolvedValue([]);
     WorkforceAPIClient.CredentialAPI.list.mockResolvedValue([]);
-    WorkforceAPIClient.SkillAPI.list.mockResolvedValue([]);
+    WorkforceAPIClient.TagAPI.list.mockResolvedValue([]);
     WorkforceAPIClient.FlowAPI.list.mockResolvedValue([{ id: "manager-flow", orgId: "org", name: "Operations", status: "active" }]);
     WorkforceAPIClient.FlowAPI.get.mockImplementation(async (id, options) => {
         if (!options.queryParams) {

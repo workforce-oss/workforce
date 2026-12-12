@@ -580,26 +580,26 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 	}
 
 
-	// Gets a worker with the specified skills and channel type
+	// Gets a worker with the specified tags and channel type
 	// Returns the workerId of the worker with the least number of in-progress tasks
-	async getWorkerWithSkillsAndChannel(
+	async getWorkerWithTagsAndChannel(
 		orgId: string,
-		skills: string[],
+		tags: string[],
 		channelType?: ChannelType
 	): Promise<string | undefined> {
 		this.logger.debug(
-			`getWorkerWithSkills() Getting worker with skills ${JSON.stringify(skills)} and channelType ${channelType}`
+			`getWorkerWithTagsAndChannel() Getting worker with tags ${JSON.stringify(tags)} and channelType ${channelType}`
 		);
 		let workers = this.orgWorkers.get(orgId)?.filter((worker: Worker) => {
-			this.logger.debug(`getWorkerWithSkills() Checking worker ${worker.config.id}`);
-			if (worker.config.skills) {
+			this.logger.debug(`getWorkerWithTagsAndChannel() Checking worker ${worker.config.id}`);
+			if (worker.config.tags) {
 				this.logger.debug(
-					`getWorkerWithSkills() Worker ${worker.config.id} has skills ${jsonStringify(worker.config.skills)}`
+					`getWorkerWithTagsAndChannel() Worker ${worker.config.id} has tags ${jsonStringify(worker.config.tags)}`
 				);
-				for (const skill of skills) {
-					if (!worker.config.skills.includes(skill)) {
+				for (const tag of tags) {
+					if (!worker.config.tags.includes(tag)) {
 						this.logger.debug(
-							`getWorkerWithSkills() Worker ${worker.config.id} does not have skill ${skill}`
+							`getWorkerWithTagsAndChannel() Worker ${worker.config.id} does not have tag ${tag}`
 						);
 						return false;
 					}
@@ -608,7 +608,7 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 			return true;
 		});
 		if (!workers || workers.length === 0) {
-			this.logger.debug(`getWorkerWithSkills() No workers found with skills ${JSON.stringify(skills)}`);
+			this.logger.debug(`getWorkerWithTagsAndChannel() No workers found with tags ${JSON.stringify(tags)}`);
 			return undefined;
 		}
 		if (channelType && channelType !== "native-channel") {
@@ -620,7 +620,7 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 			});
 
 			if (!workers || workers.length === 0) {
-				this.logger.debug(`getWorkerWithSkills() No workers found with channelType ${channelType}`);
+				this.logger.debug(`getWorkerWithTagsAndChannel() No workers found with channelType ${channelType}`);
 				return undefined;
 			}
 		}
@@ -628,7 +628,7 @@ export class WorkerBroker extends BaseBroker<WorkerConfig, Worker, object> {
 		const bestWorker = await this.mostAvailableWorker(workers);
 
 		if (!bestWorker) {
-			this.logger.debug(`getWorkerWithSkills() no workers available among ${jsonStringify(workers?.map((w) => w.config.id!) ?? [])}`);
+			this.logger.debug(`getWorkerWithTagsAndChannel() no workers available among ${jsonStringify(workers?.map((w) => w.config.id!) ?? [])}`);
 			return undefined;
 		}
 

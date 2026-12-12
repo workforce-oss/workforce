@@ -55,6 +55,7 @@ export { WebhookRouteManager } from "./manager/webhook_route_manager.js";
 export type { WebhookSocketAuthMessage } from "./manager/webhook_route_manager.js";
 export { WebhookRouteDb } from "./manager/webhook_route_db.js";
 export { AuthCallBackManager } from "./manager/auth_callback_manager.js";
+export { SchemaManager } from "./manager/schema_manager.js";
 
 export { MapFactory } from "./manager/impl/map_factory.js";
 
@@ -169,8 +170,8 @@ export { WorkerSessionManager } from "./objects/worker/session_manager.js";
 export { WorkerChatSessionDb } from "./objects/worker/db.worker_chat_session.js";
 export { WorkerChatMessageDb } from "./objects/worker/db.worker_chat_message.js";
 
-export { SkillRouter } from "./objects/worker/api.skill.js";
-export { SkillDb } from "./objects/worker/db.skill.js";
+export { TagRouter } from "./objects/worker/api.tag.js";
+export { TagDb } from "./objects/worker/db.tag.js";
 
 export { CodingAgentRouter } from "./coding_agent/api.js";
 export { CodingAgentDeviceRouter } from "./coding_agent/api.device.js";

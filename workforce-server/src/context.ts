@@ -6,7 +6,7 @@ import expressWs from "express-ws";
 import { Transaction } from "sequelize";
 import { ModelCtor, Sequelize } from "sequelize-typescript";
 import { fileURLToPath } from "url";
-import { BrokerManager, Configuration, EncryptionService, LocalIdentityDb, Logger, MapFactory, MetricsHandlers, SubjectFactory, WorkforceClient, collectMetrics } from "workforce-core";
+import { BrokerManager, Configuration, EncryptionService, LocalIdentityDb, Logger, MapFactory, MetricsHandlers, SchemaManager, SubjectFactory, WorkforceClient, collectMetrics } from "workforce-core";
 import { BaseComponent } from "./components/base.js";
 import { ComponentFactory } from "./components/factory.js";
 import { WorkforceComponent, workforceComponentTypes } from "./components/model.js";
@@ -107,6 +107,7 @@ export class ServerContext {
         if (Configuration.EnvName === "e2e") {
             await this.sequelize.sync({ force: true });
         } else {
+            await SchemaManager.upgrade(this.sequelize);
             await this.sequelize.sync({ });
         }
 

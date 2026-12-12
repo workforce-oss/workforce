@@ -3,7 +3,7 @@ description: Define the software architecture for the project.
 type: simple-task
 purpose: Define the software architecture for the project.
 costLimit: 2.00
-requiredSkills:
+tags:
   - conversation
 tracker: product-idea-ticket
 inputs:

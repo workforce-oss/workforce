@@ -8,7 +8,7 @@ credentials:
   variables:
     token: test
 ---
-skills:
+tags:
 - name: conversation
 ---
 workers:
@@ -17,7 +17,7 @@ workers:
   credential: openai
   channelUserConfig:
     native-channel: openai-native-channel
-  skills: ["conversation"] # Specifies the skills that the worker has
+  tags: ["conversation"] # The tags that match the worker to tasks
   wipLimit: 10 # Specifies the maximum number of tasks that can be in progress at any given time
   variables:
     model: "gpt-4o"

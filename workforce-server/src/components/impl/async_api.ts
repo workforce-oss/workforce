@@ -1,6 +1,6 @@
 import expressWs, { WebsocketRequestHandler } from "express-ws";
 import { BaseComponent } from "../base.js";
-import { AuthCallBackManager, ChannelDb, ChannelMessageDb, CodingAgentDb, CodingAgentRepositoryDb, TaskWorkspaceDb, CodingTurnDb, FormDb, SecretReferenceDb, InboxMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WebhookRouteManager, WorkRequestDb, WorkerSessionDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
+import { AuthCallBackManager, ChannelDb, ChannelMessageDb, CodingAgentDb, CodingAgentRepositoryDb, TaskWorkspaceDb, CodingTurnDb, FormDb, SecretReferenceDb, InboxMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, DocumentationDb, FlowDb, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, TagDb, SpaceDb, SpaceUserRelationDb, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WebhookRouteManager, WorkRequestDb, WorkerSessionDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkforceClient } from "workforce-core";
 import { WorkforceComponent } from "../model.js";
 import { ModelCtor, Sequelize } from "sequelize-typescript";
 import { Application } from "express";
@@ -52,7 +52,7 @@ export class AsyncApiComponent extends BaseComponent {
 			WorkerSessionDb,
 			WorkerChatSessionDb,
 			WorkerChatMessageDb,
-			SkillDb,
+			TagDb,
             OrgDb,
             SpaceDb,
             UserDb,

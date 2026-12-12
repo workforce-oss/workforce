@@ -26,7 +26,7 @@ export { TaskConfig, TaskExecution, TaskExecutionRequest, TaskExecutionResponse,
 export { ToolConfig, ToolRequest, ToolResponse, ToolRequestData, ToolType, toolTypes, Form, FormField, FormFieldType, FormStatus, formFieldTypes } from "./objects/tool/model.js";
 
 export { TrackerConfig, TicketCreateRequest, TicketUpdateRequest, TicketData, TicketEvent, TicketRequest, TrackerType, trackerTypes } from "./objects/tracker/model.js";
-export { ChatMessage, ChatSession, ChatRole, WorkerConfig, WorkRequest, WorkResponse, WorkRequestData, Skill, WorkerType, workerTypes } from "./objects/worker/model.js";
+export { ChatMessage, ChatSession, ChatRole, WorkerConfig, WorkRequest, WorkResponse, WorkRequestData, Tag, WorkerType, workerTypes } from "./objects/worker/model.js";
 export { anthropicModels, googleModels, groqModels, openAIModels, openAIRealtimeModels, subscriptionHarnesses, subscriptionModels, subscriptionProviders } from "./objects/worker/impl/ai/ai_models.js";
 export type { SubscriptionProvider } from "./objects/worker/impl/ai/ai_models.js";
 

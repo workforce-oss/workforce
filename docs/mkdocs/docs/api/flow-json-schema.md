@@ -59,7 +59,7 @@
     - : Refer to *[#/$defs/object](#%24defs/object)*.
     - *object*
       - **`type`** *(string, required)*: Must be one of: `["simple-task", "structured-task"]`.
-      - **`requiredSkills`** *(array, required)*: The list of skills needed for this task.
+      - **`tags`** *(array, required)*: The tags a worker must all have to take this task.
         - **Items** *(string)*
       - **`defaultChannel`** *(string, required)*: The default channel to use for communication.
       - **`tracker`** *(string, required)*: The Name of the tracker to use for execution.

@@ -1,12 +1,12 @@
 import { shallow } from "zustand/shallow";
-import { SkillState, skillStore } from "../../state/store.skills";
+import { TagState, tagStore } from "../../state/store.tags";
 import { useState } from "react";
 import { Card, CardContent, Grid, IconButton, TextField, Typography } from "@mui/material";
 import { AddCard, Cancel, Save } from "@mui/icons-material";
 import { ContextState, contextStore } from "../../state/store.context";
 
-const selector = (state: SkillState) => ({
-	addSkill: state.addSkill,
+const selector = (state: TagState) => ({
+	addTag: state.addTag,
 });
 
 const contextSelector = (state: ContextState) => ({
@@ -14,8 +14,8 @@ const contextSelector = (state: ContextState) => ({
 });
 
 
-export const SkillAddComponent = () => {
-	const { addSkill } = skillStore(selector, shallow);
+export const TagAddComponent = () => {
+	const { addTag } = tagStore(selector, shallow);
 	const { currentOrg } = contextStore(contextSelector, shallow);
 	const [editting, setEditting] = useState(false);
 	const [name, setName] = useState("");
@@ -45,7 +45,7 @@ export const SkillAddComponent = () => {
 
 							<IconButton
 								onClick={() => {
-									addSkill({
+									addTag({
 										name: name,
 										orgId: currentOrg.id,
 										description: description,
@@ -86,7 +86,7 @@ export const SkillAddComponent = () => {
 			}}
 		>
 			<Typography variant="h6" component="div">
-				Add Skill
+				Add Tag
 			</Typography>
 			<IconButton
 				onClick={() => {

@@ -27,7 +27,7 @@ flows:
     - name: Chat
       description: A simple task.
       type: simple-task
-      requiredSkills:
+      tags:
         - conversation
       inputs:
         message: Native Channel
@@ -49,7 +49,7 @@ flows:
       description: A task that uses Excalidraw.
       purpose: Creating Diagrams with Excalidraw
       type: simple-task
-      requiredSkills:
+      tags:
         - conversation
       inputs:
         message: Chat

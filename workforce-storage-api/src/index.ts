@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 import { auth } from "express-oauth2-jwt-bearer";
 import { Sequelize } from "sequelize-typescript";
-import { ChannelDb, ChannelMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentationDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, FlowDb, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SkillDb, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkRequestDb } from "workforce-core";
+import { ChannelDb, ChannelMessageDb, ChannelSessionDb, Configuration, CredentialDb, DocumentationDb, DocumentDb, DocumentRelationDb, DocumentRepositoryDb, FlowDb, OrgDb, OrgUserRelationDb, Outbox, ResourceDb, ResourceVersionDb, ResourceWriteDb, SchemaManager, TagDb, SpaceDb, SpaceUserRelationDb, SubjectFactory, TaskDb, TaskExecutionDb, TaskExecutionUserDb, TicketRequestDb, ToolDb, ToolRequestDb, ToolStateDb, TrackerDb, UserDb, WebhookRouteDb, WorkerChatMessageDb, WorkerChatSessionDb, WorkerDb, WorkRequestDb } from "workforce-core";
 import { healthCheck } from "./api.js";
 import { initStorageService, } from "./index.storage.js";
 import { MessagingService } from "./service/messaging_service.js";
@@ -51,7 +51,7 @@ try {
             WorkRequestDb,
             WorkerChatSessionDb,
             WorkerChatMessageDb,
-            SkillDb,
+            TagDb,
             OrgDb,
             SpaceDb,
             UserDb,
@@ -67,7 +67,7 @@ try {
             idle: 120000,
         },
     });
-    sequelize.sync({}).then(async () => {
+    SchemaManager.upgrade(sequelize).then(() => sequelize.sync({})).then(async () => {
 
         const storageClient = StorageClientFactory.getStorageClient();
         const messagingService = await MessagingService.getInstance();

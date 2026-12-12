@@ -9,7 +9,7 @@ jest.mock("workforce-api-client", () => ({ WorkforceAPIClient: {
     UserAPI: { get: jest.fn() },
     WorkerAPI: { list: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
     CredentialAPI: { list: jest.fn(), create: jest.fn() },
-    SkillAPI: { list: jest.fn() },
+    TagAPI: { list: jest.fn() },
     CodingAgentAPI: { list: jest.fn() },
 } }));
 // Jest here can't resolve the package's "./model" export, so the test brings its own model lists.
@@ -43,7 +43,7 @@ beforeEach(() => {
     });
     api.CredentialAPI.list.mockResolvedValue([]);
     api.CredentialAPI.create.mockImplementation(async (credential) => ({ ...credential, id: "c1" }));
-    api.SkillAPI.list.mockResolvedValue([{ orgId: "org", name: "research" }]);
+    api.TagAPI.list.mockResolvedValue([{ orgId: "org", name: "research" }]);
     api.CodingAgentAPI.list.mockImplementation(async () => machines);
     host = document.createElement("div");
     root = createRoot(host);
@@ -84,7 +84,7 @@ test("a first worker with an API key stores the key as a credential and refers t
         { orgId: "org" },
     );
     const [worker] = api.WorkerAPI.create.mock.calls[0];
-    expect(worker).toMatchObject({ orgId: "org", name: "Writer", type: "ai-worker", credential: "Writer Anthropic key", skills: ["writing", "research"] });
+    expect(worker).toMatchObject({ orgId: "org", name: "Writer", type: "ai-worker", credential: "Writer Anthropic key", tags: ["writing", "research"] });
     expect(worker.variables).toEqual({ model: "claude-sonnet-4-6" });
     expect(host.querySelector("nav[aria-label=Workers]").textContent).toContain("Writer");
 });

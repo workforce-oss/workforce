@@ -430,9 +430,9 @@ projects:
   - location: db.ts
     projectFileType: "base-db"
     description: "Contains the schema for the worker object."
-  - location: db.skill.ts
+  - location: db.tag.ts
     projectFileType: "secondary-db"
-    description: "Contains the schema for the skill object."
+    description: "Contains the schema for the tag object."
   - location: db.work_request.ts
     projectFileType: "secondary-db"
     description: "Contains the schema for the work request object."
@@ -457,9 +457,9 @@ projects:
   - location: api.ts
     projectFileType: "base-api"
     description: "Contains the restful endpoints for the worker object."
-  - location: api.skill.ts
+  - location: api.tag.ts
     projectFileType: "secondary-api"
-    description: "Contains the restful endpoints for the skill object."
+    description: "Contains the restful endpoints for the tag object."
   - location: api.work_request.ts
     projectFileType: "secondary-api"
     description: "Contains the restful endpoints for the work request object."

@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import { WorkforceAPIClient } from "workforce-api-client";
-import { ChannelType, CredentialConfig, DocumentRepositoryConfig, DocumentRepositoryType, DocumentationType, FlowConfig, ObjectSubtype, ResourceType, Skill, TaskType, ToolType, TrackerType, WorkerConfig, WorkerType, WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser, validateFlowSchema } from "workforce-core/model";
+import { ChannelType, CredentialConfig, DocumentRepositoryConfig, DocumentRepositoryType, DocumentationType, FlowConfig, ObjectSubtype, ResourceType, Tag, TaskType, ToolType, TrackerType, WorkerConfig, WorkerType, WorkforceOrg, WorkforceOrgUserRelation, WorkforceUser, validateFlowSchema } from "workforce-core/model";
 import YAML from "yaml";
 import { Auth } from "../auth/auth.js";
 import { initApi } from "./base.js";
@@ -46,7 +46,7 @@ async function pushData(
         orgs: WorkforceOrg[],
         users: WorkforceUser[],
         roles: WorkforceOrgUserRelation[],
-        skills: Skill[],
+        tags: Tag[],
         credentials: CredentialConfig[],
         workers: WorkerConfig[],
         documentRepositories: DocumentRepositoryConfig[],
@@ -143,16 +143,16 @@ async function pushData(
         }
     }
 
-    if (data.skills && data.skills.length > 0) {
-        for (const skill of data.skills) {
+    if (data.tags && data.tags.length > 0) {
+        for (const tag of data.tags) {
             if (!orgId) {
-                console.log(`OrgId is required for skill ${skill.name}`);
+                console.log(`OrgId is required for tag ${tag.name}`);
                 continue;
             }
-            const api = WorkforceAPIClient.SkillAPI;
-            skill.orgId = orgId;
-            const response = await api.create(skill, { orgId }).catch((e) => {
-                console.log(`Error creating skill ${skill.name}`);
+            const api = WorkforceAPIClient.TagAPI;
+            tag.orgId = orgId;
+            const response = await api.create(tag, { orgId }).catch((e) => {
+                console.log(`Error creating tag ${tag.name}`);
                 return undefined;
             });
             if (!response) {
@@ -163,7 +163,7 @@ async function pushData(
                     console.log(error);
                 }
             } else {
-                console.log("Skill Pushed");
+                console.log("Tag Pushed");
             }
         }
     }
@@ -290,7 +290,7 @@ function parseDir(path: string, vars?: Map<string, string>): {
     orgs: WorkforceOrg[],
     users: WorkforceUser[],
     roles: WorkforceOrgUserRelation[],
-    skills: Skill[],
+    tags: Tag[],
     credentials: CredentialConfig[],
     workers: WorkerConfig[],
     documentRepositories: DocumentRepositoryConfig[],
@@ -302,7 +302,7 @@ function parseDir(path: string, vars?: Map<string, string>): {
         orgs: WorkforceOrg[],
         users: WorkforceUser[],
         roles: WorkforceOrgUserRelation[],
-        skills: Skill[],
+        tags: Tag[],
         credentials: CredentialConfig[],
         workers: WorkerConfig[],
         documentRepositories: DocumentRepositoryConfig[],
@@ -311,7 +311,7 @@ function parseDir(path: string, vars?: Map<string, string>): {
         orgs: [],
         users: [],
         roles: [],
-        skills: [],
+        tags: [],
         credentials: [],
         workers: [],
         documentRepositories: [],
@@ -328,9 +328,9 @@ function parseDir(path: string, vars?: Map<string, string>): {
     // 3. roles
     const rolesPath = `${basePath}/roles`;
     parseRecursive(rolesPath, data.roles, vars);
-    // 4. skills
-    const skillsPath = `${basePath}/skills`;
-    parseRecursive(skillsPath, data.skills, vars);
+    // 4. tags
+    const tagsPath = `${basePath}/tags`;
+    parseRecursive(tagsPath, data.tags, vars);
     // 5. credentials
     const credentialsPath = `${basePath}/credentials`;
     parseRecursive(credentialsPath, data.credentials, vars);
@@ -468,7 +468,7 @@ function parseFileData(path: string, vars?: Map<string, string>): {
     orgs: WorkforceOrg[],
     users: WorkforceUser[],
     roles: WorkforceOrgUserRelation[],
-    skills: Skill[],
+    tags: Tag[],
     credentials: CredentialConfig[],
     workers: WorkerConfig[],
     documentRepositories: DocumentRepositoryConfig[],
@@ -481,7 +481,7 @@ function parseFileData(path: string, vars?: Map<string, string>): {
         orgs: [],
         users: [],
         roles: [],
-        skills: [],
+        tags: [],
         credentials: [],
         workers: [],
         documentRepositories: [],
@@ -505,8 +505,8 @@ function parseFileData(path: string, vars?: Map<string, string>): {
         if (parsed.roles) {
             data.roles = data.roles.concat(parsed.roles);
         }
-        if (parsed.skills) {
-            data.skills = data.skills.concat(parsed.skills);
+        if (parsed.tags) {
+            data.tags = data.tags.concat(parsed.tags);
         }
         if (parsed.credentials) {
             data.credentials = data.credentials.concat(parsed.credentials);

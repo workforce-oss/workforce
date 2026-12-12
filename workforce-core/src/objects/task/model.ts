@@ -82,10 +82,9 @@ export interface TaskConfig extends BaseConfig {
 	type: TaskType;
 
 	/**
-	 * The list of skills needed for this task.
-	 * This is used to match workers to tasks.
+	 * The tags a worker must all have to take this task. A worker without tags takes any task.
 	 */
-	requiredSkills?: string[];
+	tags?: string[];
 
 	/**
 	 * The default channel to use for communication.

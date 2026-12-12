@@ -1,27 +1,27 @@
 import { WorkforceAPIClient } from "workforce-api-client";
-import { Skill } from "workforce-core/model";
+import { Tag } from "workforce-core/model";
 import { temporal } from "zundo";
 import { create, StateCreator } from "zustand";
 
-export type SkillState = {
+export type TagState = {
     message: string | undefined;
     error: string | undefined;
-    skills: Skill[];
-    addSkill: (skill: Skill) => void;
-    removeSkill: (skill: Skill) => void;
-    updateSkill: (skill: Skill) => void;
+    tags: Tag[];
+    addTag: (tag: Tag) => void;
+    removeTag: (tag: Tag) => void;
+    updateTag: (tag: Tag) => void;
     hydrate: (orgId: string) => void;
 }
 
-export const skillStore = create<SkillState>()(
-    temporal((set, get: () => SkillState) => ({
+export const tagStore = create<TagState>()(
+    temporal((set, get: () => TagState) => ({
         message: undefined,
         error: undefined,
-        skills: [],
-        addSkill: (skill: Skill) => {
-            WorkforceAPIClient.SkillAPI
-                .create(skill, { orgId: skill.orgId })
-                .then((response: Skill | string[]) => {
+        tags: [],
+        addTag: (tag: Tag) => {
+            WorkforceAPIClient.TagAPI
+                .create(tag, { orgId: tag.orgId })
+                .then((response: Tag | string[]) => {
                     if (Array.isArray(response)) {
                         set({
                             error: response.join("\n"),
@@ -29,7 +29,7 @@ export const skillStore = create<SkillState>()(
                         return;
                     }
                     set({
-                        skills: [...get().skills, skill],
+                        tags: [...get().tags, tag],
                     });
                 })
                 .catch((e) => {
@@ -39,13 +39,13 @@ export const skillStore = create<SkillState>()(
                     });
                 });
         },
-        removeSkill: (skill: Skill) => {
-            WorkforceAPIClient.SkillAPI
-                .delete(skill.id, { orgId: skill.orgId })
+        removeTag: (tag: Tag) => {
+            WorkforceAPIClient.TagAPI
+                .delete(tag.id, { orgId: tag.orgId })
                 .then(() => {
-                    console.log(`deleteSkill() deleted skill ${skill.name}`);
+                    console.log(`deleteTag() deleted tag ${tag.name}`);
                     set({
-                        skills: get().skills.filter((s) => s.id !== skill.id),
+                        tags: get().tags.filter((s) => s.id !== tag.id),
                     });
                 })
                 .catch((e) => {
@@ -55,10 +55,10 @@ export const skillStore = create<SkillState>()(
                     });
                 });
         },
-        updateSkill: (skill: Skill) => {
-            WorkforceAPIClient.SkillAPI
-                .update(skill, skill.id, { orgId: skill.orgId })
-                .then((response: Skill | string[]) => {
+        updateTag: (tag: Tag) => {
+            WorkforceAPIClient.TagAPI
+                .update(tag, tag.id, { orgId: tag.orgId })
+                .then((response: Tag | string[]) => {
                     if (Array.isArray(response)) {
                         set({
                             error: response.join("\n"),
@@ -66,7 +66,7 @@ export const skillStore = create<SkillState>()(
                         return;
                     }
                     set({
-                        skills: get().skills.map((s) => (s.id === skill.id ? skill : s)),
+                        tags: get().tags.map((s) => (s.id === tag.id ? tag : s)),
                     });
                 })
                 .catch((e) => {
@@ -77,13 +77,13 @@ export const skillStore = create<SkillState>()(
                 });
         },
         hydrate: (orgId: string) => {
-            WorkforceAPIClient.SkillAPI
+            WorkforceAPIClient.TagAPI
                 .list({
                     orgId,
                 })
-                .then((skills: Skill[]) => {
+                .then((tags: Tag[]) => {
                     set({
-                        skills: skills,
+                        tags: tags,
                     });
                 })
                 .catch((e) => {
@@ -93,5 +93,5 @@ export const skillStore = create<SkillState>()(
                     });
                 });
         },
-    })) as StateCreator<SkillState, [], [never, unknown][]>
+    })) as StateCreator<TagState, [], [never, unknown][]>
 )

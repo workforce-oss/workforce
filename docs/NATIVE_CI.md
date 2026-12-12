@@ -88,5 +88,5 @@ Each step is one commit, reviewed before the next.
 - Pull request checks run on the source commit, not on the result of merging it into the target.
 - Required checks gate merges through the pull request. A push straight to the target branch, including one that merges a pull request by hand, isn't checked first.
 - Only a failed run is news for flows. A run that stops with `error` (timed out, machine lost, missing profile) blocks the merge but doesn't trigger a task, since the fix is rarely in the code.
-- The database only gains tables on start (`sequelize.sync`), so a release that changes existing tables still needs a manual migration. The backup taken before each deployment makes that recoverable.
+- The database only gains tables on start (`sequelize.sync`). A release that changes existing tables needs an upgrade in `SchemaManager` (core, `manager/`), which runs before it on each start. The backup taken before each deployment makes a bad one recoverable.
 - Only the end of a run's output is kept, and it shows once the run finishes. Live output can come later.

@@ -3,7 +3,7 @@ description: Create a reference-implementation of the software architecture.
 type: simple-task
 purpose: Create a reference-implementation of the software architecture.
 costLimit: 2.00
-requiredSkills:
+tags:
   - conversation
 inputs:
   role: software-engineering-role

@@ -21,7 +21,7 @@ flows:
   - name: Chat
     description: A simple chat task.
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     inputs:
       message: Native Channel

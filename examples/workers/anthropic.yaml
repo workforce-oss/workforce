@@ -8,7 +8,7 @@ credentials:
   variables:
     token: test
 ---
-skills:
+tags:
 - name: conversation
 - name: coding
 ---
@@ -18,7 +18,7 @@ workers:
   credential: anthropic
   channelUserConfig:
     native-channel: anthropic-native-channel
-  skills: ["conversation", "coding"] # Specifies the skills that the worker has
+  tags: ["conversation", "coding"] # The tags that match the worker to tasks
   wipLimit: 10 # Specifies the maximum number of tasks that can be in progress at any given time
   variables:
     model: claude-3-5-sonnet-20240620

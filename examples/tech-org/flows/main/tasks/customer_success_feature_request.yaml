@@ -1,7 +1,7 @@
 name: create-feature-request
 description: Create a feature request
 type: simple-task
-requiredSkills:
+tags:
   - conversation
 purpose: Create a feature request from the extracted requirements.
 inputs:

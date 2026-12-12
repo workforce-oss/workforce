@@ -102,19 +102,19 @@ describe("Flows", () => {
         }
     }
 
-    const addSkills = async (fileName: string) => {
-        const skillsJson = getJson(`../configs/${fileName}`) as any;
-        // create skills
-        for (const skill of skillsJson.skills) {
-            const skillResponse = await fetch(`${Configuration.BaseUrl}/orgs/${orgId}/skills`, {
+    const addTags = async (fileName: string) => {
+        const tagsJson = getJson(`../configs/${fileName}`) as any;
+        // create tags
+        for (const tag of tagsJson.tags) {
+            const tagResponse = await fetch(`${Configuration.BaseUrl}/orgs/${orgId}/tags`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${jwt}`,
                 },
-                body: JSON.stringify(skill),
+                body: JSON.stringify(tag),
             });
-            expect(skillResponse.status).to.equal(201);
+            expect(tagResponse.status).to.equal(201);
         }
     }
 
@@ -170,8 +170,8 @@ describe("Flows", () => {
         // create credentials
         await addCredentials("test-credentials.yaml");
 
-        // create skills
-        await addSkills("skills.yaml");
+        // create tags
+        await addTags("tags.yaml");
 
         // create workers
         await addWorkers("workers.yaml");

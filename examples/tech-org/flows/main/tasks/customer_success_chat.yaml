@@ -2,7 +2,7 @@ name: customer-success-chat
 description: Extract Requirements
 type: simple-task
 purpose: Extract requirements from the customer.
-requiredSkills:
+tags:
   - conversation
 inputs:
   message: native-channel

@@ -1,6 +1,6 @@
 {
-  "title": "Skill",
-  "description": "A skill is a capability that a worker can have and is used to match workers to tasks.",
+  "title": "Tag",
+  "description": "A tag describes workers and matches them to tasks: a task goes to a worker that has all of its tags.",
   "type": "object",
   "properties": {
     "orgId": {

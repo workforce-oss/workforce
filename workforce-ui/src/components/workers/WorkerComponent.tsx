@@ -14,7 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChannelUserCredentialType, CredentialConfig, WorkerConfig, WorkerType, channelTypes, channelUserCredentialTypes, workerTypes } from "workforce-core/model";
 import { shallow } from "zustand/shallow";
 import { CredentialState, credentialStore } from "../../state/store.credentials";
-import { SkillState, skillStore } from "../../state/store.skills";
+import { TagState, tagStore } from "../../state/store.tags";
 import { WorkerState, workerStore } from "../../state/store.workers";
 import { SchemaVariableListComponent } from "../SchemaVariableListComponent";
 import { WorkforceAPIClient } from "workforce-api-client";
@@ -31,9 +31,9 @@ const credentialSelector = (state: CredentialState) => ({
 	hydrateCredentials: state.hydrate,
 });
 
-const skillSelector = (state: SkillState) => ({
-	skills: state.skills,
-	hydrateSkills: state.hydrate,
+const tagSelector = (state: TagState) => ({
+	tags: state.tags,
+	hydrateTags: state.hydrate,
 });
 
 const contextSelector = (state: ContextState) => ({
@@ -44,7 +44,7 @@ const contextSelector = (state: ContextState) => ({
 export const WorkerComponent = (props: { config: WorkerConfig }) => {
 	const { config } = props;
 	const { credentials, hydrateCredentials } = credentialStore(credentialSelector, shallow);
-	const { skills, hydrateSkills } = skillStore(skillSelector, shallow);
+	const { tags, hydrateTags } = tagStore(tagSelector, shallow);
 
 	const { updateWorker, removeWorker } = workerStore(selector, shallow);
 	const { currentOrg } = contextStore(contextSelector, shallow);
@@ -66,7 +66,7 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 
 	useMemo(() => {
 		hydrateCredentials(currentOrg?.id);
-		hydrateSkills(currentOrg?.id);
+		hydrateTags(currentOrg?.id);
 	}, [currentOrg]);
 
 	useEffect(() => {
@@ -213,11 +213,11 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							</Grid>
 						))}
 					<Grid item xs={12}>
-						<b>Skills</b>
+						<b>Tags</b>
 					</Grid>
 					<Grid item xs={12}>
 						<TextField
-							label="Add Skill"
+							label="Add Tag"
 							select
 							style={{
 								minWidth: 235,
@@ -226,27 +226,27 @@ export const WorkerComponent = (props: { config: WorkerConfig }) => {
 							onChange={(e) => {
 								setDetails({
 									...details,
-									skills: [...new Set([...(details.skills ?? []), e.target.value as string])],
+									tags: [...new Set([...(details.tags ?? []), e.target.value as string])],
 								});
 							}}
 						>
-							{skills.map((skill) => (
-								<MenuItem key={skill.name} value={skill.name}>
-									{skill.name}
+							{tags.map((tag) => (
+								<MenuItem key={tag.name} value={tag.name}>
+									{tag.name}
 								</MenuItem>
 							))}
 						</TextField>
 					</Grid>
 					<Grid item xs={12}>
-						{details.skills?.map((skill) => (
+						{details.tags?.map((tag) => (
 							<Chip
-								key={skill}
+								key={tag}
 								style={{ margin: 2 }}
-								label={skill}
+								label={tag}
 								onDelete={() => {
 									setDetails({
 										...details,
-										skills: details.skills?.filter((s) => s !== skill),
+										tags: details.tags?.filter((s) => s !== tag),
 									});
 								}}
 							/>

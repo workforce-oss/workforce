@@ -82,7 +82,7 @@ flows:
     description: Extract Requirements
     type: simple-task
     purpose: Extract requirements from the customer.
-    requiredSkills:
+    tags:
       - conversation
     inputs:
       message: Native Channel
@@ -103,7 +103,7 @@ flows:
   - name: Feature Request
     description: Create a feature request
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     purpose: Create a feature request from the extracted requirements.
     inputs:
@@ -121,7 +121,7 @@ flows:
   - name: Product Idea
     description: Create a product idea
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     purpose: Create a product idea from the extracted requirements.
     inputs:
@@ -140,7 +140,7 @@ flows:
   - name: Bug Report
     description: Create a bug report
     type: simple-task
-    requiredSkills:
+    tags:
       - conversation
     purpose: Create a bug report from the extracted requirements.
     inputs:

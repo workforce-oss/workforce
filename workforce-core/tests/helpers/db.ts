@@ -12,6 +12,7 @@ import { ToolConfig } from "../../src/objects/tool/model.js";
 import { TrackerConfig } from "../../src/objects/tracker/model.js";
 import { TrackerDb } from "../../src/objects/tracker/db.js";
 import { WorkerDb } from "../../src/objects/worker/db.js";
+import { TagDb } from "../../src/objects/worker/db.tag.js";
 import { WorkerConfig } from "../../src/objects/worker/model.js";
 import { TaskExecutionDb } from "../../src/objects/task/db.task_execution.js";
 import { ChannelSessionDb } from "../../src/objects/channel/db.session.js";
@@ -87,6 +88,7 @@ export function newDb(): Sequelize {
             TrackerDb,
             TicketRequestDb,
             WorkerDb,
+            TagDb,
             WorkRequestDb,
             WorkerSessionDb,
             WorkerChatSessionDb,
@@ -368,7 +370,7 @@ export function createBasicWorkerConfig(orgId: string, variables?: Record<string
         type: "mock-worker",
         orgId: orgId,
         wipLimit: 10,
-        skills: [],
+        tags: [],
         variables: variables ?? {
             output: "mock-worker-output",
         },

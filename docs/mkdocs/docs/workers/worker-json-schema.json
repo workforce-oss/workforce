@@ -23,12 +23,12 @@
             }
           }
         },
-        "skills": {
+        "tags": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "The list of skills the worker has."
+          "description": "The worker's tags."
         },
         "wipLimit": {
           "type": "number",
@@ -39,7 +39,7 @@
         }
       },
       "required": [
-        "skills",
+        "tags",
         "wipLimit"
       ]
     }

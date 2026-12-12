@@ -1,4 +1,4 @@
-import { DocumentScannerOutlined, GraphicEq, HandymanOutlined, LockOutlined, PaletteRounded, PersonOutlined } from "@mui/icons-material";
+import { DocumentScannerOutlined, GraphicEq, LocalOfferOutlined, LockOutlined, PaletteRounded, PersonOutlined } from "@mui/icons-material";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import MenuIcon from "@mui/icons-material/Menu";
@@ -19,7 +19,7 @@ import { ThemeProvider, createTheme, styled } from "@mui/material/styles";
 import * as React from "react";
 import { Link, Route, Routes } from "react-router-dom";
 import { CredentialListComponent } from "../../credentials/CredentialList";
-import { SKillListComponent } from "../../skills/SkillList";
+import { TagListComponent } from "../../tags/TagList";
 import { WorkerListComponent } from "../../workers/WorkerList";
 import { DocumentRepositoryListComponent } from "../../documentation/DocumentRepositoryList";
 import { ConfigurationState, configurationStore } from "../../../state/store.configuration";
@@ -287,15 +287,15 @@ export default function Shell() {
 							<ListItemText primary="Integrations" />
 						</ListItemButton>
 						<ListItemButton
-							key={"skills"}
+							key={"tags"}
 							component={Link}
-							to={"/skills"}
-							onClick={() => setHeaderText("Skills")}
+							to={"/tags"}
+							onClick={() => setHeaderText("Tags")}
 						>
 							<ListItemIcon>
-								<HandymanOutlined />
+								<LocalOfferOutlined />
 							</ListItemIcon>
-							<ListItemText primary="Skills" />
+							<ListItemText primary="Tags" />
 						</ListItemButton>
 						<ListItemButton
 							key={"workers"}
@@ -362,7 +362,7 @@ export default function Shell() {
 								<Route path="/" element={<DashboardComponent />} />
 								<Route path="/integrations" element={<CredentialListComponent />} />
 								<Route path="/designer" element={<Designer />} />
-								<Route path="/skills" element={<SKillListComponent />} />
+								<Route path="/tags" element={<TagListComponent />} />
 								<Route path="/workers" element={<WorkerListComponent />} />
 								<Route path="/documents" element={<DocumentRepositoryListComponent />} />
 								<Route path="/observability" element={<TaskExecutionListComponent />} />

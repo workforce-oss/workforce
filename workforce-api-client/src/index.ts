@@ -19,7 +19,7 @@ import { OrgUserAPI } from "./api/org_user_api.js";
 import { ProspectAdminAPI } from "./api/prospect_admin_api.js";
 import { ProspectAPI } from "./api/prospect_api.js";
 import { ResourceAPI, ResourceSubResourceCallOptions, ResourceVersionAPI, ResourceWriteAPI } from "./api/resource_api.js";
-import { SkillAPI } from "./api/skill_api.js";
+import { TagAPI } from "./api/tag_api.js";
 import { StorageAPI } from "./api/storage_api.js";
 import { TaskAPI } from "./api/task_api.js";
 import { TaskExecutionAPI, TaskExecutionChannelMessageAPI, TaskExecutionSubResourceCallOptions, TaskExecutionToolRequestAPI, TaskExecutionWorkerChatSessionAPI, TaskExecutionWorkRequestAPI } from "./api/task_execution_api.js";
@@ -101,7 +101,7 @@ export type WorkforceAPI =
     ResourceAPI |
     ResourceVersionAPI |
     ResourceWriteAPI |
-    SkillAPI |
+    TagAPI |
     TaskAPI |
     TaskExecutionAPI |
     TaskExecutionChannelMessageAPI |
@@ -334,8 +334,8 @@ export class WorkforceAPIClient {
         return ProspectAPI.getInstance(WorkforceAPIClient.basePath, WorkforceAPIClient.baseUrl);
     }
 
-    static get SkillAPI(): SkillAPI {
-        return SkillAPI.getInstance({
+    static get TagAPI(): TagAPI {
+        return TagAPI.getInstance({
             accessToken: WorkforceAPIClient.accessToken,
             baseUrl: WorkforceAPIClient.baseUrl,
             basePath: WorkforceAPIClient.basePath,

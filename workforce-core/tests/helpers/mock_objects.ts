@@ -117,15 +117,15 @@ export function mockChannelConfig(args: {
 	return channel;
 }
 
-export function mockWorkerConfig(args: { name: string; orgId: string; skills?: string[], channelConfig?: Record<ChannelType, string>}) {
-	const { name, orgId, skills, channelConfig } = args;
+export function mockWorkerConfig(args: { name: string; orgId: string; tags?: string[], channelConfig?: Record<ChannelType, string>}) {
+	const { name, orgId, tags, channelConfig } = args;
 	const worker: WorkerConfig = {
 		id: randomUUID(),
 		name: name,
 		description: `${name} description`,
 		type: "mock-worker",
 		orgId: orgId,
-		skills: skills,
+		tags: tags,
 		channelUserConfig: channelConfig,
 		variables: {
 			output: `${name} output`,
@@ -169,7 +169,7 @@ export function mockTaskConfig(args: {
 	orgId: string;
 	flowId?: string;
 	inputs?: Record<string, string[]>;
-	requiredSkills?: string[];
+	tags?: string[];
 	tools?: ToolReference[];
 	outputs?: string[];
 	worker?: string;
@@ -178,7 +178,7 @@ export function mockTaskConfig(args: {
 	defaultChannel?: string;
 	variables?: Record<string, any>;
 }): TaskConfig {
-	const { name, orgId, flowId, inputs, requiredSkills, tools, outputs, worker, triggers, tracker, defaultChannel, variables } = args;
+	const { name, orgId, flowId, inputs, tags, tools, outputs, worker, triggers, tracker, defaultChannel, variables } = args;
 	const task: TaskConfig = {
 		id: randomUUID(),
 		name: name,
@@ -190,8 +190,8 @@ export function mockTaskConfig(args: {
 	if (inputs) {
 		task.inputs = inputs;
 	}
-	if (requiredSkills) {
-		task.requiredSkills = requiredSkills;
+	if (tags) {
+		task.tags = tags;
 	}
 	if (outputs) {
 		task.outputs = outputs;

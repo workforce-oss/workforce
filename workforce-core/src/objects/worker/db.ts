@@ -40,7 +40,7 @@ export class WorkerDb extends BaseModel {
         type: JSON,
         allowNull: true
     })
-    declare skills?: string[] | null;
+    declare tags?: string[] | null;
 
     @Column({
         type: INTEGER,
@@ -61,9 +61,9 @@ export class WorkerDb extends BaseModel {
         if (this.channelUserConfig) {
             model.channelUserConfig = jsonParse(this.channelUserConfig);
         }
-        if (this.skills) {
-            model.skills = this.skills;
-            model.skills.sort();
+        if (this.tags) {
+            model.tags = this.tags;
+            model.tags.sort();
         }
         if (this.maxConcurrentTasks != null) {
             model.wipLimit = this.maxConcurrentTasks;
@@ -79,7 +79,7 @@ export class WorkerDb extends BaseModel {
         }
         this.credentialId = model.credential ?? null;
         this.channelUserConfig = model.channelUserConfig ? jsonStringify(model.channelUserConfig) : null;
-        this.skills = model.skills ?? null;
+        this.tags = model.tags ?? null;
         this.maxConcurrentTasks = model.wipLimit ?? null;
         return this;
     }
