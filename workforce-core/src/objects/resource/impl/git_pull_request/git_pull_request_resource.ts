@@ -29,6 +29,9 @@ const happenings: Partial<Record<GitPullRequestEventType, string>> = {
 const MAX_CONTENT_LENGTH = 60_000;
 // And the end of each failed check's output it shows to this.
 const MAX_CHECK_OUTPUT_LENGTH = 8_000;
+// A build may go on past its first failure, so error lines before that end are shown too.
+const MAX_ERROR_LINES = 40;
+const MAX_ERROR_LINE_LENGTH = 300;
 
 type PullRequestRead = GitPullRequestDetail & { diff?: GitDiff, failedChecks?: GitCheckRun[] };
 
@@ -84,6 +87,8 @@ export class GitPullRequestResource extends Resource {
         if (repository?.id !== event.repositoryId) {
             return;
         }
+        // The person who acted, or whom a failed check's pull request belongs to, takes part in the task it triggers.
+        const user = event.userId ?? event.ownerId;
         this.versions.next({
             resourceId: this.config.id!,
             eventId: randomUUID(),
@@ -94,8 +99,7 @@ export class GitPullRequestResource extends Resource {
                 pullRequestId: event.number,
                 event: event.type,
                 timestamp: event.timestamp,
-                // The person who acted takes part in the task it triggers.
-                ...(event.userId ? { users: [event.userId] } : {}),
+                ...(user ? { users: [user] } : {}),
             },
         });
     }
@@ -139,6 +143,14 @@ export class GitPullRequestResource extends Resource {
             lines.push("", `Check ${run.job} ${run.status} on ${run.commit.slice(0, 10)}${run.exitCode !== undefined ? ` with exit code ${run.exitCode}` : ""}${run.error ? `: ${run.error}` : ""}`);
             if (run.output) {
                 const output = run.output.length > MAX_CHECK_OUTPUT_LENGTH ? run.output.slice(-MAX_CHECK_OUTPUT_LENGTH) : run.output;
+                const errors = run.output.slice(0, run.output.length - output.length)
+                    .split("\n")
+                    .filter((line) => /\berror\b/i.test(line))
+                    .slice(0, MAX_ERROR_LINES)
+                    .map((line) => line.slice(0, MAX_ERROR_LINE_LENGTH));
+                if (errors.length) {
+                    lines.push("Lines that mention errors, from earlier in its output:", ...errors);
+                }
                 lines.push("The end of its output:", output);
             }
         }

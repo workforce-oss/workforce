@@ -7,6 +7,8 @@ import { CodingAgentRepositoryDb } from "../coding_agent/db.coding_agent_reposit
 import { CodingAgentHelper } from "../coding_agent/helper.js";
 import { CodingAgentCheckEventEnvelope } from "../coding_agent/model.js";
 import { Logger } from "../logging/logger.js";
+import { WorkerDb } from "../objects/worker/db.js";
+import { isUuid } from "../util/util.js";
 import { GitAuthorizationHelper } from "./authorization_helper.js";
 import { GitBroker } from "./broker.js";
 import { GitCiConfig, GitCiConfigError } from "./ci_config.js";
@@ -480,6 +482,7 @@ export class CheckManager {
         if (!jobs.some((job) => job.name === run.job)) {
             return;
         }
+        const ownerId = await this.ownerOf(pullRequest);
         const events = await GitBroker.pullRequests();
         events.next({
             type: "check_failed",
@@ -488,8 +491,32 @@ export class CheckManager {
             pullRequestId: pullRequest.id,
             number: pullRequest.number,
             checkRunId: run.id,
+            ...(ownerId ? { ownerId } : {}),
             timestamp: Date.now(),
         });
+    }
+
+    /*
+     * The person a pull request belongs to: its author, or the owner of the
+     * machine of the worker that opened it. A subscription worker only works
+     * on tasks for its machine's owner.
+     */
+    private static async ownerOf(pullRequest: GitPullRequestDb): Promise<string | undefined> {
+        if (pullRequest.authorId) {
+            return pullRequest.authorId;
+        }
+        const worker = pullRequest.authorWorkerId ? await WorkerDb.findByPk(pullRequest.authorWorkerId) : null;
+        const machineId = worker?.toModel().variables?.machine;
+        if (!isUuid(machineId)) {
+            return undefined;
+        }
+        const machine = await CodingAgentDb.findOne({
+            where: {
+                id: machineId,
+                orgId: pullRequest.orgId,
+            },
+        });
+        return machine?.userId;
     }
 
     /**

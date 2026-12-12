@@ -176,6 +176,12 @@ export interface GitPullRequestEvent {
     commentId?: string;
     reviewId?: string;
     checkRunId?: string;
+    /*
+     * For activity nobody did, such as a failed check: the person the pull
+     * request belongs to, whom a task it triggers is for. Its author, or the
+     * owner of the machine of the worker that opened it.
+     */
+    ownerId?: string;
     timestamp: number;
 }
 

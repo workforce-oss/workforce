@@ -19,7 +19,7 @@ import { GitRepositoryDb } from "../../src/git/db.git_repository.js";
 import { GitCheckRunEvent, GitPullRequestEvent } from "../../src/git/model.js";
 import { PullRequestError, PullRequestManager } from "../../src/git/pull_request_manager.js";
 import { GitStorage } from "../../src/git/storage.js";
-import { createOrg, createUser, newDb } from "../helpers/db.js";
+import { createBasicWorker, createOrg, createUser, newDb } from "../helpers/db.js";
 
 const ci = `jobs:
   build:
@@ -224,7 +224,23 @@ describe("Check runs", function () {
         await report({ type: "check-finished", checkRunId: lint.id, exitCode: 1, output: "style" });
         const failures = seen.filter((event) => event.type === "check_failed");
         expect(failures).to.have.length(1);
-        expect(failures[0]).to.deep.include({ orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, checkRunId: build.id });
+        // Nobody did it: the task it starts is for the pull request's author.
+        expect(failures[0]).to.deep.include({ orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, checkRunId: build.id, ownerId: userId });
+        expect(failures[0].userId).to.equal(undefined);
+    });
+
+    it("gives a failed check on a worker's pull request to the owner of the worker's machine", async () => {
+        const seen: GitPullRequestEvent[] = [];
+        subscriptions.push((await GitBroker.pullRequests("in-memory")).subscribe((event) => seen.push(event)));
+        const worker = await createBasicWorker(orgId, { model: "subscription-openai", machine: machine.id });
+        await commitFile("main", ".workforce/ci.yaml", requiredCi);
+        await commitFile("feature", "greeting.txt", "hi\n");
+        const pullRequest = await PullRequestManager.open(repository, { title: "Greet", sourceBranch: "feature", targetBranch: "main" }, { workerId: worker.id });
+        await CheckManager.handlePullRequest({ type: "opened", orgId, repositoryId: repository.id, pullRequestId: pullRequest.id, number: pullRequest.number, timestamp: Date.now() });
+        const [build] = await runs();
+        await report({ type: "check-started", checkRunId: build.id });
+        await report({ type: "check-finished", checkRunId: build.id, exitCode: 2, output: "type error" });
+        expect(seen.find((event) => event.type === "check_failed")).to.deep.include({ checkRunId: build.id, ownerId: machine.userId });
     });
 
     it("reports a ci.yaml it can't use as an errored run", async () => {

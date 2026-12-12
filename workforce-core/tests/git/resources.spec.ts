@@ -206,16 +206,18 @@ describe("Workforce repository resources", function () {
         const versions = versionsOf(resource);
         const opened = await PullRequestManager.open(repository, { title: "Add feature", sourceBranch: "feature", targetBranch: "main" }, { userId });
         await until(() => versions.length === 1);
-        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: source, pullRequestId: opened.id, status: "failed", exitCode: 2, timeoutMinutes: 30, output: "src/a.ts(1,1): error TS2322", finishedAt: new Date() });
-        (await GitBroker.pullRequests()).next({ type: "check_failed", orgId, repositoryId: repository.id, pullRequestId: opened.id, number: opened.number, checkRunId: run.id, timestamp: Date.now() });
+        const run = await GitCheckRunDb.create({ orgId, repositoryId: repository.id, job: "build", profile: "app", trigger: "pull_request", branch: "feature", commit: source, pullRequestId: opened.id, status: "failed", exitCode: 2, timeoutMinutes: 30, output: `src/a.ts(1,1): error TS2322\n${"warn - later packages kept building\n".repeat(500)}`, finishedAt: new Date() });
+        (await GitBroker.pullRequests()).next({ type: "check_failed", orgId, repositoryId: repository.id, pullRequestId: opened.id, number: opened.number, checkRunId: run.id, ownerId: userId, timestamp: Date.now() });
         await until(() => versions.length === 2);
-        expect(versions[1].metadata).to.deep.include({ pullRequestId: opened.number, event: "check_failed" });
+        expect(versions[1].metadata).to.deep.include({ pullRequestId: opened.number, event: "check_failed", users: [userId] });
 
         const object = await resource.fetchObject(versions[1]);
         expect(object.content).to.contain("It can't merge yet: Required checks haven't passed: build failed.");
         expect(object.content).to.contain("What happened: A required check failed on its latest commit.");
         expect(object.content).to.contain("Required checks: build failed");
-        expect(object.content).to.contain(`Check build failed on ${source.slice(0, 10)} with exit code 2`).and.contain("error TS2322");
+        expect(object.content).to.contain(`Check build failed on ${source.slice(0, 10)} with exit code 2`);
+        // The error came before the end of the output the worker sees.
+        expect(object.content).to.contain("Lines that mention errors, from earlier in its output:\nsrc/a.ts(1,1): error TS2322\nThe end of its output:");
     });
 
     it("makes versions only for feedback when asked to", async () => {
